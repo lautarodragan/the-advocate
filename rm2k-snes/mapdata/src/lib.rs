@@ -32,6 +32,7 @@ pub mod materials;
 pub mod objects;
 pub mod panorama;
 pub mod posed;
+pub mod poses_in_msu;
 pub mod record;
 pub mod request;
 pub mod scene;

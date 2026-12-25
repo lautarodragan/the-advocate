@@ -357,6 +357,8 @@ hero for a jump at random.
 And the porch and the lobby, maps 900 and 901, the same room twice, whose crier
 rings a bell as soon as it is shown: the lobby is the map the project names in
 `[sound_effects] effects_uploaded_on_entry`.
+And the concourse, map 920: the fair's crowd in the middle of the plain, whose
+grid leaves no room in WRAM for all of their poses, and a wisp to fight.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json
@@ -1485,6 +1487,15 @@ And the porch and the lobby, maps 900 and 901, with MSU-1 and without:
                         picture while it goes up, and is heard right after;
                         on a map the project lists it was up before the map
                         was shown, and stops nothing
+
+And the concourse, map 920, with the fair, the mural, the costumes and the camp,
+on `test-msu-poses` and on its twin:
+
+    test_msu_poses.py   the poses read from the `.msu` into WRAM are the ones in
+                        the twin's ROM, each a map's table points at, after a
+                        teleport, a battle, a menu and a save loaded; and the
+                        concourse, some of whose poses stay in the ROM, looks the
+                        same tick by tick
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a

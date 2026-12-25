@@ -49,7 +49,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use cartridge::assemble::{CHECKSUM, COMPLEMENT};
-use cartridge::banks::{MIRRORS, SPILL_TAIL};
+use cartridge::banks::{MIRRORS, SPILL_SHIFT, SPILL_TAIL};
 use cartridge::dbg::{self, number};
 use clap::{Arg, ArgMatches, Command};
 use rm2k_snes_mapdata::build_id::{BuildId, MAGIC, ROM_LABEL};
@@ -197,7 +197,11 @@ impl Side {
         labels.sort();
         let symbols = dbg::symbols(dbg_text);
         let tail = match (symbols.get(SPILL_AT), symbols.get(SPILL_TAIL)) {
-            (Some(&at), Some(&tail)) => Some((at + tail) as usize * cartridge::msu::UNIT),
+            (Some(&at), Some(&tail)) => {
+                // Absent in a build from before 2026-12-25: 256 bytes.
+                let shift = symbols.get(SPILL_SHIFT).copied().unwrap_or(0);
+                Some((at as usize + ((tail as usize) << shift)) * cartridge::msu::UNIT)
+            }
             _ => None,
         };
         Ok(Side {

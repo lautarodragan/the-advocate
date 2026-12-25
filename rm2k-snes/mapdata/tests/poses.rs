@@ -27,12 +27,6 @@ fn rows(maps: &[Map]) -> Vec<Vec<NpcRow>> {
     maps.iter().map(|m| record::npc_table(m).unwrap()).collect()
 }
 
-fn defined(text: &str) -> usize {
-    text.lines()
-        .filter(|l| l.starts_with("pose_") && l.ends_with(':'))
-        .count()
-}
-
 #[test]
 fn a_pose_no_map_shows_is_left_out_and_its_pointer_aims_at_one_that_is() {
     let all = maps();
@@ -50,7 +44,7 @@ fn a_pose_no_map_shows_is_left_out_and_its_pointer_aims_at_one_that_is() {
         "{:?}",
         after.notes
     );
-    assert!(defined(&after.text) < defined(&before.text));
+    assert!(after.records.len() < before.records.len());
     let labels = &after.per_map[1][&("Chubby2".to_string(), 2)];
     assert_eq!(labels.len(), 12);
     assert!(labels.iter().all(|l| *l == labels[7]), "{labels:?}");

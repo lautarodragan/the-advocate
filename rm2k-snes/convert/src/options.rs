@@ -95,6 +95,16 @@ fn command() -> clap::Command {
             ),
     )
     .arg(
+        Arg::new("poses_in_msu")
+            .long("poses-in-msu")
+            .action(ArgAction::SetTrue)
+            .help(
+                "the characters' poses travel in the .msu and each map's are read into WRAM as \
+         it loads, in a ROM that needs the MSU-1: what `[rom] poses_in_msu` turns on for every \
+         cartridge of a game, for one cartridge",
+            ),
+    )
+    .arg(
         Arg::new("msu_versions")
             .long("msu-versions")
             .action(ArgAction::SetTrue)
@@ -285,6 +295,7 @@ pub struct Options {
     pub no_title: bool,
     pub title_4bpp: bool,
     pub msu_everything: bool,
+    pub poses_in_msu: bool,
     pub msu_versions: bool,
     pub layer_under_coloured_text: bool,
     pub text_inks: Option<u8>,
@@ -379,6 +390,7 @@ pub fn parse(argv: Vec<String>) -> Result<Options> {
         no_title: matches.get_flag("no_title"),
         title_4bpp: matches.get_flag("title_4bpp"),
         msu_everything: matches.get_flag("msu_everything"),
+        poses_in_msu: matches.get_flag("poses_in_msu"),
         msu_versions: matches.get_flag("msu_versions"),
         layer_under_coloured_text: matches.get_flag("layer_under_coloured_text"),
         text_inks: matches.get_one::<u8>("text_inks").copied(),

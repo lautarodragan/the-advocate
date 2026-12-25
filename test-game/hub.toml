@@ -759,6 +759,10 @@ to = [900, 10, 10, 3]
 [[guide.map]]
 label = "Lobby"
 to = [901, 10, 10, 3]
+# Between the first of the crowd and the wisp, facing the first.
+[[guide.map]]
+label = "Concourse"
+to = [920, 81, 97, 1]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

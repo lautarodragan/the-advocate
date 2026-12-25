@@ -2543,6 +2543,7 @@ pub fn map_data(
     number: usize,
     rows: &[NpcRow],
     poses: &PoseLabels,
+    image: Option<&crate::poses_in_msu::Image>,
     hero_colors: &HeroColors,
     materials: &mut Materials,
     out: &mut Inc,
@@ -2601,12 +2602,23 @@ pub fn map_data(
         }
     }
     let animated = sprite.map_or(&[][..], |s| s.animated.as_slice());
-    let (size, lines) = npc_poses_asm(animated, poses);
-    let (label, text) = materials.store_symbolic("npc_poses", number, size, &lines);
-    if !text.is_empty() {
-        out.line(&text);
+    if let Some(image) = image {
+        // Its table is in WRAM with its poses, which the load reads from
+        // the `.msu`: see [`crate::poses_in_msu`].
+        let (label, text) = materials.store("pose_image", &image.bytes);
+        if !text.is_empty() {
+            out.line(&format!(".msu_only\n{text}"));
+        }
+        labels.insert("pose_image", label);
+        labels.insert("npc_poses", format!("${:06X}", image.table));
+    } else {
+        let (size, lines) = npc_poses_asm(animated, poses);
+        let (label, text) = materials.store_symbolic("npc_poses", number, size, &lines);
+        if !text.is_empty() {
+            out.line(&text);
+        }
+        labels.insert("npc_poses", label);
     }
-    labels.insert("npc_poses", label);
     // The leader candidates are the party's, so most maps of a cartridge
     // carry the same table: shared by its text, pointers included, under the
     // label of the first map that has it. Until 2026-10-14 each map had its
@@ -2770,12 +2782,57 @@ pub fn check_counts(map: &Map) -> Result<()> {
 /// map's tables every pose the console can ask for, and one that is not
 /// there stops the build: it would show another one.
 pub struct Poses {
-    /// The section of the `.inc`.
-    pub text: String,
+    /// Each distinct pose as the cartridge stores it, by its number in its
+    /// label, `pose_<n>`: see [`pose_record`].
+    pub records: Vec<Vec<u8>>,
     /// Per map, the labels of each character's poses.
     pub per_map: Vec<PoseLabels>,
     /// What it says, in order.
     pub notes: Vec<String>,
+}
+
+impl Poses {
+    /// The section of the `.inc` with the poses the ROM keeps: all but in a
+    /// cartridge with [`crate::poses_in_msu`].
+    fn text(&self, stays: impl Fn(usize) -> bool) -> String {
+        let mut text = String::from(
+            "; --- the poses of the characters that change pose, for the whole ROM ---\n",
+        );
+        for (n, record) in self.records.iter().enumerate().filter(|(n, _)| stays(*n)) {
+            let _ = writeln!(text, "{}", block(&format!("pose_{n}"), record));
+        }
+        text.push('\n');
+        text
+    }
+
+    /// Which of each map's poses travel in the `.msu`, and where they go:
+    /// `raw` is what each map's load leaves in WRAM.
+    fn in_msu(
+        &self,
+        maps: &[Map],
+        raw: &[crate::materials::RawBlocks],
+    ) -> crate::poses_in_msu::Plan {
+        let number = |label: &String| label["pose_".len()..].parse::<usize>().unwrap();
+        let of = |map: usize, k: usize| {
+            let pair = &maps[map].sprite.as_ref().unwrap().animated[k];
+            self.per_map[map][pair].iter().map(number)
+        };
+        let mut leaders = BTreeSet::new();
+        let mut asks = Vec::new();
+        for (m, map) in maps.iter().enumerate() {
+            let sprite = map.sprite.as_ref();
+            for (_, _, k, _) in sprite.map_or(&[][..], |s| s.actors.as_slice()) {
+                leaders.extend(k.iter().flat_map(|&k| of(m, k)));
+            }
+            asks.push(crate::poses_in_msu::Asks {
+                rooms: crate::poses_in_msu::rooms(map, &raw[m]),
+                table: (0..sprite.map_or(0, |s| s.animated.len()))
+                    .flat_map(|k| of(m, k))
+                    .collect(),
+            });
+        }
+        crate::poses_in_msu::plan(&asks, &self.records, &leaders)
+    }
 }
 
 pub fn poses(maps: &[Map], rows: &[Vec<NpcRow>]) -> Result<Poses> {
@@ -2831,8 +2888,7 @@ pub fn poses(maps: &[Map], rows: &[Vec<NpcRow>]) -> Result<Poses> {
             }
         }
     }
-    let mut text =
-        String::from("; --- the poses of the characters that change pose, for the whole ROM ---\n");
+    let mut records: Vec<Vec<u8>> = Vec::new();
     let mut label_of: HashMap<Vec<u8>, String> = HashMap::new();
     let mut bank_poses: Vec<Vec<String>> = Vec::new();
     let mut drawn = 0;
@@ -2854,7 +2910,7 @@ pub fn poses(maps: &[Map], rows: &[Vec<NpcRow>]) -> Result<Poses> {
                     let l = format!("pose_{}", label_of.len());
                     let record = pose_record(&bytes);
                     drawn += (record.len() - 2) / TILE_BYTES;
-                    let _ = writeln!(text, "{}", block(&l, &record));
+                    records.push(record);
                     label_of.insert(bytes, l.clone());
                     l
                 }
@@ -2866,7 +2922,6 @@ pub fn poses(maps: &[Map], rows: &[Vec<NpcRow>]) -> Result<Poses> {
             .collect();
         bank_poses.push(theirs);
     }
-    text.push('\n');
     let total = SPRITE_POSES * banks.len();
     if left_out > 0 {
         notes.push(format!(
@@ -2896,7 +2951,7 @@ pub fn poses(maps: &[Map], rows: &[Vec<NpcRow>]) -> Result<Poses> {
         })
         .collect();
     Ok(Poses {
-        text,
+        records,
         per_map,
         notes,
     })
@@ -3145,12 +3200,13 @@ pub struct Written {
 
 /// Everything the cartridge carries per map.
 pub fn maps(maps: &[Map]) -> Result<Written> {
-    maps_with(maps, false)
+    maps_with(maps, false, false)
 }
 
 /// [`maps`], and with `msu` each LZ2 stream marked as one that may go to
-/// the `.msu`: see [`Materials::msu`].
-pub fn maps_with(maps: &[Map], msu: bool) -> Result<Written> {
+/// the `.msu`: see [`Materials::msu`]. With `poses_in_msu`, the characters'
+/// poses go there: see [`crate::poses_in_msu`].
+pub fn maps_with(maps: &[Map], msu: bool, poses_in_msu: bool) -> Result<Written> {
     for map in maps {
         check_counts(map)?;
     }
@@ -3174,9 +3230,10 @@ pub fn maps_with(maps: &[Map], msu: bool) -> Result<Written> {
         .iter()
         .map(|r| crate::materials::decompress_frames(r, &compressed))
         .collect();
-    let poses = poses(maps, &rows)?;
+    let mut poses = poses(maps, &rows)?;
+    let plan = poses_in_msu.then(|| poses.in_msu(maps, &raw));
     let hero_colors = HeroColors::of(maps)?;
-    let mut text = Inc::new(poses.text);
+    let mut text = Inc::new(poses.text(|n| plan.as_ref().is_none_or(|p| p.in_rom.contains(&n))));
     text.push_str(&hero_colors.asm());
     {
         use crate::materials::*;
@@ -3225,6 +3282,7 @@ pub fn maps_with(maps: &[Map], msu: bool) -> Result<Written> {
             number,
             &rows[number],
             &poses.per_map[number],
+            plan.as_ref().and_then(|p| p.images[number].as_ref()),
             &hero_colors,
             &mut materials,
             &mut data,
@@ -3262,6 +3320,18 @@ pub fn maps_with(maps: &[Map], msu: bool) -> Result<Written> {
     cache_table(&mut tables, maps)?;
     tables.line("");
     pose_masks_table(&mut tables, maps);
+    // And where the poses are in the `.msu`, only in a cartridge that reads
+    // them from there: `poses_from_msu.s` assembles nothing without
+    // `POSES_IN_MSU`.
+    if let Some(plan) = &plan {
+        tables.line("");
+        let images: Vec<Option<String>> = labels
+            .iter()
+            .map(|l| l.get("pose_image").cloned())
+            .collect();
+        crate::poses_in_msu::tables(&mut tables, plan, &images);
+        poses.notes.push(plan.note(&poses.records));
+    }
     tables.line("");
     arrow_objs_table(&mut tables, maps)?;
     tables.line("");

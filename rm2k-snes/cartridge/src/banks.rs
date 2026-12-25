@@ -707,6 +707,9 @@ const SPILL_AT: &str = "MSU_SPILL_AT";
 /// `.msu_last` marked —see [`pack_with_msu`]—. The region's end if nothing
 /// did.
 pub const SPILL_TAIL: &str = "MSU_SPILL_TAIL";
+/// How many times the region's unit doubles from 256 bytes: see
+/// [`crate::msu::shift`].
+pub const SPILL_SHIFT: &str = "MSU_SPILL_SHIFT";
 
 /// `(name, value)` if `directive` is a constant.
 fn constant(directive: &str) -> Option<(&str, &str)> {
@@ -759,8 +762,9 @@ fn constant(directive: &str) -> Option<(&str, &str)> {
 /// Each one that goes leaves its label as a constant: bank
 /// [`crate::msu::SPILL_BANK`] and its unit in the region, which is what the
 /// ROM seeks. And the last file gets `MSU_SPILL_BANK`, `MSU_SPILL_AT` —the
-/// region's start, in units—, `MSU_SPILL_TAIL` —its tail's, in units from
-/// there— and `MSU_SPILLED`, and one more piece for the
+/// region's start, over 256—, `MSU_SPILL_SHIFT` —how many times 256 doubles
+/// to be the region's unit—, `MSU_SPILL_TAIL` —its tail's start, in units
+/// from there— and `MSU_SPILLED`, and one more piece for the
 /// ROM, `msu_spill_signature`: the region's, which the runtime compares
 /// before reading from it. All of them even if nothing went: the cartridge
 /// needs the MSU-1 all the same, and the region is there, empty.
@@ -1014,36 +1018,42 @@ pub fn pack_with_msu(
         // after the rest, its tail.
         let mut placed = gone.clone();
         placed.sort_by_key(|&k| (pieces[k].last, k));
-        let mut unit = 1;
-        let mut tail = None;
         let mut datas = Vec::new();
+        let mut labels = Vec::new();
         for &k in &placed {
             let (label, data) = piece_bytes(&pieces[k], binaries)
                 .map_err(|e| format!("a piece marked `.msu` that cannot go: {e}"))?;
+            labels.push(label);
+            datas.push(data);
+        }
+        let shift = crate::msu::shift(&datas.iter().map(Vec::len).collect::<Vec<_>>());
+        constants.push(format!("{SPILL_SHIFT} = {shift}"));
+        let bytes = crate::msu::UNIT << shift;
+        let mut unit = 1;
+        let mut tail = None;
+        for (at, (&k, label)) in placed.iter().zip(&labels).enumerate() {
             if unit > crate::msu::LAST_UNIT {
                 return Err(format!(
-                    "the .msu region goes past {} units of {} bytes",
-                    crate::msu::LAST_UNIT,
-                    crate::msu::UNIT
+                    "the .msu region has more pieces than the {} the ROM can name",
+                    crate::msu::LAST_UNIT
                 ));
             }
             if pieces[k].last && tail.is_none() {
-                tail = Some(datas.len());
+                tail = Some(at);
                 constants.push(format!("{SPILL_TAIL} = ${unit:04X}"));
             }
             constants.push(format!(
                 "{label} = ${:06X}",
                 crate::msu::SPILL_BANK << 16 | unit
             ));
-            unit += crate::msu::units(data.len());
-            spilled_bytes += data.len();
-            datas.push(data);
+            unit += crate::msu::units(datas[at].len(), bytes);
+            spilled_bytes += datas[at].len();
         }
         if tail.is_none() {
             constants.push(format!("{SPILL_TAIL} = ${unit:04X}"));
         }
         let tail = tail.unwrap_or(datas.len());
-        let region = crate::msu::region_with_tail(&datas[..tail], &datas[tail..]);
+        let region = crate::msu::region_with_tail(&datas[..tail], &datas[tail..], bytes);
         pieces[signature].lines = signature_lines(&region[..crate::msu::SIGNATURE]);
         spill = Some(Spill { region });
         if let Some(last) = kept.last_mut() {

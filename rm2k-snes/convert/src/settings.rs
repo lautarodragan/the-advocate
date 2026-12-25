@@ -277,6 +277,19 @@ impl<'a> Settings<'a> {
         }
     }
 
+    /// `[rom] poses_in_msu`: whether the characters' poses travel in the
+    /// `.msu` and are read into WRAM as each map loads. Missing is no, for
+    /// the same reason as [`Settings::msu`]: a read more at every load is
+    /// for the game whose ROM does not hold them, and it says so.
+    pub fn poses_in_msu(&self) -> Result<bool> {
+        if self.project.value(&["rom", "poses_in_msu"]).is_err() {
+            return Ok(false);
+        }
+        self.project
+            .boolean(&["rom", "poses_in_msu"])
+            .map_err(Into::into)
+    }
+
     /// A text that ends up in the ROM as is: printable ASCII without
     /// quotes, exactly `length` long or at most `max_length`.
     pub fn ascii(
@@ -289,5 +302,32 @@ impl<'a> Settings<'a> {
             .ascii(keys, length, max_length)
             .map(str::to_string)
             .map_err(|e| Stop::new(e.0))
+    }
+}
+
+/// Whether a cartridge's poses go to the `.msu`: `asked`, and only where it
+/// needs the MSU-1. One that boots without the `.msu` has to have them in the
+/// ROM.
+pub fn poses_go(asked: bool, msu: MsuData) -> Result<bool> {
+    if asked && msu == MsuData::Optional {
+        return Err(Stop::new(
+            "`[rom] poses_in_msu` is on and the cartridge does not need the MSU-1: without the \
+             `.msu` there would be no characters. It goes with `[rom] msu = \"required\"`",
+        ));
+    }
+    Ok(asked)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_poses_leave_the_rom_only_where_the_msu_1_is_required() {
+        assert!(poses_go(true, MsuData::Required).unwrap());
+        assert!(poses_go(true, MsuData::Everything).unwrap());
+        assert!(!poses_go(false, MsuData::Optional).unwrap());
+        let said = poses_go(true, MsuData::Optional).unwrap_err().to_string();
+        assert!(said.contains("msu = \"required\""), "{said}");
     }
 }
