@@ -1635,7 +1635,10 @@ pub fn picture_tables(
                         bytes.push(byte(r)?);
                     }
                     let spans_at = put_once(&mut data, &mut shared, bytes);
+                    // It has no colours: never shared with a sprite palette
+                    // of the same number, whose pictures would be black.
                     let mut own = image.clone();
+                    own.palette_index = BAND_COLORS_KEY + i as i64;
                     own.objects.clear();
                     let mut entry = picture_entry(
                         &mut data,

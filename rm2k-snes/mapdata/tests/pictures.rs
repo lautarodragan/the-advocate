@@ -155,6 +155,41 @@ fn a_shadow_s_entry_points_at_its_spans() {
     assert_eq!(&data[spans..spans + 6], &[3, 9, 255, 0, 0, 139]);
 }
 
+/// A shadow has no colours, and its palette is no palette: the picture after
+/// it, in the first one from the top, has its own.
+#[test]
+fn a_picture_beside_a_shadow_has_its_colours() {
+    let mut maps = maps().maps;
+    let image = |palette: Vec<[u8; 3]>, shadow| PictureImage {
+        half: [4, 4],
+        objects: match shadow {
+            None => vec![[0, 0, 0x8000]],
+            Some(_) => vec![],
+        },
+        palette,
+        palette_index: 0,
+        behind_map: false,
+        mask: false,
+        band: None,
+        lent: false,
+        number: 1,
+        shadow,
+        turn: None,
+    };
+    maps[0].pictures = Some(MapPictures {
+        base: 128,
+        images: vec![
+            image(vec![], Some(vec![[3, 9]])),
+            image(vec![[31, 0, 0]], None),
+        ],
+        lent: None,
+    });
+    let (starts, data, _, _) = picture_tables(&maps).unwrap();
+    let entry = word(&starts, 0) as usize + 3 + PICTURE_ENTRY;
+    let colors = word(&data, entry + 8) as usize;
+    assert_eq!(word(&data, colors + 2), 31, "red");
+}
+
 #[test]
 fn a_band_that_borrows_the_cache_s_slots_says_how_many_and_whose_tiles() {
     let mut maps = maps().maps;
