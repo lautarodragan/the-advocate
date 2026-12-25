@@ -303,12 +303,17 @@ pub fn instant(command: i32) -> bool {
     command >= ROUTE_LOCK_DIR
 }
 
-/// The moves whose direction is decided while walking —toward or away from
-/// the hero, at random, forward—, which inside a jump would have to be
-/// decided in the middle of the sum: no route of the eight games does it, so
-/// they are refused there instead of walked down a path no test covers.
-pub fn moves_by_looking(command: i32) -> bool {
-    (ROUTE_RANDOM..=ROUTE_FORWARD).contains(&command)
+/// The one move a jump does not take: forward. Inside a jump RM2k only adds
+/// up the steps —`BeginMoveRouteJump`—, and forward adds one to the side the
+/// last move or turn of the jump left it looking, which the console's sum
+/// does not keep. No route of the ports asks for it. The ones at random and
+/// toward or away from the hero go in since 2026-12-25: The Longing Ribbon's
+/// chair, map 33, hops to a side drawn each time. The sum asks the generator
+/// or the hero's cell when it gets to them, as `TurnRandom` and
+/// `TurnTowardCharacter` do: see `accumulate_jump` and `build_ev_jump` in
+/// runtime/oam.s.
+pub fn not_in_a_jump(command: i32) -> bool {
+    command == ROUTE_FORWARD
 }
 
 /// The two move commands that are a direction on their own.
@@ -352,8 +357,7 @@ pub const ROUTE_BY_TYPE: i32 = 48;
 /// Agency guard that runs at Talan and is a battle when he touches him
 /// —measured, the only ones of the game's 37 own routes that use it—; it
 /// was left out while no test got there, and the guard stood still at his
-/// cell. ABL's `test_paradise.py` walks it now. Not inside a jump, as in a
-/// forced route: there the commands only add up.
+/// cell. ABL's `test_paradise.py` walks it now.
 ///
 /// **And the rest since 2026-10-14**: 21 and the other three that ask about
 /// the hero or the generator —8, 10 and 22—, forward and the relative
@@ -361,7 +365,7 @@ pub const ROUTE_BY_TYPE: i32 = 48;
 /// route that used them; the machine is the forced routes', which walks
 /// them, and other games wait on them: Desert Nightmare's 34 pages that face
 /// the hero, the random steps of 21 pages of Sunset over Imdahl and 29 of
-/// Vampires Dawn. 8, 10 and forward stay out of a jump, as 9.
+/// Vampires Dawn. Inside a jump all but forward: see [`not_in_a_jump`].
 ///
 /// **And the switches since 2026-10-20**, with their number in two bytes
 /// after the code, as in a forced route —see `compile_route`—: the ROM's
@@ -423,8 +427,7 @@ pub fn own(
     let mut operands = page.route_operands.iter();
     let sounds = sounds_fit(&page.route);
     // Whether the cursor is between a `begin_jump` and its `end_jump`: there
-    // the moves by looking are refused, as `compile_route` does in a forced
-    // route.
+    // a forward is refused, as `compile_route` does in a forced route.
     let mut in_jump = false;
     for &command in route {
         if command == ROUTE_JUMP_START {
@@ -468,7 +471,7 @@ pub fn own(
             }
             continue;
         }
-        if !known(command) || (in_jump && moves_by_looking(command)) {
+        if !known(command) || (in_jump && not_in_a_jump(command)) {
             return None;
         }
         commands.push(command);
@@ -857,7 +860,7 @@ mod tests {
     }
 
     #[test]
-    fn an_own_route_looks_at_the_hero_but_does_not_move_by_looking_inside_a_jump() {
+    fn an_own_route_looks_at_the_hero_and_does_not_go_forward_inside_a_jump() {
         // ABL's Agency guard, on map 105: toward, down, toward, up, toward,
         // repeating, at frequency 8 and speed 5.
         let mut guard = spinning(MOVE_CUSTOM, vec![9, 2, 9, 0, 9]);
@@ -867,11 +870,8 @@ mod tests {
         let r = bare(&guard, &Indices::default()).unwrap();
         assert_eq!(r.commands, [9, 2, 9, 0, 9]);
         assert_eq!(r.speed, 5);
-        // Inside a jump the commands only add up: no asking about the hero.
-        guard.route = vec![ROUTE_JUMP_START, 9, ROUTE_JUMP_END];
-        assert!(bare(&guard, &Indices::default()).is_none());
         // The others that look at the hero, at the generator or at where it
-        // faces walk too, and the moves among them not inside a jump.
+        // faces walk too, and inside a jump all but forward.
         for command in [
             ROUTE_FACE_HERO,
             ROUTE_FACE_AWAY,
@@ -890,7 +890,12 @@ mod tests {
                 "{command} in a jump"
             );
         }
-        for command in [ROUTE_RANDOM, ROUTE_AWAY_HERO, ROUTE_FORWARD] {
+        for command in [
+            ROUTE_RANDOM,
+            ROUTE_TOWARD_HERO,
+            ROUTE_AWAY_HERO,
+            ROUTE_FORWARD,
+        ] {
             guard.route = vec![9, command];
             assert_eq!(
                 bare(&guard, &Indices::default()).unwrap().commands,
@@ -898,10 +903,9 @@ mod tests {
                 "{command}"
             );
             guard.route = vec![ROUTE_JUMP_START, command, ROUTE_JUMP_END];
-            assert!(
-                bare(&guard, &Indices::default()).is_none(),
-                "{command} in a jump"
-            );
+            let jumped = bare(&guard, &Indices::default()).map(|r| r.commands);
+            let whole = (command != ROUTE_FORWARD).then(|| guard.route.clone());
+            assert_eq!(jumped, whole, "{command} in a jump");
         }
     }
 

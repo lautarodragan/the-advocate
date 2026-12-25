@@ -721,6 +721,24 @@ seek:
     inc route_ev + 5, x
     cmp #25
     beq with_end
+    cmp #9
+    bcc adds
+    beq toward                  ; `move_towards_hero`
+    cmp #10
+    bne adds
+    ; `move_away_from_hero`: half a circle around, as in `ev_route_frame`.
+    jsr event_cell
+    jsr toward_hero
+    clc
+    adc #2
+    and #$03
+    bra adds
+toward:
+    ; From the cell it jumps from, whatever the jump has added so far:
+    ; `TurnTowardCharacter` asks the character's, which has not moved yet.
+    jsr event_cell
+    jsr toward_hero
+adds:
     phx
     jsr accumulate_jump
     plx
@@ -872,14 +890,21 @@ in_place:
 ; walked**, it is added up, and only the `move_*` and the turning ones count.
 ; Everything else —a wait, stopping the animation, changing the speed— RM2k
 ; consumes in there without doing anything, and the game puts in all three.
+; A `move_random` adds a step to a side drawn here, so a jump tried again is
+; drawn again. The ones toward and away from the hero come in already as the
+; side they are: `build_ev_jump` asks where he is, and on the hero the compiler
+; does. Forward does not compile in a jump: `route::not_in_a_jump`.
 ;
 ; A comes in with the move command's code; leaves `jump_dx` and `jump_dy`.
 .proc accumulate_jump
 .a8
 .i16
     cmp #8                      ; the four straight ones and the four diagonals:
-    bcs no_moves                ; inside a jump a diagonal contributes its
+    bcc adds                    ; inside a jump a diagonal contributes its
                                 ; two axes, which is what RM2k adds
+    bne no_moves
+    jsr random_direction        ; 8, `move_random`
+adds:
     rep #$20
 .a16
     and #$00FF

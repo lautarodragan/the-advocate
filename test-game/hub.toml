@@ -745,6 +745,11 @@ to = [860, 10, 9, 1]
 [[guide.map]]
 label = "Flowerbed"
 to = [861, 34, 9, 1]
+# On a mat that sends the hero and another for a jump at random, below the pen
+# of who hops so on their own. `tests/test_jumps_that_look.py`.
+[[guide.map]]
+label = "Hopscotch"
+to = [862, 10, 9, 1]
 # The same room twice, whose crier rings the bell as soon as it is shown: in
 # the porch the bell goes up then and the picture stops for it, and in the
 # lobby it was up before. `tests/test_effects_on_entry.py`.
