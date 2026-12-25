@@ -73,6 +73,7 @@ fn cartridge(name: &str) -> Cartridge {
         named_songs: Vec::new(),
         song_tempos: Default::default(),
         starts_over: Default::default(),
+        on_entry: Default::default(),
         decompress_frames: c["decompress_frames"].as_f64().unwrap(),
         msu_samples: false,
         msu_versions: false,
@@ -101,6 +102,34 @@ fn the_songs_that_start_over_go_by_number() {
     let (_, emit) =
         rm2k_snes_audio::job::parse(&plan.job, rm2k_snes_audio::bank::ARAM_END).unwrap();
     assert_eq!(emit.unwrap().starts_over, [1]);
+}
+
+/// The maps whose effects go up on entry reach the ROM by the index each has
+/// in this cartridge, and one the cartridge does not carry is not there; a
+/// map the game does not have is refused.
+#[test]
+fn the_maps_whose_effects_go_up_on_entry_go_by_index() {
+    let mut c = cartridge("full");
+    assert!(c.maps.len() > 2, "the fixture has too few maps for this");
+    let absent = c.maps.iter().max().unwrap() + 1;
+    c.on_entry = [c.maps[2], c.maps[0], absent].into();
+    let plan = cartridge::plan(&c).unwrap();
+    let (_, emit) =
+        rm2k_snes_audio::job::parse(&plan.job, rm2k_snes_audio::bank::ARAM_END).unwrap();
+    assert_eq!(emit.unwrap().effects_on_entry, [0, 2]);
+
+    let known = |map: i64| c.maps.contains(&map);
+    assert_eq!(
+        cartridge::effects_on_entry(&[c.maps[1]], known).unwrap(),
+        [c.maps[1]].into()
+    );
+    let said = cartridge::effects_on_entry(&[c.maps[1], absent], known)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        said.contains("effects_uploaded_on_entry") && said.contains(&absent.to_string()),
+        "{said}"
+    );
 }
 
 /// A song a troop page starts goes apart in the battle's package: not with

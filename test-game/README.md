@@ -351,6 +351,9 @@ healer who counts a heart in the corner down.
 And the quick-change, map 860: who changes graphic in a route of their own,
 beside who stands still with each. And the flowerbed, map 861: more flowers that
 open and close in a route of their own than the console has slots for.
+And the porch and the lobby, maps 900 and 901, the same room twice, whose crier
+rings a bell as soon as it is shown: the lobby is the map the project names in
+`[sound_effects] effects_uploaded_on_entry`.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json
@@ -1465,6 +1468,14 @@ And the rehearsal, map 150:
                         with MSU-1, a song the project names starts over when
                         its balance changes, by a `PlayBGM` or by a map's own,
                         and not when only its volume or its tempo does
+
+And the porch and the lobby, maps 900 and 901, with MSU-1 and without:
+
+    test_effects_on_entry.py
+                        an effect asked for on a map's first ticks stops the
+                        picture while it goes up, and is heard right after;
+                        on a map the project lists it was up before the map
+                        was shown, and stops nothing
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a

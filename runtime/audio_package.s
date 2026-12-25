@@ -623,6 +623,54 @@ later:
     rts
 .endproc
 
+; **A map the game lists has its sound effects up before it is shown**:
+; `[sound_effects] effects_uploaded_on_entry` in the project file, which
+; reaches here as `effects_on_entry`, the maps by index, and
+; `EFFECTS_ON_ENTRY`, how many. Its package is not `PKG_LAZY`, so its effects
+; go up as its music does, in the fade's black ticks, and what is left, all
+; of it on the last black one —`package_settle`—: the entry takes as long as
+; they take. What the map before left in ARAM does not go up again, as on any
+; map: see kept_effects.s.
+;
+; It is for a map that plays its effects from its first ticks and whose
+; ticks have no idle end for them to go up in: each one would wait for its
+; `PlaySound` and stop the picture while it goes up —`effect_now_l`—. The
+; case is A Blurred Line's race, where a crash stopped three times, some
+; twenty frames each (taro, 2026-12-24). Which maps those are the game says:
+; what sounds on a map's first ticks depends on too much to tell from here.
+;
+; C at 1 if `PKG_MAP` is one of them. A8; keeps X and Y.
+.ifdef EFFECTS_ON_ENTRY
+.pushseg
+.segment "LOOSE_effects_on_entry"
+.proc on_entry_l
+.a8
+.i16
+    phx
+    rep #$20
+.a16
+    ldx #0
+other:
+    lda f:effects_on_entry, x
+    cmp f:PKG_MAP
+    beq is
+    inx
+    inx
+    cpx #(2 * EFFECTS_ON_ENTRY)
+    bcc other
+    clc
+    bra done
+is:
+    sec
+done:
+    sep #$20                    ; does not touch C
+.a8
+    plx
+    rtl
+.endproc
+.popseg
+.endif
+
 ; Whatever the package still has waiting, now and whole —only its music if
 ; its sound effects may wait, `PKG_LAZY`—. Before anything that reads
 ; `FAR_ARAM_OF` of a song as "it is in the ARAM" —the end of the fade—.
@@ -713,6 +761,17 @@ PUMP_TICK_BYTES = 512
     bne some
     rts
 some:
+.ifdef EFFECTS_ON_ENTRY
+    ; A map whose effects go up before it is shown —see `on_entry_l`—: all of
+    ; it, and nothing for the ramp, whose ticks already show the map. Only
+    ; such a map gets here without `PKG_LAZY`: any other load inside a fade
+    ; has it.
+    lda f:PKG_LAZY
+    bne lazy
+    sta f:PKG_TIMED             ; 0: with no limit
+    jmp pump
+lazy:
+.endif
     jsr whole_ones
     jsr pending_bytes
     rep #$20
@@ -1612,6 +1671,13 @@ load:
     lda #0
     bra lazy_set
 lazy:
+.ifdef EFFECTS_ON_ENTRY
+    ; Unless the game says this map's go up before it is shown: see
+    ; `on_entry_l`.
+    jsl on_entry_l
+    lda #0
+    bcs lazy_set
+.endif
     lda #1
 lazy_set:
     sta f:PKG_LAZY

@@ -745,6 +745,15 @@ to = [860, 10, 9, 1]
 [[guide.map]]
 label = "Flowerbed"
 to = [861, 34, 9, 1]
+# The same room twice, whose crier rings the bell as soon as it is shown: in
+# the porch the bell goes up then and the picture stops for it, and in the
+# lobby it was up before. `tests/test_effects_on_entry.py`.
+[[guide.map]]
+label = "Porch"
+to = [900, 10, 10, 3]
+[[guide.map]]
+label = "Lobby"
+to = [901, 10, 10, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

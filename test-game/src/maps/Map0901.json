@@ -1,0 +1,26 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Crier",
+      "x": 10,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Wait", "parameters": [0]},
+            {"code": "PlaySound", "parameters": [100, 100, 50], "string": "Bell"},
+            {"code": "Wait", "parameters": [30]},
+            {"code": "EraseEvent", "parameters": []}
+          ]
+        }
+      ]
+    }
+  ]
+}
