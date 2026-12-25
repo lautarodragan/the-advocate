@@ -417,7 +417,10 @@ impl<'a> Walk<'a> {
             ..state.clone()
         };
         let mut after = self.run(body, whose, none.clone());
-        for (picture, &up) in &state.up {
+        // With the ones it has brought back so far drawn too: two of them are
+        // never in one walk, so nothing else says they are up together.
+        let mut state = state.clone();
+        for (picture, up) in state.up.clone() {
             let one = State {
                 up: BTreeMap::from([(picture.clone(), up)]),
                 ..none.clone()
@@ -426,8 +429,9 @@ impl<'a> Walk<'a> {
             join(&mut after, &self.run(body, whose, one));
             // One that was up and not drawn, and a move brings back: with all
             // that are, which are not there in its walk.
-            if up == Up::Hidden && self.drawn.contains(picture) {
-                self.show(state, picture);
+            if up == Up::Hidden && self.drawn.contains(&picture) {
+                self.show(&state, &picture);
+                state.up.insert(picture, Up::Seen);
             }
             self.drawn.extend(before);
         }
@@ -795,6 +799,29 @@ mod tests {
                 .collect(),
             twins: Vec::new(),
         }
+    }
+
+    /// Two shown hidden and both brought back by one common event: on the
+    /// screen at once, as with the same moves written in the page. Until
+    /// 2026-12-24 a called body, walked a picture at a time, paired neither
+    /// with the other.
+    #[test]
+    fn two_hidden_ones_a_call_brings_back_are_together() {
+        let moves = vec![fade(1, 0, 5, 0), fade(2, 0, 5, 1)];
+        let shown = vec![show(1, "a", 100), show(2, "b", 100)];
+        let (a, b) = ((1, "a".to_string()), (2, "b".to_string()));
+        let of = |page: Vec<Command>, commons: &BTreeMap<i32, Vec<Command>>| {
+            of_map(&map(vec![(0, page)]), commons, &[], &Visitors::default())
+        };
+        let inline = [shown.clone(), moves.clone(), vec![pause(50)]].concat();
+        assert!(of(inline, &BTreeMap::new()).are(&a, &b));
+        let call = c(CALL_EVENT, 0, "", &[0, 7, 0]);
+        let calling = [shown, vec![call, pause(50)]].concat();
+        let commons = BTreeMap::from([(7, moves.clone())]);
+        assert!(of(calling.clone(), &commons).are(&a, &b));
+        // Two calls deep too.
+        let commons = BTreeMap::from([(7, vec![c(CALL_EVENT, 0, "", &[0, 8, 0])]), (8, moves)]);
+        assert!(of(calling, &commons).are(&a, &b));
     }
 
     fn walked(pages: Vec<(i32, Vec<Command>)>) -> Together {

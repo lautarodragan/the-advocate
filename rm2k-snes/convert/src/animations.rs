@@ -21,8 +21,9 @@
 
 use crate::bytecode;
 use crate::fail::Result;
-use crate::game::{Command, Game};
+use crate::game::{Animation, Command, Game};
 use crate::images;
+use rm2k_project::Project;
 use rm2k_snes_bytecode::events::OP_ANIMATION;
 use rm2k_snes_events::codes::SHOW_BATTLE_ANIMATION;
 use rm2k_snes_images::animation::{Converted, Drawing, Version, GRID, ROW_TILES};
@@ -181,6 +182,26 @@ pub const ROWS_A_FRAME: usize = 2;
 /// of another whole: the new one's go up while the old one is on the screen,
 /// and at most one of them may go over it, the last.
 pub const SMOOTH_ROWS: usize = 2 * ROWS_A_FRAME - 1;
+
+/// `[graphics] <key>`, a list of battle animations by their number. One the
+/// game does not have is a typo, and it would ask for nothing without a word;
+/// one this cartridge does not show is another cartridge's.
+pub fn listed(
+    project: &Project,
+    key: &str,
+    animations: &BTreeMap<i32, Animation>,
+) -> Result<BTreeSet<i32>> {
+    let mut out = BTreeSet::new();
+    for number in project.ints_or_empty(&["graphics", key])? {
+        match i32::try_from(number) {
+            Ok(n) if animations.contains_key(&n) => out.insert(n),
+            _ => crate::stop!(
+                "[graphics] {key} names animation {number}, which the game does not have"
+            ),
+        };
+    }
+    Ok(out)
+}
 
 /// The room an animation is drawn for on a map whose room is `room`, when
 /// it has to be **smooth**: no more rows than go up in a frame, so that no
@@ -403,6 +424,30 @@ pub fn request(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One the game has is taken, shown in this cartridge or not; one it
+    /// does not have stops the build, and so does one no `i32` holds, which
+    /// until 2026-12-25 was cut down to another's number.
+    #[test]
+    fn a_listed_animation_is_one_the_game_has() {
+        let flare = Animation {
+            name: String::new(),
+            sheet: String::new(),
+            large: false,
+            scope: 0,
+            position: 0,
+        };
+        let game = BTreeMap::from([(2, flare)]);
+        let read = |numbers: &str| {
+            let text = format!("[graphics]\nwhole_battle_animations = {numbers}");
+            let project = Project::from_text(Path::new("/nowhere"), &text).unwrap();
+            listed(&project, "whole_battle_animations", &game)
+        };
+        assert_eq!(read("[2, 2]").unwrap(), BTreeSet::from([2]));
+        assert_eq!(read("[]").unwrap(), BTreeSet::new());
+        assert!(read("[2, 3]").is_err());
+        assert!(read("[4294967298]").is_err());
+    }
 
     /// A smooth animation is drawn, on a map with rows for its size, as on
     /// a map with the rows that go up in a frame; where the map has fewer

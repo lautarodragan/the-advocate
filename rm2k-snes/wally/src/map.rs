@@ -1861,7 +1861,8 @@ pub fn convert(game: &Game, request: &MapRequest) -> Result<Whole> {
     let alone = MapRequest {
         picture: own.clone(),
         picture_own: None,
-        picture_tries: Vec::new(),
+        // The first is with theirs, and the second without.
+        picture_tries: request.picture_tries.iter().skip(1).cloned().collect(),
         picture_over_map: Vec::new(),
         // The first is theirs.
         picture_turns: (request.picture_turns.iter().enumerate())
@@ -1876,7 +1877,8 @@ pub fn convert(game: &Game, request: &MapRequest) -> Result<Whole> {
     {
         return Ok(done);
     }
-    mine.own_pictures = mine.turned_pictures.is_none();
+    mine.pictures_tried = mine.pictures_tried.map(|k| k + 1);
+    mine.own_pictures = mine.turned_pictures.is_none() && mine.pictures_tried.is_none();
     mine.notes.push(lost(
         "pictures-not-drawn",
         vec![],
@@ -3695,6 +3697,18 @@ fn convert_with(
             });
         }
     }
+    // In the request too: the still events and their groups convert the map
+    // again with what it says, and those are the layers that stay.
+    let known;
+    let request = if panorama == request.panorama {
+        request
+    } else {
+        known = MapRequest {
+            panorama: panorama.clone(),
+            ..request.clone()
+        };
+        &known
+    };
     let rows = if panorama.is_some() {
         unseen
     } else {

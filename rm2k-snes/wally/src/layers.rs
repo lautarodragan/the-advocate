@@ -827,6 +827,15 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool, own: bool) -> Re
         crate::decor::compose(&mut layers, &request.decor);
         crate::posed::compose_spills(&mut layers, map.width, &request.spills);
         crate::posed::compose(&mut layers, map.width, posed_at, posed);
+        // The map's pictures over it, as over the map without the rows,
+        // unless the panorama has them. The rows go without: what a
+        // substitution swaps under a picture is not known by its tiles.
+        let theirs = (panorama.as_ref()).is_some_and(|p| {
+            !p.none_first && !p.veil && crate::map_pictures::fixed_to_map(p, size)
+        });
+        if !theirs {
+            crate::map_pictures::compose(game, id, &game.map_pictures, size, &mut layers, None)?;
+        }
         lower_cells(&mut layers, map.width, &below);
         if veil {
             (layers, veil_upper, veil_layers) = under_a_veil(layers, over_mode1);

@@ -793,8 +793,9 @@ fn a_still_event_goes_into_the_background_over_a_panorama_that_shows_if_asked() 
     ]);
     std::fs::write(&path, map.to_string()).unwrap();
     std::fs::write(dump.join("db/commonevents.json"), "[]").unwrap();
+    let texts = std::cell::Cell::new(false);
     let run = |way: Value, over: bool| -> (Value, Vec<String>) {
-        let body = json!({
+        let mut body = json!({
             "map": 7, "names": [],
             "test_event": false, "leaders": [1],
             "pages": [], "route_graphics": [], "also_walk": [],
@@ -806,6 +807,10 @@ fn a_still_event_goes_into_the_background_over_a_panorama_that_shows_if_asked() 
             "panorama": {"layouts": [[3, 256, 384, 1, 576], [1, 512, 384, 64, 256]],
                          "baked_tiles": 544, "way": way},
         });
+        if texts.get() {
+            body["panorama"]["texts"] = json!([{"position": 2, "dodges": false, "lines": 1,
+                "longest": 4, "panned": false, "elsewhere": false}]);
+        }
         let request = dir.join("request.json");
         std::fs::write(&request, body.to_string()).unwrap();
         let out = dir.join("out");
@@ -851,6 +856,17 @@ fn a_still_event_goes_into_the_background_over_a_panorama_that_shows_if_asked() 
             8,
             "{name}"
         );
+    }
+    // What a message without its background is over is the same with them
+    // drawn there: on a map that loops, the panorama anywhere.
+    let mut map: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    map["scroll_type"] = json!(3);
+    std::fs::write(&path, map.to_string()).unwrap();
+    texts.set(true);
+    for over in [false, true] {
+        let (layers, notes) = run(json!("mode3"), over);
+        assert_eq!(notes.contains(&went), over, "{notes:?}");
+        assert_eq!(layers["texts_over"], json!([7]), "drawn there: {over}");
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }
