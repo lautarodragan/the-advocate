@@ -25,6 +25,7 @@ SAND = "`WeatherEffects` type 4, a sandstorm, which the test game has not"
 SHADOW = "`[graphics] shadow_pictures`, which the test game's project names none of"
 # The side of a game that has none of it: every cartridge here has some.
 NONE = "a game with no "
+PAST_16_MB = "more than 16 MB of what the ROM does not hold, in the `.msu`"
 # Two things some cartridge has each, and none has both.
 BOTH = "a cartridge with both: "
 
@@ -54,6 +55,8 @@ NOT_HERE = {
         NONE + "face in a message",
     ("common_events.s", ".if ::COMPAR_N = 0"):
         NONE + "parallel common event",
+    ("debug_screen.s", ".if ::MSU_SPILL_SHIFT > 0"): PAST_16_MB,
+    ("decompress.s", ".if ::MSU_SPILL_SHIFT > 0"): PAST_16_MB,
     ("game_over.s", ".if ::GAME_OVER_TILES = 0"):
         NONE + "game-over picture",
     ("messages.s", ".if ::WINDOW_SYSTEMS > 1"):

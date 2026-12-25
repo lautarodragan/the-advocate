@@ -2177,6 +2177,15 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
     } else {
         settings.msu()?
     };
+    // Only there: a cartridge that boots without the `.msu` has to have its
+    // poses in the ROM.
+    let poses_in_msu = options.poses_in_msu || settings.poses_in_msu()?;
+    if poses_in_msu && msu_data == request::MsuData::Optional {
+        return Err(Stop::new(
+            "`[rom] poses_in_msu` is on and the cartridge does not need the MSU-1: without the \
+             `.msu` there would be no characters. It goes with `[rom] msu = \"required\"`",
+        ));
+    }
     let mut msu_missing = None;
     if msu_data != request::MsuData::Optional {
         let png = output
@@ -2627,6 +2636,7 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
             title: settings.ascii(&["rom", "title"], None, Some(TITLE_HEADER))?,
             sram_signature: settings.ascii(&["rom", "sram_signature"], Some(4), None)?,
             msu: msu_data,
+            poses_in_msu,
             build: options.build.clone(),
         },
         screens: screens_answer,

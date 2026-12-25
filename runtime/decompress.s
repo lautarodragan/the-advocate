@@ -385,6 +385,25 @@ sought:
 .proc msu_spill_seek
 .a8
 .i16
+.if ::MSU_SPILL_SHIFT > 0
+    ; A region past 16 MB, whose unit is 256 bytes doubled that many times:
+    ; see `shift` in rm2k-snes-cartridge's msu.rs. The unit, in 256s, has more
+    ; than sixteen bits: the rest on the stack.
+    lda #0
+    pha
+.repeat ::MSU_SPILL_SHIFT
+    rep #$20
+.a16
+    txa
+    asl a
+    tax
+    sep #$20                    ; `sep` keeps the carry
+.a8
+    lda 1, s
+    rol a
+    sta 1, s
+.endrepeat
+.endif
     rep #$20
 .a16
     txa
@@ -393,8 +412,13 @@ sought:
     tax                         ; bytes 1 and 2 of the position
     sep #$20                    ; `sep` keeps the carry
 .a8
+.if ::MSU_SPILL_SHIFT > 0
+    pla
+    adc #^MSU_SPILL_AT
+.else
     lda #^MSU_SPILL_AT
     adc #0
+.endif
     pha                         ; byte 3: a `txa` of sixteen bits would take B
     lda #0
     sta f:MSU_SEEK              ; byte 0: the units are of 256
@@ -880,7 +904,13 @@ stream:
     ; table of the map being left is not read on the new one.
     pla
     jsl f:lz2_decompress + FAST
+.ifdef POSES_IN_MSU
+    ; And in what all that leaves of the two halves, the characters' poses: here,
+    ; so that whatever brings the grid back brings them too.
+    jml f:poses_from_msu
+.else
     rtl
+.endif
 .endproc
 
 ; --- a page that goes on running on another map ------------------------------

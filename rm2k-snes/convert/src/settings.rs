@@ -277,6 +277,19 @@ impl<'a> Settings<'a> {
         }
     }
 
+    /// `[rom] poses_in_msu`: whether the characters' poses travel in the
+    /// `.msu` and are read into WRAM as each map loads. Missing is no, for
+    /// the same reason as [`Settings::msu`]: a read more at every load is
+    /// for the game whose ROM does not hold them, and it says so.
+    pub fn poses_in_msu(&self) -> Result<bool> {
+        if self.project.value(&["rom", "poses_in_msu"]).is_err() {
+            return Ok(false);
+        }
+        self.project
+            .boolean(&["rom", "poses_in_msu"])
+            .map_err(Into::into)
+    }
+
     /// A text that ends up in the ROM as is: printable ASCII without
     /// quotes, exactly `length` long or at most `max_length`.
     pub fn ascii(

@@ -795,6 +795,11 @@ pub struct Rom {
     /// Whether the cartridge needs the MSU-1: see [`MsuData`].
     #[serde(default)]
     pub msu: MsuData,
+    /// Whether the characters' poses travel in the `.msu`, which only a
+    /// cartridge that needs the MSU-1 may ask for: see
+    /// [`crate::poses_in_msu`].
+    #[serde(default)]
+    pub poses_in_msu: bool,
     /// Which build it is: see [`crate::build_id`]. Absent, `unknown`.
     #[serde(default)]
     pub build: crate::build_id::BuildId,

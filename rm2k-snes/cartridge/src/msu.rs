@@ -38,8 +38,12 @@
 //! piece's address, bank [`SPILL_BANK`] —one no data of the cartridge is
 //! ever in— and the unit it starts at, and seeks to `start + unit * UNIT`.
 //! A unit is 256 bytes so that the seek is three bytes added and one at
-//! zero, and so that sixteen bits reach 16 MB. Unit `$FFFF` is never used:
-//! the runtime takes it as "go on from where the stream was left".
+//! zero, and so that sixteen bits reach 16 MB. **A region past that counts
+//! in units of twice as many bytes**, or four times, the fewest it fits in
+//! ([`shift`]): the ROM learns it from `MSU_SPILL_SHIFT`, how many times the
+//! unit doubles, which is zero in any other cartridge. Unterwegs in
+//! Düsterburg's is the first, with its poses there. Unit `$FFFF` is never
+//! used: the runtime takes it as "go on from where the stream was left".
 
 use sha2::{Digest, Sha256};
 use std::path::Path;
@@ -51,7 +55,8 @@ use std::path::Path;
 /// `MSU_SPILL_BANK`, which the packing emits from this.
 pub const SPILL_BANK: usize = 0x3D;
 
-/// How the region counts: each piece starts at a multiple of this.
+/// How the region counts: each piece starts at a multiple of this, or of
+/// this doubled [`shift`] times.
 pub const UNIT: usize = 256;
 
 /// The units a piece can start at: from 1 —0 is the signature's— to
@@ -95,28 +100,44 @@ pub fn region_start(blob: &[u8]) -> Result<usize, String> {
     Ok(entries_end(blob)?.div_ceil(SECTOR) * SECTOR)
 }
 
-/// How many units a piece of `length` bytes takes.
-pub fn units(length: usize) -> usize {
-    length.div_ceil(UNIT).max(1)
+/// How many units a piece of `length` bytes takes, of `unit` bytes each.
+pub fn units(length: usize, unit: usize) -> usize {
+    length.div_ceil(unit).max(1)
+}
+
+/// How many times [`UNIT`] has to double for pieces of these lengths, in a
+/// row from unit 1, to start each at one the ROM can name.
+pub fn shift(lengths: &[usize]) -> u32 {
+    let Some((_, before)) = lengths.split_last() else {
+        return 0;
+    };
+    (0..)
+        .find(|&s| {
+            let last = 1 + before.iter().map(|&n| units(n, UNIT << s)).sum::<usize>();
+            // One unit a piece is as few as they get: past that, no unit
+            // is large enough, and the packing says so.
+            last <= LAST_UNIT || before.len() >= LAST_UNIT
+        })
+        .unwrap()
 }
 
 /// The region with `pieces` in this order, the first from unit 1.
 pub fn region(pieces: &[Vec<u8>]) -> Vec<u8> {
-    region_with_tail(pieces, &[])
+    region_with_tail(pieces, &[], UNIT)
 }
 
 /// [`region`] with `tail` after `pieces`, which its signature does not
-/// cover.
-pub fn region_with_tail(pieces: &[Vec<u8>], tail: &[Vec<u8>]) -> Vec<u8> {
-    let mut out = vec![0u8; UNIT];
+/// cover, in units of `unit` bytes.
+pub fn region_with_tail(pieces: &[Vec<u8>], tail: &[Vec<u8>], unit: usize) -> Vec<u8> {
+    let mut out = vec![0u8; unit];
     let add = |out: &mut Vec<u8>, piece: &[u8]| {
         out.extend_from_slice(piece);
-        out.resize(out.len().div_ceil(UNIT) * UNIT, 0);
+        out.resize(out.len().div_ceil(unit) * unit, 0);
     };
     for piece in pieces {
         add(&mut out, piece);
     }
-    let digest = Sha256::digest(&out[UNIT..]);
+    let digest = Sha256::digest(&out[unit..]);
     for piece in tail {
         add(&mut out, piece);
     }
@@ -193,19 +214,35 @@ mod tests {
             region(&[vec![1; 3], vec![3; 257]])[..SIGNATURE],
             r[..SIGNATURE]
         );
-        assert_eq!(units(0), 1);
-        assert_eq!(units(256), 1);
-        assert_eq!(units(257), 2);
+        assert_eq!(units(0, UNIT), 1);
+        assert_eq!(units(256, UNIT), 1);
+        assert_eq!(units(257, UNIT), 2);
+        assert_eq!(units(257, 512), 1);
+    }
+
+    #[test]
+    fn a_unit_doubles_until_every_piece_has_one_to_start_at() {
+        assert_eq!(shift(&[]), 0);
+        // The last piece may be as long as it likes: only its start counts.
+        assert_eq!(shift(&[1 << 30]), 0);
+        let long = (LAST_UNIT - 1) * UNIT;
+        assert_eq!(shift(&[long, 5]), 0);
+        assert_eq!(shift(&[long + 1, 5]), 1);
+        assert_eq!(shift(&[2 * long + 1, 5]), 2);
+        let r = region_with_tail(&[vec![1; 3], vec![2; 600]], &[vec![3; 2]], 2 * UNIT);
+        assert_eq!(r.len(), 5 * 2 * UNIT);
+        assert_eq!((r[512], r[1024], r[2048]), (1, 2, 3));
+        assert_eq!(&r[..SIGNATURE], &Sha256::digest(&r[512..2048])[..SIGNATURE]);
     }
 
     #[test]
     fn the_signature_leaves_the_tail_out() {
-        let r = region_with_tail(&[vec![1; 3]], &[vec![4; 2], vec![5; 300]]);
+        let r = region_with_tail(&[vec![1; 3]], &[vec![4; 2], vec![5; 300]], UNIT);
         assert_eq!(r.len(), 5 * UNIT);
         assert_eq!(r[..SIGNATURE], region(&[vec![1; 3]])[..SIGNATURE]);
         assert_eq!(&r[2 * UNIT..2 * UNIT + 2], &[4, 4]);
         assert_eq!(r[3 * UNIT], 5);
-        let other = region_with_tail(&[vec![1; 3]], &[vec![6; 9]]);
+        let other = region_with_tail(&[vec![1; 3]], &[vec![6; 9]], UNIT);
         assert_eq!(other[..SIGNATURE], r[..SIGNATURE]);
         assert_eq!(other.len(), 3 * UNIT);
     }

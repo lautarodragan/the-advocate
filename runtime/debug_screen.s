@@ -1948,7 +1948,8 @@ no:
 .endproc
 
 ; Seeks the `.msu` to byte A16 of the piece at unit X of the region
-; —`MSU_SPILL_AT` plus the unit, times 256, plus A— and waits for the port.
+; —`MSU_SPILL_AT` plus the unit, times 256, plus A; the unit doubled
+; `MSU_SPILL_SHIFT` times, as in `msu_spill_seek`— and waits for the port.
 ; Returns with A8, the carry set if the wait ran out: unlike
 ; `msu_spill_seek`'s, it has the cap `msu_data_seek` has, because what is
 ; read here can go without. Clobbers X. It keeps nothing in RAM: the pause
@@ -1965,7 +1966,30 @@ no:
 .a16
     pla
     xba
-    and #$00FF                  ; the offset's high byte, in units
+    and #$00FF                  ; the offset's high byte, in 256s
+.if ::MSU_SPILL_SHIFT > 0
+    ; The unit in 256s, more than sixteen bits: its high word at 3,s and its
+    ; low one at 1,s.
+    pea 0
+    phx
+.repeat ::MSU_SPILL_SHIFT
+    pha
+    lda 3, s
+    asl a
+    sta 3, s
+    lda 5, s
+    rol a
+    sta 5, s
+    pla
+.endrepeat
+    clc
+    adc 1, s
+    plx                         ; the pulls keep the carry
+    tax
+    pla
+    adc #0
+    pha
+.else
     phx
     clc
     adc 1, s                    ; and the unit
@@ -1974,6 +1998,7 @@ no:
     lda #0
     rol a
     pha                         ; that sum's carry
+.endif
     txa
     clc
     adc #.loword(MSU_SPILL_AT)

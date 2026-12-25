@@ -690,7 +690,7 @@ pub fn emit(r: &Emit, db: &Db) -> Result<Emitted> {
 
     // Everything that goes per map, first: it is also where what each map
     // spends is checked against its VRAM layout.
-    let per_map = record::maps_with(&r.maps, r.rom.msu != MsuData::Optional)?;
+    let per_map = record::maps_with(&r.maps, r.rom.msu != MsuData::Optional, r.rom.poses_in_msu)?;
 
     let windows = normalized_windows(&screens.window.system, &r.window_systems)?;
     let window = &windows[0];
