@@ -413,6 +413,29 @@ fn a_command_over_different_fills_is_left_alone() {
         .contains("over different pictures each time"));
 }
 
+/// But one that is over different ones only until the next command puts the
+/// fill up has one window: a page that takes the fill away and speaks in the
+/// bare frame, as Unterwegs in Düsterburg's map 289, does not take the window
+/// from every other.
+#[test]
+fn a_frame_alone_until_its_fill_goes_up_is_not_unclear() {
+    let game = Scratch::new(
+        "passing",
+        json!({"36": [options(1, 2), show("Box", 15, 200), show("Fill", 14, 200)]}),
+        vec![
+            json!([call(36), says("in it"), call(36), says("again")]),
+            json!([call(36), erase(14), says("with no fill")]),
+        ],
+    );
+    let (dump, frames) = game.find(&[]);
+    assert_eq!(frames.windows.len(), 2, "{:?}", frames.says);
+    assert_eq!(
+        common(&dump, 36)[2],
+        "ChangeSystemGraphics @frame-2:fill+box"
+    );
+    assert_eq!(page(&dump, 1)[1], "ChangeSystemGraphics @frame-2:box");
+}
+
 /// A map the game gains after its dump with the frames was made is in the
 /// next one: the test game's, on 2026-12-19, kept the maps it had when it was
 /// first built, and every cartridge stopped at the new one.

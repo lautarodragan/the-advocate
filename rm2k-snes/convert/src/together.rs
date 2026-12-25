@@ -24,7 +24,7 @@
 //! those are together, and are all kept in the bank or none.
 
 use crate::game::{Command, GameMap};
-use crate::paths::next_of;
+use crate::paths;
 use rm2k_snes_events::codes::*;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -247,6 +247,27 @@ struct Walk<'a> {
     touching: BTreeMap<usize, bool>,
     /// The lists being walked, each called by the one before it.
     calls: Vec<usize>,
+}
+
+/// Where each command can go on to, and the one after it even where it
+/// cannot: from the end of one side of a branch into the next one, and out
+/// of a loop at its end. **It is on purpose, and only keeps more together**:
+/// with the sides apart Ib has room for more portraits, and on two maps
+/// chooses one palette for them where it had two or three. Which is better is
+/// not known: the task
+/// `pictures-of-the-two-sides-of-a-branch-could-take-turns`.
+fn next_of(commands: &[Command]) -> Vec<Vec<usize>> {
+    let mut next = paths::next_of(commands);
+    for (i, to) in next.iter_mut().enumerate() {
+        let leaves = matches!(
+            commands[i].code,
+            JUMP_TO_LABEL | BREAK_LOOP | END_EVENT_PROCESSING | GAME_OVER | RETURN_TO_TITLE
+        );
+        if !leaves && !to.contains(&(i + 1)) {
+            to.push(i + 1);
+        }
+    }
+    next
 }
 
 impl<'a> Walk<'a> {

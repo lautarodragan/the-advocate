@@ -124,6 +124,9 @@ struct State {
     /// The top of the rectangle the window takes: 0, 80 or 160.
     top: i64,
     up: BTreeMap<i32, Up>,
+    /// The last command that showed or erased one: the one that leaves the
+    /// window the next message shows in.
+    last: Option<(List, usize)>,
     /// The face the messages have, if it is one that draws nothing.
     blank: Option<portraits::Blank>,
     /// Whether the face on the console is a portrait's, and not the game's
@@ -139,6 +142,7 @@ impl State {
             bare: false,
             top: 2 * HEIGHT,
             up: BTreeMap::new(),
+            last: None,
             blank: None,
             lent: false,
             owed: false,
@@ -197,6 +201,9 @@ struct Seen {
 struct At {
     /// The frames up after it, in each way it is reached.
     after: BTreeSet<Pile>,
+    /// And the ones a message shows in with no other shown or erased since. A
+    /// frame that goes up before its fill is alone only until the fill does.
+    said: BTreeSet<Pile>,
     /// Whether its number held a frame, or another picture, when it ran.
     frame: bool,
     other: bool,
@@ -445,6 +452,7 @@ impl Finder<'_> {
             SHOW_PICTURE | MOVE_PICTURE | ERASE_PICTURE if !self.watched.contains(&p(0)) => {}
             SHOW_PICTURE => {
                 let before = state.up.remove(&p(0));
+                state.last = Some(at);
                 if !after_a_window(commands, i) {
                     if let Some(up) = self.shown(c, at) {
                         state.up.insert(p(0), up);
@@ -478,6 +486,7 @@ impl Finder<'_> {
             }
             ERASE_PICTURE => {
                 let before = state.up.remove(&p(0));
+                state.last = Some(at);
                 self.turning
                     .picture_changed(p(0), before.as_ref(), &mut state);
                 let state = &state;
@@ -577,6 +586,9 @@ impl Finder<'_> {
                     .map(|u| u.placed.clone())
                     .collect();
                 if state.bare && !pile.is_empty() {
+                    if let Some(last) = state.last {
+                        out.at.entry(last).or_default().said.insert(pile.clone());
+                    }
                     out.windows.entry(pile).or_default().insert(place);
                 }
             }
@@ -756,13 +768,8 @@ pub fn find(
             if commands[i].code != SHOW_PICTURE {
                 continue;
             }
-            let windows: Vec<&Pile> = at
-                .after
-                .iter()
-                .filter(|p| reached.windows.contains_key(*p))
-                .collect();
-            if windows.len() > 1 && seen.by.contains(&(list, i)) {
-                unclear.extend(windows.into_iter().flatten().cloned());
+            if at.said.len() > 1 && seen.by.contains(&(list, i)) {
+                unclear.extend(at.said.iter().flatten().cloned());
             }
         }
         if unclear.is_empty() {
@@ -967,7 +974,12 @@ impl Finder<'_> {
                 }
                 let only_frames = !shared.contains(&number);
                 let at = reached.at.get(&(*list, i)).unwrap_or(&none);
-                let to: BTreeSet<&String> = at.after.iter().filter_map(|p| named.get(p)).collect();
+                let piles = if at.said.is_empty() {
+                    &at.after
+                } else {
+                    &at.said
+                };
+                let to: BTreeSet<&String> = piles.iter().filter_map(|p| named.get(p)).collect();
                 let window = |name: &str| json!({"code": "ChangeSystemGraphics", "indent": c.indent, "string": name, "parameters": []});
                 // Where no one window follows there is none: after an erase,
                 // and after a frame's fill, whose frame comes next.
