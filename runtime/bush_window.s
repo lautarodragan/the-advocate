@@ -36,13 +36,14 @@
 .ifdef bush_window_maps
 
 .pushseg
-.segment "FARBSS"
+.segment "BSS"                  ; low RAM: the far one is the tighter
 BUSH_WIN:    .res 1             ; this frame's: its rows, or 0 for none
 BUSH_WIN_Y:  .res 1             ; its first line
 BUSH_WIN_X0: .res 1             ; its columns, first and last
 BUSH_WIN_X1: .res 1
-BUSH_WIN_N:  .res 1             ; the objects built before the weather's
 BUSH_WIN_LIT: .res 1            ; this vblank gave it the colour math
+BUSH_WIN_N = BUSH_WIN_LIT       ; and until `bush_window_trim` is done with
+                                ; it, the objects built before the weather's
 ; What channel 7 reads: two entries to the first line, the rows, the line
 ; that empties it and the end. Built in the vblank, so one is enough.
 BUSH_WIN_HDMA: .res 4 * 3 + 1
@@ -125,15 +126,13 @@ left:
     bcs none_16                 ; past the right one
     sep #$20
 .a8
-    sta f:BUSH_WIN_X0
+    sta a:BUSH_WIN_X0
     lda temp + 2
-    sta f:BUSH_WIN_X1
+    sta a:BUSH_WIN_X1
     txa
-    sta f:BUSH_WIN_Y
+    sta a:BUSH_WIN_Y
     tya
-    sta f:BUSH_WIN
-    lda #0
-    sta f:BUSH_WIN_LIT          ; whatever a vblank that went elsewhere left
+    sta a:BUSH_WIN
 none:
     rtl
 none_16:
@@ -155,16 +154,16 @@ rows:
 .i16
 bottom = temp                   ; its last line
 reach = temp + 1                ; how far under an object's top that may be
-    lda f:BUSH_WIN
+    lda a:BUSH_WIN
     clc
     adc #32 - 1
     sta reach
-    lda f:BUSH_WIN_Y
+    lda a:BUSH_WIN_Y
     clc
-    adc f:BUSH_WIN
+    adc a:BUSH_WIN
     dec a
     sta bottom
-    lda f:BUSH_WIN_N
+    lda a:BUSH_WIN_N
     rep #$20
 .a16
     and #$00FF
@@ -188,6 +187,8 @@ next:
     dex
     dex
     bpl each
+    lda #0
+    sta a:BUSH_WIN_LIT          ; it was the count: no vblank lit it yet
     rtl
 near_it:
     sta temp + 2                ; the last line, from this one's top
@@ -239,7 +240,7 @@ small:
     lda #0
     rol a                       ; before anything touches the carry
     xba
-    lda f:BUSH_WIN
+    lda a:BUSH_WIN
     clc
     adc #8 - 1
     dec a
@@ -272,14 +273,14 @@ last:
 first:
     sep #$20
 .a8
-    cmp f:BUSH_WIN_X0
+    cmp a:BUSH_WIN_X0
     bcc restore                 ; it ends before the rectangle
     sta temp                    ; its last column
     tya
-    cmp f:BUSH_WIN_X1
+    cmp a:BUSH_WIN_X1
     beq :+
     bcs restore                 ; it starts after
-:   cmp f:BUSH_WIN_X0
+:   cmp a:BUSH_WIN_X0
     beq :+
     bcs from_the_right
 :
@@ -287,26 +288,26 @@ first:
     lda temp
     inc a
     beq gone
-    sta f:BUSH_WIN_X0
-    lda f:BUSH_WIN_X1
-    cmp f:BUSH_WIN_X0
+    sta a:BUSH_WIN_X0
+    lda a:BUSH_WIN_X1
+    cmp a:BUSH_WIN_X0
     bcs restore
 gone:
     lda #0
-    sta f:BUSH_WIN
+    sta a:BUSH_WIN              ; and nobody looks at `BUSH_WIN_LIT`
     rtl
 from_the_right:
     dec a                       ; up to its first one
-    sta f:BUSH_WIN_X1
+    sta a:BUSH_WIN_X1
 restore:
     sep #$20
 .a8
-    lda f:BUSH_WIN_Y
+    lda a:BUSH_WIN_Y
     clc
-    adc f:BUSH_WIN
+    adc a:BUSH_WIN
     dec a
     sta bottom
-    lda f:BUSH_WIN
+    lda a:BUSH_WIN
     clc
     adc #32 - 1
     sta reach
@@ -321,17 +322,17 @@ restore:
 .a8
 .i16
     pha
-    lda f:BUSH_WIN
+    lda a:BUSH_WIN
     beq off
-    lda f:BUSH_WIN_LIT
+    lda a:BUSH_WIN_LIT
     bne on
-    sta f:BUSH_WIN              ; not its math: for `bush_window_wobjsel` too
+    sta a:BUSH_WIN              ; not its math: for `bush_window_wobjsel` too
 off:
     pla
     rtl
 on:
     lda #0
-    sta f:BUSH_WIN_LIT
+    sta a:BUSH_WIN_LIT
     phx
     lda msg_open
     beq masked
@@ -359,7 +360,7 @@ not_these:
 masked:
     ; The table: the lines above it, in entries of at most 127.
     ldx #0
-    lda f:BUSH_WIN_Y
+    lda a:BUSH_WIN_Y
     beq rows
     cmp #128
     bcc above
@@ -371,24 +372,24 @@ masked:
 above:
     jsr empty
 rows:
-    lda f:BUSH_WIN
-    sta f:BUSH_WIN_HDMA, x
-    lda f:BUSH_WIN_X0
-    sta f:BUSH_WIN_HDMA + 1, x
-    lda f:BUSH_WIN_X1
-    sta f:BUSH_WIN_HDMA + 2, x
+    lda a:BUSH_WIN
+    sta a:BUSH_WIN_HDMA, x
+    lda a:BUSH_WIN_X0
+    sta a:BUSH_WIN_HDMA + 1, x
+    lda a:BUSH_WIN_X1
+    sta a:BUSH_WIN_HDMA + 2, x
     inx
     inx
     inx
     lda #1
     jsr empty
     lda #0
-    sta f:BUSH_WIN_HDMA, x
+    sta a:BUSH_WIN_HDMA, x
     lda #$01                    ; two registers, one write each
     sta f:DMAP7
     lda #<WH2
     sta f:BBAD7
-    lda #^BUSH_WIN_HDMA
+    lda #0                      ; low RAM
     sta f:A1B7
     rep #$20
 .a16
@@ -402,11 +403,11 @@ rows:
     rtl
 ; A lines of an empty window, whose left edge is past its right one.
 empty:
-    sta f:BUSH_WIN_HDMA, x
+    sta a:BUSH_WIN_HDMA, x
     lda #$FF
-    sta f:BUSH_WIN_HDMA + 1, x
+    sta a:BUSH_WIN_HDMA + 1, x
     lda #0
-    sta f:BUSH_WIN_HDMA + 2, x
+    sta a:BUSH_WIN_HDMA + 2, x
     inx
     inx
     inx
@@ -417,7 +418,7 @@ empty:
 ; rectangle up, window 2 masks the objects and is the math's. A8.
 .proc bush_window_wobjsel
 .a8
-    lda f:BUSH_WIN
+    lda a:BUSH_WIN
     beq done
     lda #BUSH_WIN_MASK
     sta f:WOBJSEL
@@ -434,7 +435,7 @@ done:
 .a8
     lda #$12                    ; CGWSEL: inside the math window, with the
     sta f:CGWSEL                ; subscreen
-    sta f:BUSH_WIN_LIT
+    sta a:BUSH_WIN_LIT
 .ifdef veil_maps
     lda f:VEIL_ON
     bne two_layers

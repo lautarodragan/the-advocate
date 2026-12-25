@@ -33,7 +33,7 @@ no_cache:
     lda #0
     sta f:BUSH_SLOT             ; no bush unless `place_hero` draws one
 .ifdef bush_window_maps
-    sta f:BUSH_WIN
+    sta a:BUSH_WIN
 .endif
     jsr oam_step_of_frame       ; whether every object goes a step up
     rep #$20
@@ -166,7 +166,7 @@ close:
 no_claim:
 .ifdef bush_window_maps
     lda oam_slot                ; the weather after them takes nothing from
-    sta f:BUSH_WIN_N            ; the hero's bush: see bush_window.s
+    sta a:BUSH_WIN_N            ; the hero's bush: see bush_window.s
 .endif
     jsr rain_oam                ; the drops, in what is left of the OAM, and
                                 ; in front: see there
@@ -175,7 +175,7 @@ no_claim:
 .endif
     jsr flush_high
 .ifdef bush_window_maps
-    lda f:BUSH_WIN
+    lda a:BUSH_WIN
     beq no_bush
     jsl f:bush_window_trim      ; what others draw on is not the bush's
 no_bush:

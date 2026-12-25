@@ -86,16 +86,19 @@ def pixels(sess):
     return lambda x, y: tuple(c >> 3 for c in image.getpixel((x * scale, y)))
 
 
-def is_half(got, a, b):
-    """Whether `got` is `a` and `b` at half, rounded either way: snes9x hands
-    out its frames in RGB565, whose sixth bit of green keeps the half that
-    bsnes drops —see the haze's in `test_veil_in_bg3.py`—."""
-    return all((p + q) >> 1 <= c <= (p + q + 1) >> 1
-               for c, p, q in zip(got, a, b))
+def half(a, b, core):
+    """`a` and `b` at half, each channel rounded down, as the chip does and
+    bsnes too. snes9x mixes in RGB565, whose green has a sixth bit it fills
+    with the fifth's copy, its highest: with both greens from 16 up, the two
+    copies add the one that rounds an odd sum up."""
+    mixed = [(p + q) >> 1 for p, q in zip(a, b)]
+    if core_name(core) == "snes9x" and min(a[1], b[1]) >= 16:
+        mixed[1] = (a[1] + b[1] + 1) >> 1
+    return tuple(mixed)
 
 
 def compare(name, sess, core):
-    """Each core its own golden, for how they round."""
+    """Each core its own golden, for how they round: see `half`."""
     golden(name + ("" if core_name(core) == "snes9x" else "-bsnes"),
            sess.image(), core)
 
@@ -123,7 +126,7 @@ def test_the_feet_are_half_of_the_hero_on_ten_rows(core):
             if row < 32 - ROWS:
                 assert got in (ground, him), "row %d, column %d" % (row, column)
             elif got != ground:
-                assert is_half(got, ground, him), (
+                assert got == half(ground, him, core), (
                     "row %d, column %d: %s, of the ground's %s and the hero's %s"
                     % (row, column, got, ground, him))
                 mixed += 1

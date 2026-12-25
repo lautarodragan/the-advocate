@@ -463,7 +463,7 @@ free:
     lda f:BUSH_SLOT
     bne mixes
 .ifdef bush_window_maps
-    lda f:BUSH_WIN
+    lda a:BUSH_WIN
     beq no_window
     jsl f:bush_window_blend
     rtl
