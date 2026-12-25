@@ -25,8 +25,10 @@
 
 mod animations;
 mod bare_messages;
+mod bush;
 mod bytecode;
 mod colour_math;
+mod commands;
 mod common_pages;
 mod common_pictures;
 mod compiler;

@@ -363,15 +363,16 @@ fn level_term(game: &Game, skin: &Skin, dest: &mut Picture, x: usize, y: usize) 
 /// The message window's faces do not come through here: there a black
 /// pixel is a colour and not a hole —the map would show through—, see
 /// `faces::palette`.
-fn face_palette(face: &Picture) -> Result<(Vec<Color>, HashMap<Color, u8>)> {
+///
+/// With `black` it does not come here either: a cartridge with the status
+/// screen shows the same faces over a window, where RM2k's black is black
+/// and only its colour key lets the window through. Then black is one more
+/// of the fifteen, on the menu too, where nothing tells them apart.
+fn face_palette(face: &Picture, black: bool) -> Result<(Vec<Color>, HashMap<Color, u8>)> {
     let mut used = Counts::default();
-    for p in face.rgba.chunks_exact(4) {
-        let color = if p[3] != 0 {
-            cells::rgb15([p[0], p[1], p[2], p[3]])
-        } else {
-            BLACK
-        };
-        if color != BLACK {
+    for p in face.rgba.chunks_exact(4).filter(|p| p[3] != 0) {
+        let color = cells::rgb15([p[0], p[1], p[2], p[3]]);
+        if color != BLACK || black {
             used.add(color, 1);
         }
     }
@@ -392,11 +393,11 @@ fn face_palette(face: &Picture) -> Result<(Vec<Color>, HashMap<Color, u8>)> {
     colors.extend(palette);
     let mut index = HashMap::from([(BLACK, 0u8)]);
     for (color, target) in dest {
-        let at = colors
+        let at = colors[1..]
             .iter()
             .position(|c| *c == target)
             .expect("the target is in the palette");
-        index.insert(color, at as u8);
+        index.insert(color, at as u8 + 1);
     }
     Ok((colors, index))
 }
@@ -413,11 +414,15 @@ pub struct Face {
 /// The faces of `actors` —an actor without one has no entry—, each its
 /// index in the list of different faces: two actors with the same picture
 /// —Vampires Dawn's two Valnars— share it, and on screen they share a slot.
-pub fn faces(game: &Game, actors: &[i32]) -> Result<(BTreeMap<i32, usize>, Vec<Face>)> {
+pub fn faces(
+    game: &Game,
+    actors: &[i32],
+    black: bool,
+) -> Result<(BTreeMap<i32, usize>, Vec<Face>)> {
     let mut of = BTreeMap::new();
     let mut art: Vec<Face> = Vec::new();
     for &actor in actors {
-        if let Some(k) = face_art(&mut art, game.face(actor)?)? {
+        if let Some(k) = face_art(&mut art, game.face(actor)?, black)? {
             of.insert(actor, k);
         }
     }
@@ -433,20 +438,21 @@ pub fn actor_faces(
     game: &Game,
     art: &mut Vec<Face>,
     changes: &[(i32, String, i32)],
+    black: bool,
 ) -> Result<Vec<Option<usize>>> {
     changes
         .iter()
-        .map(|(_, name, index)| face_art(art, game.face_of(name, *index)?))
+        .map(|(_, name, index)| face_art(art, game.face_of(name, *index)?, black))
         .collect()
 }
 
 /// The place of `face` among `art`'s, added if it is a new one; None for no
 /// face.
-fn face_art(art: &mut Vec<Face>, face: Option<Picture>) -> Result<Option<usize>> {
+fn face_art(art: &mut Vec<Face>, face: Option<Picture>, black: bool) -> Result<Option<usize>> {
     let Some(face) = face else {
         return Ok(None);
     };
-    let (palette, index) = face_palette(&face)?;
+    let (palette, index) = face_palette(&face, black)?;
     let mut layer = cells::layer();
     layer.put(0, 0, &face);
     let mut tiles = Vec::with_capacity(FACE_TILES);
@@ -472,9 +478,9 @@ impl Slots {
     }
 }
 
-/// The same, with the pause menu's options the custom menus add: their
-/// labels, which go after the five of RM2k as commands 5 and on —see
-/// `custom_menu`—. **It does not check that the bank fits**: the caller
+/// The same, with the pause menu's options past the five of RM2k, as
+/// commands 5 and on: the status and the order screens' —see `status`— and
+/// then the custom menus', by their labels —see `custom_menu`—. **It does not check that the bank fits**: the caller
 /// does, with [`Slots::fits`], trying the orders —see `slots_with_room` in
 /// `convert`—, and needs the bank that was too big to say by how much. Nor
 /// does it draw the faces, which do not depend on the order: see [`faces`].
@@ -799,4 +805,33 @@ pub fn slots_screen_with(
     out.ink = ink;
     out.states = states;
     Ok(out)
+}
+
+#[cfg(test)]
+mod face_tests {
+    use super::*;
+
+    /// A black pixel and one the colour key leaves out are the same hole
+    /// over the menu's black, and not over the status screen's window.
+    #[test]
+    fn black_is_a_colour_where_a_window_is_behind_the_face() {
+        let mut face = Picture::transparent(FACE, FACE);
+        face.rgba[..4].copy_from_slice(&[0, 0, 0, 255]);
+        face.rgba[4..8].copy_from_slice(&[255, 255, 255, 255]);
+        let row = |black: bool| {
+            let mut art = Vec::new();
+            face_art(&mut art, Some(face.clone()), black).unwrap();
+            let face = art.remove(0);
+            let drawn: Vec<Color> = face.tiles[0][0][..2]
+                .iter()
+                .map(|&i| face.palette[i as usize])
+                .collect();
+            (face.tiles[0][0], face.palette.len(), drawn)
+        };
+        let (hole, colors, _) = row(false);
+        assert_eq!((hole[0], hole[2], colors), (0, 0, 2));
+        let (black, colors, drawn) = row(true);
+        assert!(black[0] != 0 && black[2] == 0);
+        assert_eq!((colors, drawn), (3, vec![BLACK, [31; 3]]));
+    }
 }

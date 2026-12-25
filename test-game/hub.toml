@@ -193,7 +193,7 @@ to = [48, 10, 12, 1]
 label = "Fair"
 to = [49, 3, 5, 1]
 # On the grass, a step east of the thicket, facing it; the six folk along
-# the top give the map character palettes past the third.
+# the top give the map character palettes past the third, and the last two of them talk.
 [[guide.map]]
 label = "Thicket"
 to = [40, 13, 7, 4]
@@ -713,6 +713,11 @@ to = [841, 10, 9, 3]
 [[guide.map]]
 label = "Minefield"
 to = [850, 3, 2, 3]
+# Facing the healer, who takes the pulse: the heart in the corner is it.
+# `tests/test_hud.py`.
+[[guide.map]]
+label = "Infirmary"
+to = [870, 9, 9, 2]
 # In front of the painter, whose words go over the painting, and of the
 # ferryman, whose words go over the pier, the sky and the dark.
 # `tests/test_letters_over_a_panorama.py`.
@@ -740,6 +745,15 @@ to = [860, 10, 9, 1]
 [[guide.map]]
 label = "Flowerbed"
 to = [861, 34, 9, 1]
+# The same room twice, whose crier rings the bell as soon as it is shown: in
+# the porch the bell goes up then and the picture stops for it, and in the
+# lobby it was up before. `tests/test_effects_on_entry.py`.
+[[guide.map]]
+label = "Porch"
+to = [900, 10, 10, 3]
+[[guide.map]]
+label = "Lobby"
+to = [901, 10, 10, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
@@ -762,7 +776,7 @@ cases = ["close-on-its-own", "colours", "coloured-names",
          "big-fade-on", "big-under", "variable-in-text",
          "variable-in-text-written", "backslash-in-text",
          "backslash-in-text-blank", "choice-with-variable",
-         "choice-with-variable-written", "boxes-in-a-row",
+         "choice-with-variable-written", "boxes-in-a-row", "faces-in-the-msu",
          "small-over-big", "small-over-big-768",
          "small-over-big-after", "number-changes-hands",
          "big-picture-through-a-battle", "box-over-a-big-picture",

@@ -381,6 +381,11 @@ pub struct Asked {
     /// [`MapRequest::posed_over_panoramas`].
     #[serde(default)]
     pub posed_over_panoramas: bool,
+    /// [`MapRequest::posed_undecided`], and the other.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub posed_undecided: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub posed_over_panoramas_undecided: bool,
     #[serde(default)]
     pub baked_events_nudge: i32,
     #[serde(default)]
@@ -467,6 +472,9 @@ pub struct Asked {
     /// [`MapRequest::common_sets`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub common_sets: Vec<(usize, usize)>,
+    /// [`MapRequest::hud`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hud: Option<(usize, usize)>,
 }
 
 /// A request's `picture`: the map's pictures already cut by whoever
@@ -744,6 +752,8 @@ impl Asked {
                 .map(picture)
                 .collect::<Result<_>>()?,
             common_sets: self.common_sets.clone(),
+            hud: self.hud,
+            hud_kept: None,
             battle_animation: self.battle_animation,
             gold_window: self.gold_window,
             singles: self.singles.iter().cloned().collect(),
@@ -770,6 +780,8 @@ impl Asked {
             boots_here: self.boots_here.unwrap_or(true),
             posed: self.posed_stills,
             posed_over_panoramas: self.posed_over_panoramas,
+            posed_undecided: self.posed_undecided,
+            posed_over_panoramas_undecided: self.posed_over_panoramas_undecided,
             painted_events: self.painted_events,
             baked_events_nudge: self.baked_events_nudge,
         })
@@ -875,6 +887,7 @@ mod tests {
         for absent in [
             "painted_events",
             "gold_window",
+            "hud",
             "reach",
             "reach_lowers",
             "boots_here",

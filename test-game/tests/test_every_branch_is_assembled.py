@@ -61,6 +61,8 @@ NOT_HERE = {
         "phasing without the debug screen, which a port may ask for",
     ("show_window.s", ".if ::MESSAGE_FRAMES > 0"):
         BOTH + "a `ShowWindow` and a frame of pictures around the messages",
+    ("status_screen.s", ".if ::ST_HAS_CLASS"):
+        "an RPG Maker 2003 game, whose actors have a class, as Zounds",
     ("vblank.s", ".ifdef SCREEN_HOLES"):
         BOTH + "a `ShowWindow` and a hole in the black",
 }

@@ -104,6 +104,25 @@ pub struct Map {
     /// [`crate::group`]. Only written when there are some.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<crate::group::Placed>,
+    /// Only written when there are some.
+    #[serde(default, skip_serializing_if = "Suggested::is_empty")]
+    pub suggested: Suggested,
+}
+
+/// The still events that lose colours as objects and that a key the project
+/// says nothing of could draw into the background, by RM2k id:
+/// `[graphics] baked_events`, or `baked_events_over_panoramas` where the
+/// map's panorama shows.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Suggested {
+    pub background: Vec<i32>,
+    pub over_panoramas: Vec<i32>,
+}
+
+impl Suggested {
+    fn is_empty(&self) -> bool {
+        *self == Suggested::default()
+    }
 }
 
 /// Which way a [`Note`] goes.
@@ -184,6 +203,11 @@ pub struct Sprite {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picture_fewer: Option<usize>,
     pub animation: Option<Animation>,
+    /// With room for the request's `hud`: the tiles its layout has to leave
+    /// past the bank for it. Left out without. See
+    /// [`crate::map::MapRequest::hud`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hud: Option<usize>,
     pub characters: usize,
     pub shared: Option<crate::map::SharedObjects>,
     pub cache: Option<Cache>,

@@ -1584,9 +1584,11 @@ its_hp:
 ; gray if it is down —RM2k's `Window_BattleStatus`, `Talan  Normal  HP 49/ 49
 ; SP 49`—. A8 = the actor's slot, `BA_T1` = where its line starts.
 ;
-; The state is the database's `normal_status`, or the dead state's name for
-; one at zero HP: the actors have no other states —only enemies get them,
-; see battle_states.s—. The HP and the SP are
+; The state is `DrawActorState`'s: the dead one's name for one at zero HP,
+; the condition it holds that shows —`ba_st_shown`— or the database's
+; `normal_status`. In white, where RM2k gives a condition its colour: the
+; text has two palettes in battle and the backdrop the others. Until
+; 2026-12-25 a condition said "Normal". The HP and the SP are
 ; **one run each** —the term, copied, the number in three places and, in
 ; the HP, the slash and the maximum—, and the name and the state go by
 ; reference: a line of the band also carries a command, and with the
@@ -1630,12 +1632,19 @@ variant:
     sta comp_dup + 3
     lda #1
     sta TL_BY_REF
-    ldx #BA_TXT_NORMAL
-    lda temp + 1
-    beq state_set
     ldx #BA_TXT_DEAD
+    lda temp + 1
+    bne state_set
+    lda BA_S4
+    jsl f:ba_st_shown
+    beq normal
+    jsl f:state_name_write
+    bra state_said
+normal:
+    ldx #BA_TXT_NORMAL
 state_set:
     jsl f:ba_t_text
+state_said:
     ; "HP", the HP in three places, the slash and the maximum, as one run
     rep #$20
 .a16

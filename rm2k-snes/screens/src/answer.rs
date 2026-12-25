@@ -42,6 +42,11 @@ pub struct Answer {
     /// Only in a cartridge whose game has an `EnterHeroName`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name_screen: Option<NameScreen>,
+    /// Only in a cartridge whose pause menu opens them: see `status`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status_screen: Option<crate::status::Status>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order_screen: Option<crate::status::Order>,
     pub end_game: EndGame,
     pub texts: Texts,
     /// The geometry the screens are drawn with, by name: see

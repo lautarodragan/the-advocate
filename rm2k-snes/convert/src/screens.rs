@@ -203,6 +203,8 @@ pub struct Menus {
     /// `debug`.
     pub maps: Vec<(i32, String)>,
     pub slot_text_last: bool,
+    /// The pause menu's status and order commands: see [`crate::commands`].
+    pub commands: Option<rm2k_snes_screens::status::Commands>,
     /// The places a skill's cost has: `rm2k_snes_battle::rules::cost_digits`.
     pub cost_digits: usize,
 }
@@ -297,6 +299,7 @@ pub fn convert(
         debug: menus.debug,
         maps: menus.maps,
         slot_text_last: menus.slot_text_last,
+        commands: menus.commands,
     };
     let (flags, place) = game_place(game);
     let written = stages::screens_convert(&flags, &place, &request)?;

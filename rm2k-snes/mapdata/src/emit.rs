@@ -37,6 +37,7 @@ mod debug_screen;
 mod header;
 mod name_screen;
 mod skills_screen;
+mod status_screen;
 use header::header;
 
 /// What [`emit`] makes.
@@ -1014,7 +1015,7 @@ fn window_section(
     // The pairs its letters are written with, for `message_tick`.
     out.block("message_pairs", &r.message_pairs.table);
     out.constant("MESSAGE_PAIR_FIRST", r.message_pairs.first);
-    message_faces(out, &r.faces)?;
+    message_faces(out, &r.faces, r.rom.msu != MsuData::Optional)?;
     Ok(())
 }
 
@@ -1027,7 +1028,11 @@ pub const MESSAGE_FACE_BYTES: usize = 36 * 32 + 15 * 2;
 /// in one bank, and all the faces together can be more than one—, and the
 /// table of long pointers `OP_FACE` indexes, `message_face_ptr`. `faces.rs`
 /// in `rm2k-snes-screens` says what each one holds.
-fn message_faces(out: &mut Inc, faces: &[MessageFace]) -> Result<()> {
+///
+/// In a cartridge that needs the MSU-1 —`msu`— one may travel in the `.msu`:
+/// a box that changes face reads it into WRAM, `face_from_msu`. Not one a
+/// battle may show, which is uploaded from the ROM a piece a vblank.
+fn message_faces(out: &mut Inc, faces: &[MessageFace], msu: bool) -> Result<()> {
     out.line("; The faces of the message window: `MESSAGE_FACES` of `MESSAGE_FACE_BYTES`");
     out.line("; each, and a long pointer to each one. See the runtime's message_face.s.");
     out.constant("MESSAGE_FACES", faces.len());
@@ -1042,7 +1047,7 @@ fn message_faces(out: &mut Inc, faces: &[MessageFace]) -> Result<()> {
         }
         let mut data = face.tiles.clone();
         data.extend(words_le(face.palette.iter().map(|&w| w as u32)));
-        out.block(format!("message_face_{k}"), &data);
+        out.msu_block(format!("message_face_{k}"), &data, msu && !face.in_battle);
     }
     // The pointers, by hand: a word and a bank each, like `window_systems`.
     out.declare("message_face_ptr", (faces.len() * 3).max(1));
@@ -1948,7 +1953,9 @@ fn put_once(data: &mut Vec<u8>, shared: &mut HashMap<Vec<u8>, usize>, bytes: Vec
 /// `picture_data`: as a map's —see [`picture_tables`]—, with the base tile
 /// at 0 and the palette counted from the set's first, since both are each
 /// map's —see [`picture_common_section`]—, the set's index at byte 12 and $80, a
-/// common one, at byte 13, and its number at byte 14, as a map's.
+/// common one, at byte 13, and its number at byte 14, as a map's. The base
+/// tile is not 0 in a set whose pictures go up one at a time: it is where
+/// each one's tiles start in the set's.
 /// Answers where the first is, which the console finds as `PICTURE_COMMON`;
 /// 0 without any.
 pub fn common_entries(sets: &[&CommonSet], data: &mut Vec<u8>) -> Result<usize> {
@@ -1968,7 +1975,15 @@ pub fn common_entries(sets: &[&CommonSet], data: &mut Vec<u8>) -> Result<usize> 
     for (k, set) in sets.iter().enumerate() {
         let whose = |what: String| Bad::new(format!("{}: {what}", set.name));
         let mut colors_of = BTreeMap::new();
-        for image in &set.images {
+        for (n, image) in set.images.iter().enumerate() {
+            let mut from = [0, 0];
+            if set.one_at_a_time {
+                // Each has the palette to itself while it is up.
+                colors_of.clear();
+                from = u16::try_from(n * set.tiles)
+                    .map_err(|_| whose(format!("tile {}", n * set.tiles)))?
+                    .to_le_bytes();
+            }
             let palette = u8::try_from(image.palette_index)
                 .ok()
                 .filter(|&p| (p as usize) < set.palettes.max(1))
@@ -1979,7 +1994,7 @@ pub fn common_entries(sets: &[&CommonSet], data: &mut Vec<u8>) -> Result<usize> 
                 image,
                 &mut colors_of,
                 palette,
-                [0, 0, k as u8, 0x80, number(image)?, 0],
+                [from[0], from[1], k as u8, 0x80, number(image)?, 0],
                 &whose,
             )?;
             data[at..at + PICTURE_ENTRY].copy_from_slice(&entry);
@@ -1994,11 +2009,20 @@ pub fn common_entries(sets: &[&CommonSet], data: &mut Vec<u8>) -> Result<usize> 
     Ok(entries)
 }
 
-/// Whether `set` goes up on a map with `room` left: see
-/// [`picture_common_section`].
-fn common_fits(set: &CommonSet, room: &crate::record::CommonRoom) -> bool {
-    set.tiles <= room.tiles && set.palettes <= room.palettes
+/// What `set` needs of a map: see [`crate::record::CommonRoom::takes`].
+fn size_of(set: &CommonSet) -> crate::record::SetSize {
+    let mut objects = set.images.iter().flat_map(|i| &i.objects);
+    crate::record::SetSize {
+        tiles: set.tiles,
+        palettes: set.palettes,
+        blocks: objects.any(|[_, _, tile]| tile & PICTURE_SMALL == 0),
+        hud: set.hud,
+    }
 }
+
+/// In a picture's object's tile word, the bit of an 8x8 one: `SMALL_BIT` in
+/// rm2k-snes-convert's pictures.rs.
+const PICTURE_SMALL: i64 = 0x8000;
 
 /// The way each set of the common pictures is drawn, out of its own and those
 /// with `fewer` palettes: **the one that goes up on the most maps**, and of
@@ -2009,7 +2033,10 @@ fn common_ways<'a>(
     sets: &'a [CommonSet],
     rooms: &[crate::record::CommonRoom],
 ) -> Vec<&'a CommonSet> {
-    let maps = |set: &CommonSet| rooms.iter().filter(|r| common_fits(set, r)).count();
+    let maps = |set: &CommonSet| {
+        let size = size_of(set);
+        rooms.iter().filter(|r| r.takes(&size)).count()
+    };
     sets.iter()
         .map(|set| {
             std::iter::once(set)
@@ -2043,12 +2070,13 @@ const COMMON_TILE: usize = 32;
 /// ```text
 ///   picture_sets, an entry per set:
 ///     long  its tiles, raw, from its first
-///     word  their bytes
+///     word  their bytes, or one picture's if they go up one at a time
 ///     byte  how many sprite palettes it takes
-///     two bytes of nothing
+///     byte  which of a map's two words says where it goes: 0 or 2
+///     a byte of nothing
 ///   picture_common_maps, an entry per map, in the order of `map_table`:
-///     word  the tile of the bank the sets go at
-///     word  its VRAM word
+///     word  the tile of the bank the sets with 32x32 objects go at
+///     word  and the ones of 8x8 objects alone, which need no row of blocks
 ///     byte  the first sprite palette they take, counted from the top
 ///     byte  which sets fit there, a bit each from bit 0
 ///     two bytes of nothing
@@ -2058,7 +2086,8 @@ const COMMON_TILE: usize = 32;
 /// message arrow and the gold window take, and its palettes under what its
 /// pictures and the arrow take and over its characters': see
 /// [`crate::record::common_room`]. Only one set is in VRAM at a time, so
-/// each is judged alone. The log says on how many maps each one fits.
+/// each is judged alone. The sprites' tiles are at VRAM word 0 in every
+/// layout, so a tile says its word too. The log says on how many maps each one fits.
 fn picture_common_section(
     out: &mut Inc,
     r: &Emit,
@@ -2082,9 +2111,10 @@ fn picture_common_section(
     for (k, set) in sets.iter().enumerate() {
         out.far(&format!("picture_set_tiles_{k}"));
         out.push_str(&format!(
-            "    .word {}\n    .byte {}\n    .res 2\n",
+            "    .word {}\n    .byte {}\n    .byte {}\n    .res 1\n",
             set.tiles * COMMON_TILE,
-            set.palettes
+            set.palettes,
+            if size_of(set).blocks { 0 } else { 2 }
         ));
     }
     out.push('\n');
@@ -2094,18 +2124,19 @@ fn picture_common_section(
         let layout = crate::record::layout_of(map)?;
         let mut mask = 0u8;
         for (k, set) in sets.iter().enumerate() {
-            if common_fits(set, room) {
+            if room.takes(&size_of(set)) {
                 mask |= 1 << k;
                 fits[k] += 1;
             }
         }
-        let vram = layout.sprites.base as usize + room.base * 16;
-        maps.extend((room.base as u16).to_le_bytes());
-        maps.extend(
-            u16::try_from(vram)
-                .map_err(|_| Bad::new(format!("map {}: VRAM word {vram}", map.id)))?
-                .to_le_bytes(),
-        );
+        if layout.sprites.base != 0 {
+            return Err(Bad::new(format!(
+                "map {}: its layout's sprites are at {:#06x}, and the common pictures' at 0",
+                map.id, layout.sprites.base
+            )));
+        }
+        maps.extend((room.base(true) as u16).to_le_bytes());
+        maps.extend((room.base(false) as u16).to_le_bytes());
         maps.push(room.palette as u8);
         maps.push(mask);
         maps.extend([0, 0]);
@@ -2122,13 +2153,16 @@ fn picture_common_section(
             ));
             continue;
         }
-        let mut tiles = vec![0u8; set.tiles * COMMON_TILE];
+        let count = match set.one_at_a_time {
+            true => set.tiles * set.images.len(),
+            false => set.tiles,
+        };
+        let mut tiles = vec![0u8; count * COMMON_TILE];
         for (number, cell) in &set.cells {
-            if cell.len() != 64 || *number >= set.tiles {
+            if cell.len() != 64 || *number >= count {
                 return Err(Bad::new(format!(
-                    "{}: tile {number} of {} with {} pixels",
+                    "{}: tile {number} of {count} with {} pixels",
                     set.name,
-                    set.tiles,
                     cell.len()
                 )));
             }
@@ -2802,19 +2836,19 @@ fn frame_without_gaps(data: &[u8], tiles: usize) -> Vec<u8> {
     out
 }
 
-/// The tiles and palettes of each set of common pictures as the cartridge
+/// The size of each set of common pictures as the cartridge
 /// carries it, which is what [`crate::record::animation_rooms`] leaves
 /// room for: the way [`common_ways`] chooses.
 pub fn common_set_sizes(
     maps: &[crate::request::Map],
     sets: &[CommonSet],
-) -> Result<Vec<(usize, usize)>> {
+) -> Result<Vec<crate::record::SetSize>> {
     let rooms = (maps.iter())
         .map(crate::record::common_room)
         .collect::<Result<Vec<_>>>()?;
     Ok(common_ways(sets, &rooms)
         .iter()
-        .map(|s| (s.tiles, s.palettes))
+        .map(|s| size_of(s))
         .collect())
 }
 
@@ -3218,10 +3252,18 @@ pub const MENU_ORDER_END: i64 = 0xFF;
 /// RPG Maker 2000's column is fixed: Item, Skill, Equipment, Save, Quit.
 /// RPG Maker 2003's is the game's `System.menu_commands`, with Quit always
 /// after them, as easyrpg's `Scene_Menu::CreateCommandWindow` builds it.
-/// Of its commands the console has the first four; Status (5), Row (6),
-/// Order (7) and Wait (8) have no screen here and are left out. The custom
-/// menus, the console's own, go before Save, or before Quit with no Save.
-pub fn menu_order(commands: Option<&[i16]>, n: impl Fn(&str) -> i64) -> Vec<i64> {
+/// Of its commands the console has the first four, Status (5) and Order (7);
+/// Row (6) and Wait (8) belong to a battle the console does not have, and
+/// are left out. A 2000 game that asks for Status or Order has them after
+/// Equipment. The custom menus, the console's own, go before Save, or before
+/// Quit with no Save. `status` and `order` are those commands' numbers, in a
+/// cartridge that has them.
+pub fn menu_order(
+    commands: Option<&[i16]>,
+    status: Option<i64>,
+    order_command: Option<i64>,
+    n: impl Fn(&str) -> i64,
+) -> Vec<i64> {
     let (items, skill, equipment, save, end) = (
         n("MENU_ITEMS"),
         n("MENU_SKILL"),
@@ -3230,7 +3272,12 @@ pub fn menu_order(commands: Option<&[i16]>, n: impl Fn(&str) -> i64) -> Vec<i64>
         n("MENU_END"),
     );
     let mut order: Vec<i64> = match commands {
-        None => vec![items, skill, equipment, save],
+        None => [items, skill, equipment]
+            .into_iter()
+            .chain(status)
+            .chain(order_command)
+            .chain([save])
+            .collect(),
         Some(commands) => commands
             .iter()
             .filter_map(|&c| match c {
@@ -3238,6 +3285,8 @@ pub fn menu_order(commands: Option<&[i16]>, n: impl Fn(&str) -> i64) -> Vec<i64>
                 2 => Some(skill),
                 3 => Some(equipment),
                 4 => Some(save),
+                5 => status,
+                7 => order_command,
                 _ => None,
             })
             .collect(),
@@ -3814,6 +3863,9 @@ impl Rest<'_> {
             command_text.insert(a, row);
             command_kind.insert(a, kinds.clone());
         }
+        // The status and the order screens', the last of all.
+        let status_texts =
+            status_screen::texts(&mut texts, &shown, screens, &param_text, &slot_text);
         let item_texts = if texts.data.is_empty() {
             vec![0]
         } else {
@@ -3961,16 +4013,18 @@ impl Rest<'_> {
         out.push_str(".segment \"TABLES\"\n");
         // The pause menu: its blocks, and where each thing goes, in words.
         let vram_cell = |row: i64, col: i64| i64::from(SLOT_MAP) + row * 32 + col;
-        // The custom menus' options go after RM2k's five, as commands 5 and
-        // on, and the column has a row for each: see `menu_rows_build`.
+        // After RM2k's five go the status and the order commands, if the
+        // game has them, and then the custom menus' options, and the column
+        // has a row for each: see `menu_rows_build`. `MENU_OPTIONS` is the
+        // first custom one's number.
+        let numbers = status_screen::Numbers::of(screens, t.n("MENU_OPTIONS"));
         let custom_n = screens.custom_menus.labels.len() as i64;
-        let option_rows: Vec<i64> = (0..t.n("MENU_OPTIONS") + custom_n)
+        let commands_n = numbers.custom + custom_n;
+        let option_rows: Vec<i64> = (0..commands_n)
             .map(|n| (t.n("MENU_OPT_Y") + n * t.n("MENU_OPT_STEP")).div_euclid(cell))
             .collect();
-        t.consts(
-            out,
-            &["MENU_OPTIONS", "MENU_EQUIPMENT", "MENU_SAVE", "MENU_END"],
-        );
+        out.constant("MENU_OPTIONS", numbers.custom);
+        t.consts(out, &["MENU_EQUIPMENT", "MENU_SAVE", "MENU_END"]);
         out.constant("MENU_BLK_OPTION", menu_option_block);
         out.constant("MENU_BLK_CURRENCY", menu_currency_block);
         out.constant("MENU_BLK_ROW", menu_row_block);
@@ -4006,12 +4060,11 @@ impl Rest<'_> {
             t.n("MENU_HP_ROW") * 32 + t.n("MENU_MAX_COL") - t.n("MENU_ACTOR_COL"),
         );
         out.constant("MENU_CUSTOM", custom_n);
-        out.constant("MENU_ROWS_MAX", t.n("MENU_OPTIONS") + custom_n);
+        out.constant("MENU_ROWS_MAX", commands_n);
         let done: BTreeSet<i64> = ints(t.v("MENU_DONE"))?.into_iter().collect();
         out.bytes_unplaced(
             "menu_done",
-            (0..t.n("MENU_OPTIONS") + custom_n)
-                .map(|n| u8::from(done.contains(&n) || n >= t.n("MENU_OPTIONS"))),
+            (0..commands_n).map(|n| u8::from(done.contains(&n) || n >= t.n("MENU_OPTIONS"))),
         );
         out.words_unplaced(
             "menu_option_vram",
@@ -4048,13 +4101,18 @@ impl Rest<'_> {
         // them: RPG Maker 2003's are the game's.
         out.bytes(
             "menu_cmd_order",
-            menu_order(db.menu_commands.as_deref(), |n| t.n(n)),
+            menu_order(
+                db.menu_commands.as_deref(),
+                numbers.status,
+                numbers.order,
+                |n| t.n(n),
+            ),
         );
         let bars_on = &target.menu;
         let cmd_at = bars_on.cmd_at;
         out.words(
             "menu_cursor_vram",
-            (0..t.n("MENU_OPTIONS") + custom_n).map(|n| {
+            (0..commands_n).map(|n| {
                 bg1_cell(
                     cmd_at.0 as i64 + n * t.n("MENU_OPT_STEP").div_euclid(cell),
                     cmd_at.2 as i64,
@@ -4349,6 +4407,7 @@ impl Rest<'_> {
             );
         }
         out.bytes("slot_actor_text", or_zero(decimal(strip)));
+        status_screen::section(out, screens, &numbers, &status_texts, n_actors_slots)?;
         out.push_str(".segment \"TABLES\"\n");
         self.items_and_battle(
             out,
@@ -6430,6 +6489,15 @@ fn timer_and_case(out: &mut Inc, r: &Emit) {
             ),
         );
     }
+    // And whether the hero's feet in a bush are mixed by their place on the
+    // screen, one byte per map, only in a cartridge where some map's are: the
+    // runtime assembles bush_window.s only if this table is there.
+    if r.maps.iter().any(|m| m.bush_window) {
+        out.bytes(
+            "bush_window_maps",
+            hex2(r.maps.iter().map(|m| i64::from(m.bush_window))),
+        );
+    }
     // And what each map forbids, one byte per map: `map_access_enter`
     // writes it over the permissions when the map is entered.
     out.bytes(
@@ -6466,29 +6534,74 @@ mod menu_order_tests {
     const C: i64 = MENU_ORDER_CUSTOM;
     const E: i64 = MENU_ORDER_END;
 
+    /// The two screens' commands, in a cartridge with both.
+    const STATUS: Option<i64> = Some(5);
+    const ORDER: Option<i64> = Some(6);
+
     #[test]
     fn rpg_maker_2000_s_column_is_fixed() {
-        assert_eq!(menu_order(None, n), [0, 1, 2, C, 3, 4, E]);
+        assert_eq!(menu_order(None, None, None, n), [0, 1, 2, C, 3, 4, E]);
+    }
+
+    #[test]
+    fn a_2000_game_s_status_and_order_go_after_equipment() {
+        assert_eq!(menu_order(None, STATUS, None, n), [0, 1, 2, 5, C, 3, 4, E]);
+        assert_eq!(
+            menu_order(None, STATUS, ORDER, n),
+            [0, 1, 2, 5, 6, C, 3, 4, E]
+        );
     }
 
     #[test]
     fn rpg_maker_2003_s_column_is_the_game_s() {
         // LISA: The First's, Item alone; Quit always after.
-        assert_eq!(menu_order(Some(&[1]), n), [0, C, 4, E]);
-        // Zounds': Item, Skill, Equipment, Status, Wait, Save. Status and
-        // Wait have no screen here.
+        assert_eq!(menu_order(Some(&[1]), None, None, n), [0, C, 4, E]);
+        // Zounds': Item, Skill, Equipment, Status, Wait, Save. Wait has
+        // nothing here.
         assert_eq!(
-            menu_order(Some(&[1, 2, 3, 5, 8, 4]), n),
-            [0, 1, 2, C, 3, 4, E]
+            menu_order(Some(&[1, 2, 3, 5, 8, 4]), STATUS, None, n),
+            [0, 1, 2, 5, C, 3, 4, E]
         );
-        // In the game's order.
-        assert_eq!(menu_order(Some(&[4, 3, 1]), n), [C, 3, 2, 0, 4, E]);
+        // In the game's order, with Row left out.
+        assert_eq!(
+            menu_order(Some(&[7, 4, 6, 3, 5, 1]), STATUS, ORDER, n),
+            [6, C, 3, 2, 5, 0, 4, E]
+        );
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A face travels in the `.msu` only in a cartridge that needs it, and
+    /// not if a battle may show it.
+    #[test]
+    fn only_a_face_no_battle_shows_may_travel_in_the_msu() {
+        let face = |in_battle| MessageFace {
+            tiles: vec![0; 36 * 32],
+            palette: vec![0; 15],
+            blank: false,
+            in_battle,
+        };
+        let marked = |msu| {
+            let mut out = Inc::new(String::new());
+            message_faces(&mut out, &[face(false), face(true)], msu).unwrap();
+            let text = out.into_text();
+            let lines: Vec<&str> = text.lines().collect();
+            (0..2)
+                .map(|k| {
+                    let at = lines
+                        .iter()
+                        .position(|l| *l == format!("message_face_{k}:"))
+                        .unwrap();
+                    lines[at - 2] == ".msu"
+                })
+                .collect::<Vec<bool>>()
+        };
+        assert_eq!(marked(true), [true, false]);
+        assert_eq!(marked(false), [false, false]);
+    }
 
     /// A common picture's entry goes after the maps' in `picture_data`, as
     /// theirs, but with the base tile at 0, its palette counted from its
@@ -6504,14 +6617,17 @@ mod tests {
             cells: vec![],
             palettes,
             images: vec![],
+            one_at_a_time: false,
+            hud: false,
             fewer,
         };
         let sets = [way(3, vec![way(2, vec![]), way(1, vec![])])];
-        let room = |tiles, palettes| crate::record::CommonRoom {
-            base: 0,
-            tiles,
+        let room = |cap, palettes| crate::record::CommonRoom {
+            end: 0,
+            cap,
             palette: 0,
             palettes,
+            others: palettes,
         };
         let chosen = |rooms: &[_]| common_ways(&sets, rooms)[0].palettes;
         assert_eq!(chosen(&[room(9, 5), room(9, 3)]), 3);
@@ -6543,6 +6659,8 @@ mod tests {
             cells: vec![],
             palettes: 2,
             images,
+            one_at_a_time: false,
+            hud: false,
             fewer: vec![],
         };
         let sets = [set("a", vec![image(0)]), set("b", vec![image(1), image(1)])];
@@ -6560,6 +6678,79 @@ mod tests {
         // Each one's objects where the entry says.
         let objects = u16::from_le_bytes([entry(1)[6], entry(1)[7]]) as usize;
         assert_eq!(data[objects..objects + 8], [0, 0, 0, 0x80, 8, 0, 1, 0x80]);
+    }
+
+    /// One picture at a time: each entry's base tile is where its own start in
+    /// the set's, and each has its own colours in the one palette.
+    #[test]
+    fn a_set_that_goes_up_one_at_a_time_says_where_each_one_starts() {
+        let image = |red| crate::request::PictureImage {
+            half: [4, 3],
+            objects: vec![[0, 0, 0x8000]],
+            palette: vec![[red, 0, 0]],
+            palette_index: 0,
+            behind_map: false,
+            mask: false,
+            band: None,
+            lent: false,
+            number: 5,
+            turn: None,
+            shadow: None,
+        };
+        let set = CommonSet {
+            name: "a".into(),
+            tiles: 300,
+            cells: vec![],
+            palettes: 1,
+            images: vec![image(1), image(2)],
+            one_at_a_time: true,
+            hud: true,
+            fewer: vec![],
+        };
+        let mut data = vec![];
+        let first = common_entries(&[&set], &mut data).unwrap();
+        let entry = |k: usize| &data[first + k * PICTURE_ENTRY..first + (k + 1) * PICTURE_ENTRY];
+        assert_eq!(entry(0)[10..14], [0, 0, 0, 0x80]);
+        assert_eq!(entry(1)[10..14], [(300 - 256) as u8, 1, 0, 0x80]);
+        assert_ne!(entry(0)[8..10], entry(1)[8..10], "each one's colours");
+    }
+
+    /// Where the bank leaves no whole row of blocks, a set of 8x8 objects
+    /// still goes in, and one with a 32x32 object does not.
+    #[test]
+    fn a_block_needs_a_row_of_its_own() {
+        let set = |tile| CommonSet {
+            name: "a".into(),
+            tiles: 15,
+            cells: vec![],
+            palettes: 1,
+            images: vec![crate::request::PictureImage {
+                half: [4, 3],
+                objects: vec![[0, 0, tile]],
+                palette: vec![[1, 0, 0]],
+                palette_index: 0,
+                behind_map: false,
+                mask: false,
+                band: None,
+                lent: false,
+                number: 5,
+                turn: None,
+                shadow: None,
+            }],
+            one_at_a_time: false,
+            hud: false,
+            fewer: vec![],
+        };
+        let room = |end, cap| crate::record::CommonRoom {
+            end,
+            cap,
+            palette: 0,
+            palettes: 1,
+            others: 1,
+        };
+        assert!(room(300, 320).takes(&size_of(&set(PICTURE_SMALL))));
+        assert!(!room(300, 320).takes(&size_of(&set(0))));
+        assert!(room(300, 384).takes(&size_of(&set(0))));
     }
 
     /// The console's 4-bit tile: planes 0 and 1 a row at a time, then 2

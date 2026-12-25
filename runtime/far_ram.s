@@ -1425,13 +1425,9 @@ LVL_BOX: .res 1 + 4 * (1 + LVL_LINE_MAX)
 ; or it did not finish opening it in time— and it played through the SPC700.
 ; See `song_per_msu` in audio_package.s. `msu_detect` clears it on
 ; reset; it does not travel in the save, because what it says is about the
-; card and not about the game. Thirty-two bytes, a bit for each of the 256
-; songs a byte names: sixteen held 128, and Unterwegs in Düsterburg plays 150.
-.pushseg
-.segment "FARBSS"
-MSU_MISSING: .res $20
-.popseg
-MSU_MISSING_BYTES = 32
+; card and not about the game. As many bytes as the cartridge's songs ask for,
+; so it is declared in far_ram_game.s: `MSU_MISSING`, `MSU_MISSING_BYTES`. Until
+; 2026-12-24 they were the 32 of the 256 songs a byte names.
 
 ; --- what goes on running after a teleport -----------------------------------
 ;

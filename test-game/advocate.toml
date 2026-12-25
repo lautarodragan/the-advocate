@@ -48,8 +48,9 @@ below = 91
 # whoever catches the hero, 800, and the cellar and the burrow, 830 and 831, and
 # the listening room and the den, 840 and 841, and the minefield, 850. And
 # the canvas and the pier, 880 and 881, and the slides and the side show,
-# 890 and 891, and the quick-change and the flowerbed, 860 and 861.
-added = [110, 131, 132, 133, 146, 147, 149, 150, 160, 161, 162, 163, 170, 190, 191, 210, 230, 231, 240, 380, 381, 382, 383, 384, 420, 421, 440, 450, 451, 470, 471, 480, 500, 501, 510, 520, 521, 522, 530, 531, 540, 550, 551, 552, 560, 561, 562, 570, 571, 590, 591, 592, 593, 600, 601, 610, 611, 612, 620, 621, 630, 631, 640, 641, 660, 720, 761, 762, 780, 781, 800, 810, 815, 816, 820, 825, 830, 831, 840, 841, 850, 860, 861, 880, 881, 890, 891]
+# 890 and 891, and the quick-change and the flowerbed, 860 and 861, and the
+# infirmary, 870. And the porch and the lobby, 900 and 901.
+added = [110, 131, 132, 133, 146, 147, 149, 150, 160, 161, 162, 163, 170, 190, 191, 210, 230, 231, 240, 380, 381, 382, 383, 384, 420, 421, 440, 450, 451, 470, 471, 480, 500, 501, 510, 520, 521, 522, 530, 531, 540, 550, 551, 552, 560, 561, 562, 570, 571, 590, 591, 592, 593, 600, 601, 610, 611, 612, 620, 621, 630, 631, 640, 641, 660, 720, 761, 762, 780, 781, 800, 810, 815, 816, 820, 825, 830, 831, 840, 841, 850, 860, 861, 870, 880, 881, 890, 891, 900, 901]
 
 # The tools demand a cartridge called `release` with every case: here only
 # `nothing`, the game as it boots. What used to be cases is played, from the
@@ -65,7 +66,7 @@ added = [110, 131, 132, 133, 146, 147, 149, 150, 160, 161, 162, 163, 170, 190, 1
 start_map = 1
 maps = "game"
 cases = "all"
-excluded_cases = ["terrace", "grove", "face-sides", "storm", "carousel", "easel", "pier", "nobody-dressed"]
+excluded_cases = ["terrace", "grove", "face-sides", "storm", "carousel", "easel", "pier", "nobody-dressed", "status-one", "status-four"]
 
 # The terrace, map 9, and the grove, map 43, with `--vblank-probe`: the ROM
 # leaves in RAM on which vblank line each of the message window's lines
@@ -274,6 +275,22 @@ maps = [835]
 flags = ["--no-title"]
 cases = []
 
+# RPG Maker 2003's Status and Order in the pause menu, which a 2000 game asks
+# for with `[menu] status` and `[menu] order`: `--menu-status` and
+# `--menu-order`, for one cartridge. Not in `release`, whose menu is RPG
+# Maker 2000's in every golden that shows it, and because with Order anyone
+# who can join can lead, so every map carries everyone's poses. It starts on
+# the clearing, map 4: `status-one` leaves the Hero there alone, with the
+# longest name there can be; `status-four` makes a party of four in the arena,
+# map 37, whose fighters it is taken to. The class is the one thing of the
+# status screen it cannot show, a 2003 actor's: the ports' Zounds does. See
+# `tests/test_status_and_order.py`.
+[cartridges.status-and-order]
+start_map = 4
+maps = [4, 37]
+flags = ["--no-title", "--menu-status", "Status", "--menu-order", "Order"]
+cases = ["status-one", "status-four"]
+
 # The debug screen, RM2k's F9, which START opens from the map,
 # `--debug-screen`: a debugging flag a port turns on while it is being
 # debugged and off for a clean delivery, so a cartridge apart and not
@@ -374,6 +391,11 @@ veil_over_mode1 = [70]
 # its ChipSet's tiles, more than VRAM holds at 8, and on the arcade, 781, the
 # same that loops —`tests/test_four_bit_ground.py`—.
 four_bit_ground = [780, 781]
+# The Pulse, common event 870: a heart in the corner, which the healer of the
+# infirmary, map 870, puts up and the way home, common event 5, takes away: so
+# only that map keeps it a palette, and of its patients, who take all eight,
+# two share one —`tests/test_hud.py`—.
+hud = [870]
 # The events that are only a drawing, drawn into the map and no longer
 # events: on the shadows, map 71, whose translucent ones above the hero are
 # its shades, in BG3 and blended by the colour math —`tests/test_shades.py`—.
@@ -430,6 +452,11 @@ journal = "menus/journal.toml"
 
 [sound_effects]
 troop_effects_in_package = ["Knock"]
+# The lobby, map 901, whose Crier rings a bell as soon as it is shown: its
+# effects go up before. The porch, 900, is the same map without this, and
+# there the bell stops the picture while it goes up. See
+# `tests/test_effects_on_entry.py`.
+effects_uploaded_on_entry = [901]
 
 [sound_effects.whole]
 

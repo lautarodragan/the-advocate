@@ -533,6 +533,9 @@ pair:
 .ifdef SCREEN_HOLES
     and #$0F                    ; without a hole's: MASK_WINDOW
 .endif
+.ifdef bush_window_maps
+    and #$F7                    ; nor the hero's bush's: bush_window.s
+.endif
     ora #$80                    ; WOBJSEL: the math window is window 2
     sta f:SHADOW_MASK + 1, x
     iny

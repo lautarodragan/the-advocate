@@ -967,6 +967,64 @@ same:
 .endproc
 .assert ST_BYTES = 8, error, "ba_st_actor_in copies four places"
 
+; The condition combatant A8, standing, shows: `GetSignificantState`, the
+; held one of highest priority, the later on a tie, as `menu_state_of` does
+; with an actor's on the map. In A8, with Z; 0 is none. With the battle's
+; data bank; clobbers X, Y and `temp`, whose high byte, the text's colour,
+; it leaves alone.
+.pushseg
+.segment "LOOSE_battle_state_shown"
+.proc ba_st_shown
+.a8
+.i16
+    rep #$20
+.a16
+    and #$00FF
+    asl a
+    asl a
+    asl a                       ; times ST_BYTES
+    tax
+    sep #$20
+.a8
+    stz temp                    ; the one shown so far
+    ldy #ST_PLACES
+place:
+    lda .loword(ba_states), x
+    beq picked                  ; the empty ones go at the end
+    phx
+    pha                         ; 1, s: this one
+    lda temp
+    jsr priority                ; none's is 0: any one held is as high
+    pha
+    lda 2, s
+    jsr priority
+    cmp 1, s
+    pla                         ; `pla` keeps the carry
+    pla
+    bcc lower
+    sta temp
+lower:
+    plx
+    inx
+    inx
+    dey
+    bne place
+picked:
+    lda temp
+    rtl
+priority:
+    rep #$20
+.a16
+    and #$00FF
+    tax
+    sep #$20
+.a8
+    lda f:state_priority, x
+    rts
+.endproc
+.popseg
+.assert ST_BYTES = 8, error, "ba_st_shown multiplies by eight"
+
 ; And back: combatant A8's conditions to its actor's places. Keeps Y;
 ; clobbers A and X.
 .proc ba_st_actor_out

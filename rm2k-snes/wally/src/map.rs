@@ -31,16 +31,16 @@ use crate::sprites::character::{
 };
 use crate::sprites::extras::{
     lend_pictures, look_colors, look_with_room, map_animation, picture_of_image, rain_drops,
-    sand_grains, spare_squares, tile_looks, timer_digits, timer_looks, timer_mask, Image, Lent,
-    TimerLook, BLOCK_ROW, RAIN_COLORS, RAIN_TILES, TIMER_GLYPHS,
+    sand_grains, spare_columns, spare_squares, tile_looks, timer_digits, timer_looks, timer_mask,
+    Image, Lent, TimerLook, BLOCK_ROW, RAIN_COLORS, RAIN_TILES, TIMER_GLYPHS,
 };
 use crate::sprites::npc::{
     map_poses, map_poses_walking, pin_walkers, pose_facings, Graphic, Npc, NPC_MAX,
 };
 use crate::sprites::share::{share_slots, Sharer, SHARED_MAX};
 use crate::sprites::split::{
-    deal_high, deal_mixed, drawable_npcs, fit_mixed, join_two, palette_mixed, poses_that_help, Ask,
-    Joined, MIXED_FIRST, TILE_PREFIX,
+    deal_high, deal_mixed, drawable_with_stains, fit_mixed, join_two, palette_mixed,
+    poses_that_help, Ask, Joined, MIXED_FIRST, TILE_PREFIX,
 };
 use crate::stage::Files;
 use crate::substitutions::{substitute, Answer as SubstitutionAnswer, Triple};
@@ -168,6 +168,15 @@ pub struct MapRequest {
     /// map's bank when they are shown: how many tiles and sprite palettes each
     /// needs at the least. See [`palettes_kept`].
     pub common_sets: Vec<(usize, usize)>,
+    /// The common events' small pictures the game's project puts before a
+    /// character's colours —its `[graphics] hud`—, a health in a corner: how
+    /// many tiles past the bank —the inn's gold window's too, where a page
+    /// opens one— and how many sprite palettes the largest set of them needs.
+    /// See [`convert`].
+    pub hud: Option<(usize, usize)>,
+    /// Set by the conversion itself, never by the caller: `hud` gets its
+    /// palettes and its tiles before the rest. See [`HudKept`].
+    pub hud_kept: Option<HudKept>,
     /// Whether some page of the map can draw a battle animation.
     pub battle_animation: bool,
     /// Whether some page of the map opens an inn's gold window, which takes
@@ -259,6 +268,12 @@ pub struct MapRequest {
     /// shows: see [`posed_events`]. A project's choice, off unless it says
     /// so —it costs background tiles where `posed` alone costs none—.
     pub posed_over_panoramas: bool,
+    /// Whether the project says nothing of `posed`, and of
+    /// `posed_over_panoramas`: then the answer names the events that would
+    /// have their colours back with it, see [`suggest`]. Nothing the map is
+    /// drawn with reads them.
+    pub posed_undecided: bool,
+    pub posed_over_panoramas_undecided: bool,
     /// Whether the still pieces are painted into the map's panorama, with
     /// its ChipSet's layers, so the map is one picture: see
     /// [`crate::pieces`]. A project's choice, map by map, off unless it says
@@ -269,6 +284,18 @@ pub struct MapRequest {
     /// [`crate::posed::shift_into_the_cell`]—. 0 when the request does not
     /// say: only the ones that already fit.
     pub baked_events_nudge: i32,
+}
+
+/// What a map converted for [`MapRequest::hud`] keeps for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HudKept {
+    /// Its sprite palettes, and the tiles past the bank.
+    pub palettes: usize,
+    pub tiles: usize,
+    /// The palettes the map's own pictures and the battle animation's box
+    /// took without it, which they keep. No more: what was not drawn for want
+    /// of one is not let in by the palette freed for this.
+    pub others: usize,
 }
 
 /// Something the conversion says, in order. A `stop` ends it there.
@@ -1113,13 +1140,9 @@ fn posed_events(
     let width = stills.width;
     let (mut wanted, mut not) =
         crate::posed::select(drawer, events, npcs, &stills.wants(request, &grouped.cells))?;
-    // Over a panorama that shows, the cells it writes have to hide it
-    // whole, in every drawing: a cell of the background with the panorama
-    // in it is drawn once, and the panorama moves.
     if seen {
-        let opaque = |at: usize| layers.drawn.opaque.get(at) == Some(&true);
         wanted.retain(|p| {
-            let ok = crate::posed::written(p, width).into_iter().all(opaque);
+            let ok = hides_the_panorama(p, width, layers);
             if !ok {
                 not.entry("the panorama shows through a cell it is drawn on")
                     .or_default()
@@ -1194,16 +1217,28 @@ fn stills(
     taken: BTreeSet<usize>,
     starts: &[(i32, i32)],
 ) -> Result<Option<(Stills, bool)>> {
-    let id = request.map;
+    let (seen, over) = over_the_panorama(layers, extra);
+    if !request.posed
+        || !game.map_pictures.is_empty()
+        || (seen && !(request.posed_over_panoramas && over))
+    {
+        return Ok(None);
+    }
+    Ok(Some((read_stills(game, request, taken, starts)?, seen)))
+}
+
+/// Whether the map's panorama is seen, and if it is, whether a still event
+/// can be drawn into the background over it: see [`stills`].
+fn over_the_panorama(layers: &Layered, extra: &Extra) -> (bool, bool) {
     // A panorama the map covers everywhere is never seen, and the map is
     // drawn as one without it: see `Way::Hidden`. Any other gets its cells
     // from elsewhere —a layer of its own, or baked into the background—.
     // Over one that shows, only if the project asks for it too, on the
     // ways that convert the map with the rows of its extension, which hold
     // the poses —mode 3, flattened, mode 1 and baked—, and only cells it
-    // never shows through: see below. Mode 1 puts the map at 4 bits, and
+    // never shows through: see [`hides_the_panorama`]. Mode 1 puts the map at 4 bits, and
     // the poses' colours have to fit the cells' palettes: the colour check
-    // below refuses any that merges a colour more or takes another palette.
+    // of `posed_fit` refuses any that merges a colour more or takes another palette.
     // Baked draws the panorama under the extension's rows at *their* place,
     // not at the event's cell, which an opaque cell never lets through; but
     // a substitution's rows there would carry the wrong stretch of it, so
@@ -1221,12 +1256,16 @@ fn stills(
         }
         _ => false,
     };
-    if !request.posed
-        || !game.map_pictures.is_empty()
-        || (seen && !(request.posed_over_panoramas && over))
-    {
-        return Ok(None);
-    }
+    (seen, over)
+}
+
+/// What [`stills`] reads of the map, whatever the project asks.
+fn read_stills(
+    game: &Game,
+    request: &MapRequest,
+    taken: BTreeSet<usize>,
+    starts: &[(i32, i32)],
+) -> Result<Stills> {
     let mut commands = game.common_commands()?;
     commands.extend(request.test_commands.iter().cloned());
     let dressed: BTreeSet<usize> = request
@@ -1235,7 +1274,7 @@ fn stills(
         .flat_map(|p| p.given_graphics().map(|(e, _)| e))
         .collect();
     let apart = crate::substitutions::apart(&request.substitutions, &request.common_substitutions);
-    let raw = game.map(id)?;
+    let raw = game.map(request.map)?;
     let chipset = game.chipset(raw.chipset_id)?;
     let flags = passability_table(&chipset.passable_data_lower, &chipset.passable_data_upper);
     // Where everyone can stand, for the ones drawn past their cells: only
@@ -1245,22 +1284,130 @@ fn stills(
         Some(reach) => crate::layers::standing(game, &raw, &flags, reach, request, starts)?,
         None => None,
     };
-    Ok(Some((
-        Stills {
-            commands,
-            commons: game.common_events()?,
-            taken,
-            dressed,
-            apart,
-            width: raw.width as usize,
-            height: raw.height as usize,
-            lower: raw.lower_layer.iter().map(|&t| t as i32).collect(),
-            upper: raw.upper_layer.iter().map(|&t| t as i32).collect(),
-            flags,
-            standing,
-        },
-        seen,
-    )))
+    Ok(Stills {
+        commands,
+        commons: game.common_events()?,
+        taken,
+        dressed,
+        apart,
+        width: raw.width as usize,
+        height: raw.height as usize,
+        lower: raw.lower_layer.iter().map(|&t| t as i32).collect(),
+        upper: raw.upper_layer.iter().map(|&t| t as i32).collect(),
+        flags,
+        standing,
+    })
+}
+
+/// The still events that lose colours as objects —`losing`, by index: see
+/// [`loses_colours`]— and that `[graphics] baked_events`, or
+/// `baked_events_over_panoramas`, could draw into the background, where they
+/// would have them all: [`posed_events`] takes none that merges a colour.
+///
+/// Only where the project says nothing of the key: one it says, `false`
+/// included, is decided. And only by the events' own rules, the ones
+/// [`crate::posed::select`] looks at: whether their tiles and colours fit the
+/// map is known by converting it with them, which the build does when the
+/// key is on. Nor does it see the ones only [`crate::group`] could take, nor
+/// what a test page names —the commands of the test pages are not sent for
+/// this, because the map's palettes are chosen with them—.
+#[allow(clippy::too_many_arguments)]
+fn suggest(
+    game: &Game,
+    request: &MapRequest,
+    drawer: &mut Drawer,
+    events: &[Event],
+    npcs: &[Npc],
+    losing: &BTreeSet<usize>,
+    extra: &Extra,
+    layers: &Layered,
+    taken: BTreeSet<usize>,
+    starts: &[(i32, i32)],
+) -> Result<answer::Suggested> {
+    let mut out = answer::Suggested::default();
+    let (seen, over) = over_the_panorama(layers, extra);
+    let asked = if seen {
+        over && request.posed_over_panoramas_undecided && (request.posed || request.posed_undecided)
+    } else {
+        request.posed_undecided
+    };
+    if losing.is_empty() || !asked || !game.map_pictures.is_empty() {
+        return Ok(out);
+    }
+    let stills = read_stills(game, request, taken, starts)?;
+    let nowhere = BTreeSet::new();
+    let (mut could, _) =
+        crate::posed::select(drawer, events, npcs, &stills.wants(request, &nowhere))?;
+    if seen {
+        could.retain(|p| hides_the_panorama(p, stills.width, layers));
+    }
+    // One drawn past its cell over a still event that stays an object stays
+    // one too: see `posed_fit`.
+    loop {
+        let set: BTreeSet<usize> = could.iter().map(|p| p.event).collect();
+        could.retain(|p| p.relies.is_subset(&set));
+        if could.len() == set.len() {
+            break;
+        }
+    }
+    let ids = could.iter().filter(|p| losing.contains(&p.event));
+    let ids = ids.map(|p| p.id).collect();
+    if seen {
+        out.over_panoramas = ids;
+    } else {
+        out.background = ids;
+    }
+    Ok(out)
+}
+
+/// The events of `npcs`, by index, that are drawn as objects in colours that
+/// are not all theirs, or not drawn at all —`discarded`, by index— for lack
+/// of a sprite palette: some colour of a character of theirs is not in the
+/// palette it takes. A palette lent it with every colour of its is no loss,
+/// and neither is a mask's —`masks`—, whose colours are never seen.
+fn loses_colours(
+    npcs: &[Npc],
+    sheets: &crate::sprites::character::Sheets,
+    split: &crate::sprites::split::Split,
+    discarded: &[(usize, String)],
+    masks: &BTreeSet<Key>,
+) -> Result<BTreeSet<usize>> {
+    let mut out: BTreeSet<usize> = discarded.iter().map(|(e, _)| *e).collect();
+    let mut known: BTreeMap<Key, bool> = BTreeMap::new();
+    for npc in npcs {
+        for key in npc.keys() {
+            if masks.contains(&key) || !split.palette_of.contains(&key) {
+                continue;
+            }
+            let loses = match known.get(&key) {
+                Some(&loses) => loses,
+                None => {
+                    let Some(sheet) = sheets.get(&key.0).and_then(Option::as_ref) else {
+                        continue;
+                    };
+                    let poses = split.poses.get(&key);
+                    let (own, _, _) =
+                        character_palette(sheet, key.1, None, poses).map_err(|b| Bad::new(b.0))?;
+                    let takes = split.entries(&key, &own);
+                    let loses = own.iter().any(|c| !takes.contains(c));
+                    known.insert(key.clone(), loses);
+                    loses
+                }
+            };
+            if loses {
+                out.insert(npc.event);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Whether every cell of the map `p` writes hides the panorama whole, in
+/// every drawing: a cell of the background with the panorama in it is drawn
+/// once, and the panorama moves.
+fn hides_the_panorama(p: &crate::posed::Posed, width: usize, layers: &Layered) -> bool {
+    let opaque = |at: usize| layers.drawn.opaque.get(at) == Some(&true);
+    crate::posed::written(p, width).into_iter().all(opaque)
 }
 
 /// The still events [`posed_events`] wants that fit the map: see there.
@@ -1531,6 +1678,9 @@ pub struct Objects {
     /// Which of [`PictureAsked::fewer`] went in, if one did.
     pub picture_fewer: Option<usize>,
     pub animation: Option<(usize, usize, usize, usize)>,
+    /// The tiles past the bank that [`MapRequest::hud`] takes, if the map has
+    /// room for it: see [`answer::Sprite::hud`].
+    pub hud: Option<usize>,
     pub characters: usize,
     /// The still events that take turns in shared slots, if the map needed
     /// them.
@@ -1644,6 +1794,9 @@ pub struct Whole {
     /// The groups of still events drawn into the background: see
     /// [`crate::group`].
     pub groups: Vec<crate::group::Placed>,
+    /// The still events that lose colours as objects and the background
+    /// could take: see [`suggest`].
+    pub suggested: answer::Suggested,
     /// How many distinct cells of the background were fused to fit: see
     /// `Drawn::fused` in [`crate::layers`].
     pub fused: usize,
@@ -1681,10 +1834,157 @@ pub struct Final {
 /// **And one that does not fit, or only with its ground fused, is converted
 /// again with its ground at 4 bits**: see [`four_bits`].
 ///
+/// **And one without room for what the project puts before a character's
+/// colours** —[`MapRequest::hud`]— is converted again keeping it: two of the
+/// characters' palettes become one, the pair that loses least, as for an
+/// inn's gold window, and a cache gives up a slot nobody waits for. That one
+/// goes if it has the room and the map loses only shades: with the room
+/// still missing nobody pays for it.
+///
+/// **And before the pictures of the common events the map runs a copy of**,
+/// which share the bank with it: where those leave it no room the map goes with
+/// its own, if so it has it. Every map has a copy of the ones that can run
+/// there, and most never do; what `hud` names is read all the time.
+pub fn convert(game: &Game, request: &MapRequest) -> Result<Whole> {
+    let done = convert_keeping_hud(game, request)?;
+    let with_theirs = |w: &Whole| {
+        w.objects
+            .as_ref()
+            .is_some_and(|o| o.image.0 != 0 && o.hud.is_none())
+            && !w.own_pictures
+            && w.over_map_pictures.is_none()
+            && w.turned_pictures.is_none_or(|k| k == 0)
+    };
+    let (Some(_), Some(own), true) = (request.hud, &request.picture_own, with_theirs(&done)) else {
+        return Ok(done);
+    };
+    let alone = MapRequest {
+        picture: own.clone(),
+        picture_own: None,
+        picture_tries: Vec::new(),
+        picture_over_map: Vec::new(),
+        // The first is theirs.
+        picture_turns: (request.picture_turns.iter().enumerate())
+            .map(|(k, asked)| asked.clone().filter(|_| k > 0))
+            .collect(),
+        ..request.clone()
+    };
+    let mut mine = convert_keeping_hud(game, &alone)?;
+    if mine.objects.as_ref().is_none_or(|o| o.hud.is_none())
+        || waiting(&mine) > waiting(&done)
+        || mine.fused > done.fused
+    {
+        return Ok(done);
+    }
+    mine.own_pictures = mine.turned_pictures.is_none();
+    mine.notes.push(lost(
+        "pictures-not-drawn",
+        vec![],
+        format!(
+            "  map {}: WARNING, {THEIRS} aren't drawn here: with them there is no room for the \
+             ones the project's `hud` names",
+            request.map
+        ),
+    ));
+    Ok(mine)
+}
+
+/// [`convert`], with room for [`MapRequest::hud`] beside the pictures it is asked,
+/// if it can.
+fn convert_keeping_hud(game: &Game, request: &MapRequest) -> Result<Whole> {
+    let mut done = convert_without_hud(game, request)?;
+    let Some(hud) = request.hud else {
+        return Ok(done);
+    };
+    // With the inn's gold window's, if a page opens one: its tiles are in the
+    // request's. The message's arrow alone yields to it: `arrow_room` in
+    // rm2k-snes-mapdata.
+    let needs = (hud.0, hud.1 + usize::from(request.gold_window));
+    let mut why = "its tiles or its palettes".to_string();
+    if !hud_fits(&done, request, needs) {
+        let Some(objects) = &done.objects else {
+            return Ok(done);
+        };
+        // The box's is one more only if it shares no strip's.
+        let own_palette =
+            (objects.animation).is_some_and(|(_, _, p, _)| p >= objects.palettes.len());
+        let mut with = convert_without_hud(
+            game,
+            &MapRequest {
+                hud_kept: Some(HudKept {
+                    palettes: hud.1,
+                    tiles: needs.0,
+                    others: objects.image.1 + usize::from(own_palette),
+                }),
+                ..request.clone()
+            },
+        )?;
+        if hud_fits(&with, request, needs) {
+            match more_than_shades(&with, &done, request) {
+                None => {
+                    with.objects.as_mut().expect("it fits").hud = Some(needs.0);
+                    return Ok(with);
+                }
+                Some(what) => why = what,
+            }
+        }
+        done.notes.push(note(format!(
+            "  map {}: no room for the pictures the project's `hud` names: {why}",
+            request.map
+        )));
+        return Ok(done);
+    }
+    done.objects.as_mut().expect("it fits").hud = Some(needs.0);
+    Ok(done)
+}
+
+/// Whether `done` leaves the tiles and the palettes `needs` says: the
+/// palettes over the characters' and the battle animation's box's and under
+/// the pictures', and the tiles past the bank in some layout it fits.
+fn hud_fits(done: &Whole, request: &MapRequest, needs: (usize, usize)) -> bool {
+    let Some(objects) = &done.objects else {
+        return false;
+    };
+    let converted = &done.layers.converted;
+    let low = (objects.palettes.len()).max(objects.animation.map_or(0, |(_, _, p, _)| p + 1));
+    low + objects.image.1 + needs.1 <= OBJ_PALETTES
+        && fits_in(
+            converted.background.tiles.len() / 64,
+            converted.above.tiles.len() / 32,
+            objects.tiles.len() / 32 + needs.0,
+            &layouts_for(converted, request),
+        )
+}
+
+/// What `with`, the map keeping room for [`MapRequest::hud`], loses that
+/// `without` it did not, besides colours drawn with the nearest there are, and
+/// a rain that never falls on it.
+fn more_than_shades(with: &Whole, without: &Whole, request: &MapRequest) -> Option<String> {
+    if with.fused > without.fused {
+        return Some("with it more of its background is fused".to_string());
+    }
+    if waiting(with) > waiting(without) {
+        return Some("with it more events wait for a slot".to_string());
+    }
+    let of = |w: &Whole| losses(&w.notes, &with.dressed, request.rain_falls);
+    let before = of(without);
+    (of(with).into_iter())
+        .filter(|(kind, _)| {
+            !matches!(
+                *kind,
+                "palette-shared" | "timer-colors-lent" | "rain-colors-lent"
+            ) && (*kind != "rain-not-drawn" || request.rain_falls)
+        })
+        .find(|loss| !before.contains(loss))
+        .map(|(kind, _)| format!("with it the map loses {kind}"))
+}
+
+/// [`convert`] as if there were no `hud`, or keeping [`MapRequest::hud_kept`]:
+///
 /// **And one whose panorama is behind the letters of a message without its
 /// background**, with the two as one picture if it can: see
 /// [`with_its_panorama`].
-pub fn convert(game: &Game, request: &MapRequest) -> Result<Whole> {
+fn convert_without_hud(game: &Game, request: &MapRequest) -> Result<Whole> {
     let Some(budget) = request.panorama.as_ref().filter(|p| !p.texts.is_empty()) else {
         return convert_at_a_depth(game, request);
     };
@@ -3854,6 +4154,15 @@ fn convert_with(
             out.iter().map(|e| events[*e].id.to_string()).collect::<Vec<_>>().join(", ")
         )));
     }
+    // Who [`suggest`] cannot name either, as they are now: one baked into the
+    // map that its lent palette takes out of there later is still not one
+    // `posed_events` would have taken.
+    let taken: BTreeSet<usize> = baked
+        .keys()
+        .chain(gone.iter())
+        .chain(&grouped.members)
+        .copied()
+        .collect();
     // The still events that change pose, into the background's cells: see
     // [`crate::posed`]. After the table is trimmed, since each keeps its
     // row; and out of the characters from here on, which they are not.
@@ -4005,35 +4314,45 @@ fn convert_with(
         .flat_map(Npc::keys)
         .filter(|k| !others.contains(k))
         .collect();
-    // The blended graphics of the events that are only a drawing, which
-    // yield their palettes first: see `Ask::yielding`. Not one some other
-    // event, a leader or a route draws too.
+    // The blended graphics of the events that are only a drawing, which yield
+    // their palettes first: see `Ask::yielding`; and those of the things on the
+    // floor or over the hero, which yield them where that serves: see
+    // `drawable_with_stains`. Not one some other event, a leader or a route
+    // draws too.
     // Only a map with blended graphics reads the common events.
     let any_blended = npcs0
         .iter()
         .flat_map(Npc::keys)
         .any(|k| crate::events::blended(&k));
-    let yielding: BTreeSet<Key> = if !any_blended {
-        BTreeSet::new()
+    let (yielding, stains): (BTreeSet<Key>, BTreeSet<Key>) = if !any_blended {
+        Default::default()
     } else {
         let common = game.common_commands()?;
         let named = named_in(&events, &common, request);
-        let still = |n: &Npc| {
-            !request.also_walk.contains(&n.event) && decor::only_a_drawing(&events[n.event], &named)
+        let blended_by = |still: &dyn Fn(&Event) -> bool| -> BTreeSet<Key> {
+            let still = |n: &&Npc| !request.also_walk.contains(&n.event) && still(&events[n.event]);
+            let elsewhere: BTreeSet<Key> = npcs0
+                .iter()
+                .filter(|n| !still(n))
+                .flat_map(Npc::keys)
+                .chain(leaders.iter().cloned())
+                .chain(request.route_graphics.iter().cloned())
+                .collect();
+            npcs0
+                .iter()
+                .filter(|n| still(n))
+                .flat_map(Npc::keys)
+                .filter(|k| crate::events::blended(k) && !elsewhere.contains(k))
+                .collect()
         };
-        let elsewhere: BTreeSet<Key> = npcs0
-            .iter()
-            .filter(|n| !still(n))
-            .flat_map(Npc::keys)
-            .chain(leaders.iter().cloned())
-            .chain(request.route_graphics.iter().cloned())
-            .collect();
-        npcs0
-            .iter()
-            .filter(|n| still(n))
-            .flat_map(Npc::keys)
-            .filter(|k| crate::events::blended(k) && !elsewhere.contains(k))
-            .collect()
+        let yielding = blended_by(&|e| decor::only_a_drawing(e, &named));
+        let stains = blended_by(&|e| {
+            decor::only_a_drawing(e, &named) || decor::off_the_hero_s_layer(e, &named)
+        });
+        (
+            yielding.clone(),
+            stains.difference(&yielding).cloned().collect(),
+        )
     };
     let sheets = drawer.sheets().clone();
     // The translucent graphics the console mixes keep palettes of their
@@ -4105,7 +4424,7 @@ fn convert_with(
     } else if timer.is_empty() {
         OBJ_PALETTES - 1
     } else {
-        let d = drawable_npcs(&ask(OBJ_PALETTES - 1, apart), npcs0.clone())
+        let d = drawable_with_stains(&ask(OBJ_PALETTES - 1, apart), npcs0.clone(), &stains)
             .map_err(|b| Bad::new(b.0))?;
         notes.extend(d.notes.into_iter().map(note));
         let split = &d.split;
@@ -4120,8 +4439,8 @@ fn convert_with(
             OBJ_PALETTES - 1
         }
     };
-    let mut d =
-        drawable_npcs(&ask(palette_cap, apart), npcs0.clone()).map_err(|b| Bad::new(b.0))?;
+    let mut d = drawable_with_stains(&ask(palette_cap, apart), npcs0.clone(), &stains)
+        .map_err(|b| Bad::new(b.0))?;
     // The opaque characters into four palettes, and the mixed ones into
     // what 4 to 7 leave; or, if they do not fit, the split again with
     // everyone together, and the translucent ones drawn opaque.
@@ -4162,7 +4481,7 @@ fn convert_with(
                     ),
                 ));
                 apart = false;
-                d = drawable_npcs(&ask(palette_cap, false), npcs0.clone())
+                d = drawable_with_stains(&ask(palette_cap, false), npcs0.clone(), &stains)
                     .map_err(|b| Bad::new(b.0))?;
             }
         }
@@ -4265,6 +4584,10 @@ fn convert_with(
     let box_palette = usize::from(request.battle_animation);
     let pictures = request.picture.as_ref().map_or(0, PictureAsked::fewest);
     let leaves_room = |palettes: usize| {
+        if let Some(kept) = &request.hud_kept {
+            let gold = usize::from(request.gold_window);
+            return palettes + kept.others + kept.palettes + gold <= OBJ_PALETTES;
+        }
         let used = palettes + box_palette;
         let top = if used + pictures <= OBJ_PALETTES {
             pictures
@@ -4324,7 +4647,10 @@ fn convert_with(
             notes.extend(said);
         }
     }
-    if request.gold_window && !mixing {
+    // The same for what the project puts before a character's colours: see
+    // `HudKept`.
+    let keeps = request.gold_window || request.hud_kept.is_some();
+    if keeps && !mixing {
         let baked_keys: BTreeSet<Key> = npcs
             .iter()
             .filter(|n| baked.contains_key(&n.event))
@@ -4346,9 +4672,14 @@ fn convert_with(
                 "palette-shared",
                 vec![],
                 format!(
-                    "  map {id}: two sprite palettes share one to leave the inn's gold window its \
-                     own: {} with {}, {} colour(s) lost, {} of their {} shown pixels ({:.2}%) \
-                     drawn in another colour",
+                    "  map {id}: two sprite palettes share one to leave {} its own: {} with {}, \
+                     {} colour(s) lost, {} of their {} shown pixels ({:.2}%) drawn in another \
+                     colour",
+                    if request.gold_window {
+                        "the inn's gold window"
+                    } else {
+                        "the project's `hud`"
+                    },
                     names(&joined.kept),
                     names(&joined.joined),
                     joined.colors_lost,
@@ -4361,7 +4692,7 @@ fn convert_with(
     }
     // How many palettes the extras may reach: one fewer than the gold window
     // needs, but never fewer than the characters already have.
-    let extras_cap = if request.gold_window {
+    let extras_cap = if keeps {
         (split.palettes.len()..=palette_cap)
             .rev()
             .find(|&n| leaves_room(n))
@@ -4517,8 +4848,26 @@ fn convert_with(
     } else {
         hero_start(&passability, raw.width as usize, raw.height as usize, &used)
     };
+    let losing = if request.posed_undecided || request.posed_over_panoramas_undecided {
+        loses_colours(&npcs0, &sheets, &split, &d.discarded, &mask_keys)?
+    } else {
+        BTreeSet::new()
+    };
+    let suggested = suggest(
+        game,
+        request,
+        &mut drawer,
+        &events,
+        &npcs0,
+        &losing,
+        &extra,
+        &layers,
+        taken,
+        &starts,
+    )?;
     let fused = layers.drawn.fused;
     let mut done = Whole {
+        suggested,
         fused,
         layers: Final {
             panorama: layers.drawn.panorama.clone(),
@@ -5148,7 +5497,7 @@ fn convert_with(
             converted.background.tiles.len() / 64,
             converted.above.tiles.len() / 32,
         );
-        let fit = |slots: usize| -> bool {
+        let fit = |slots: usize, past: usize| -> bool {
             let mut tiles = bank_tiles.clone();
             grow_blocks(&mut tiles, fixed + slots, kept);
             extras(
@@ -5170,7 +5519,7 @@ fn convert_with(
                 fits_in(
                     background,
                     above,
-                    e.tiles.len() / 32,
+                    e.tiles.len() / 32 + past,
                     &layouts_for(converted, request),
                 )
             })
@@ -5179,7 +5528,15 @@ fn convert_with(
             .wanted
             .min(BLOCKS.saturating_sub(fixed + 4 * kept))
             .min(CACHE_MAX);
-        if let Some(slots) = (1..=most).rev().find(|&n| fit(n)) {
+        let whole = (1..=most).rev().find(|&n| fit(n, 0));
+        // Fewer, to leave the project's `hud` its tiles, if nobody waits for
+        // it who did not.
+        let fewer = request.hud_kept.zip(whole).and_then(|(kept, whole)| {
+            (asked.peak.min(whole)..=whole)
+                .rev()
+                .find(|&n| n > 0 && fit(n, kept.tiles))
+        });
+        if let Some(slots) = fewer.or(whole) {
             grow_blocks(&mut bank_tiles, fixed + slots, kept);
             place.extend((0..slots).map(|k| (Slot::Cache(k), slot_block(fixed + k, kept), 0)));
             done.notes.push(note(format!(
@@ -5414,6 +5771,7 @@ fn convert_with(
         picture_lent,
         picture_fewer,
         animation,
+        hud: None,
         characters: characters.len(),
         shared,
         cache,
@@ -5780,7 +6138,8 @@ fn extras(
             timer_at.filter(|t| t.0 != 0).map(|t| (t.0, TIMER_GLYPHS))
         };
         let above = request.picture.as_ref().map_or(0, PictureAsked::fewest)
-            + usize::from(request.battle_animation);
+            + usize::from(request.battle_animation)
+            + request.hud_kept.map_or(0, |k| k.palettes);
         let cap = small_cap.min(OBJ_PALETTES.saturating_sub(above));
         match sand_grains(&mut tiles, &mut palettes, leader_owned, after, cap) {
             Some(at) => {
@@ -5808,6 +6167,9 @@ fn extras(
     let mut image_narrow = false;
     let mut picture_lent = None;
     let mut picture_fewer = None;
+    // What the characters leave to the pictures and to the box, but for what
+    // is kept for the common events' the project names.
+    let hud_palettes = request.hud_kept.map_or(0, |k| k.palettes);
     if let Some(whole) = &request.picture {
         let previous = if let Some(base) = own_strip {
             base
@@ -5821,7 +6183,7 @@ fn extras(
             whole,
             &palettes,
             &lend_closed.union(leader_owned).copied().collect(),
-            box_palette,
+            box_palette + hud_palettes,
             palettes_kept(request, whole, palettes.len(), tiles.len() / 32),
         );
         let mut trial = tiles.clone();
@@ -5904,7 +6266,7 @@ fn extras(
     let mut animation = None;
     if request.battle_animation {
         let mut trial = tiles.clone();
-        match map_animation(&mut trial, &palettes, image.1, high, own_from) {
+        match map_animation(&mut trial, &palettes, image.1 + hud_palettes, high, own_from) {
             None => notes.push(lost("battle-animations-not-drawn", vec![], format!(
                 "  map {id}: WARNING, battle animations aren't drawn here: the characters use the \
                  {OBJ_PALETTES} sprite palettes, and the animations need one of their own or one no \
@@ -5937,12 +6299,12 @@ fn extras(
     if let Some((at, ..)) = sand.filter(|s| s.0 != 0) {
         strips.push((at, 2));
     }
-    let spare = if image_narrow {
-        Vec::new()
+    let (spare, columns) = if image_narrow {
+        (Vec::new(), Vec::new())
     } else {
-        spare_squares(blocks, &strips)
+        (spare_squares(blocks, &strips), spare_columns(&strips))
     };
-    let tiled_at = tile_looks(&mut tiles, looks, &spare);
+    let tiled_at = tile_looks(&mut tiles, looks, &spare, &columns);
     Ok(Extras {
         tiles,
         palettes,
@@ -6102,6 +6464,7 @@ pub fn files(done: &Whole) -> Result<Files> {
                 }
             }),
             picture_fewer: o.picture_fewer,
+            hud: o.hud,
             animation: o
                 .animation
                 .map(|(count, base, palette, colors)| answer::Animation {
@@ -6180,6 +6543,7 @@ pub fn files(done: &Whole) -> Result<Files> {
         pictures_over_map: done.over_map_pictures,
         pictures_in_turns: done.turned_pictures,
         groups: done.groups.clone(),
+        suggested: done.suggested.clone(),
     };
     let text = serde_json::to_string(&answer).map_err(|e| Bad::new(e.to_string()))?;
     file(ANSWER_FILE, text.as_bytes());

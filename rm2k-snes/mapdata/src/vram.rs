@@ -168,6 +168,13 @@ impl PanoramaPieces {
         }
     }
 
+    /// BG3's base for a panorama in mode 1: the hardware's step of $1000
+    /// words at or before its tiles, which are numbered from there. Only
+    /// [`LAYOUT_PANORAMA_MODE1_ABOVE`]'s do not start on one.
+    pub fn bg3_base(&self) -> u32 {
+        self.tiles[0].base / 0x1000 * 0x1000
+    }
+
     /// Whether it goes in BG2, numbered from the layer above's base: mode
     /// 3, and 5.
     pub fn in_bg2(&self) -> bool {
@@ -720,10 +727,49 @@ pub const LAYOUT_GROUND4: Layout = Layout {
     shade: None,
 };
 
+/// [`LAYOUT_PANORAMA_MODE1`] for a map crowded above its ground and on it:
+/// 256 upper tiles instead of 128 and 384 sprite ones instead of 256, for a
+/// quarter of the ground's tiles and a sixth of the panorama's. Unterwegs in
+/// Düsterburg's Wolfswald, the forest its intro ends in, is that: 166 upper
+/// tiles, of the trees, and a sprite cache that asks for all that is left.
+///
+/// The panorama's tiles start halfway through one of BG3's steps, so they
+/// are numbered from 256 —[`PanoramaPieces::bg3_base`]—; the window's
+/// tilemap is where [`LAYOUT_GROUND4`] has it, past what the screens over
+/// the map write. Not a word is left over.
+///
+/// ```text
+///   sprites     $0000  12 KB  384 4bpp tiles      OBJ base at 0
+///   panorama    $1800   4 KB  its tilemap
+///   tiles       $2000  12 KB  384 4bpp tiles
+///   panorama    $3800  10 KB  640 2bpp tiles      <- BG3 base $3000, 256..895
+///   window_map  $4C00   2 KB
+///   above       $5000   8 KB  256 tiles           <- the BG2 base
+///   window      $6000   8 KB  256 tiles           <- indices 256..511
+///   map         $7000   4 KB
+///   (the upper tilemap at $7800)
+/// ```
+pub const LAYOUT_PANORAMA_MODE1_ABOVE: Layout = Layout {
+    name: "WINDOW_PANORAMA_M1_ABOVE",
+    sprites: piece(0x0000, 384),
+    map: piece(0x7000, 1),
+    window_map: piece(0x4C00, 1),
+    tiles: piece(0x2000, 192),
+    above: piece(0x5000, 256),
+    window: piece(0x6000, 256),
+    panorama: Some(PanoramaPieces {
+        mode: 1,
+        tiles: [piece(0x3800, 640), piece(0x4C00, 0)],
+        map: 0x1800,
+    }),
+    veil: None,
+    shade: None,
+};
+
 /// In the order `vram_layout` tries them, and then the panorama's, which
 /// it never gives: a map gets one of those only by showing its panorama,
 /// and the first of its mode it fits in —[`panorama_layout`]—.
-pub const LAYOUTS: [Layout; 17] = [
+pub const LAYOUTS: [Layout; 18] = [
     LAYOUT_WINDOW,
     LAYOUT_WINDOW_BG,
     LAYOUT_WINDOW_SPRITE,
@@ -741,6 +787,7 @@ pub const LAYOUTS: [Layout; 17] = [
     LAYOUT_SHADE,
     LAYOUT_SHADE_SPRITE,
     LAYOUT_GROUND4,
+    LAYOUT_PANORAMA_MODE1_ABOVE,
 ];
 
 /// The layouts for a map with nothing on a third layer nor a panorama in
@@ -968,7 +1015,7 @@ fn check_layout(layout: &Layout) -> Result<()> {
             let base = if p.in_bg2() {
                 layout.above.base
             } else {
-                p.tiles[0].base
+                p.bg3_base()
             };
             let last = p.number(p.count() - 1, base);
             if base % 0x1000 != 0 || p.tiles[0].base < base || last >= 1024 {
@@ -1127,7 +1174,8 @@ mod tests {
                 "WINDOW_PANORAMA_M1_VEIL",
                 "WINDOW_SHADE",
                 "WINDOW_SHADE_SPRITE",
-                "WINDOW_GROUND4"
+                "WINDOW_GROUND4",
+                "WINDOW_PANORAMA_M1_ABOVE"
             ]
         );
     }
@@ -1234,6 +1282,31 @@ mod tests {
             LAYOUT_PANORAMA_MODE1_VEIL.name
         );
         assert!(panorama_layout(1, true, 129, 256, 256, 1024).is_err());
+    }
+
+    /// The forest of Unterwegs in Düsterburg's intro: 170 units of ground,
+    /// 166 upper tiles and 564 of panorama, which start halfway through one
+    /// of BG3's steps. And a map that fits in mode 1's first layout keeps it.
+    #[test]
+    fn a_crowded_map_with_a_panorama_in_mode_1_has_its_layout() {
+        let l = panorama_layout(1, false, 170, 384, 166, 564).unwrap();
+        assert_eq!(l, &LAYOUT_PANORAMA_MODE1_ABOVE);
+        let p = l.panorama.unwrap();
+        assert_eq!(p.bg3_base(), 0x3000);
+        assert_eq!(p.number(0, p.bg3_base()), 256);
+        assert_eq!(p.number(639, p.bg3_base()), 895);
+        assert_eq!(
+            panorama_layout(1, false, 170, 256, 128, 564).unwrap(),
+            &LAYOUT_PANORAMA_MODE1
+        );
+        for l in LAYOUTS
+            .iter()
+            .filter(|l| l.name != LAYOUT_PANORAMA_MODE1_ABOVE.name)
+        {
+            if let Some(p) = l.panorama.filter(|p| p.mode == 1) {
+                assert_eq!(p.bg3_base(), p.tiles[0].base, "{}", l.name);
+            }
+        }
     }
 
     #[test]

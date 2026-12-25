@@ -415,7 +415,7 @@ records:
     lda #257
     sta TL_CLIP
     lda #SLOT_MAP
-    sta TL_MAP_VRAM
+    sta TL_MAP_VRAM             ; and so no face of the `.msu` is held: `FACE_HELD`
     stz TL_FBASE                ; one pool, the whole of `TL_FREE`
     lda #(TL_PAIRS - 1)
     sta TL_FTOP

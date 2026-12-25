@@ -7,6 +7,7 @@
 use crate::compiler;
 use crate::fail::Result;
 use crate::game::{Command, Database, GameMap};
+use rm2k_rules::switches::turned_on_by;
 use rm2k_snes_events::answer::Scan;
 use rm2k_snes_events::codes::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -383,6 +384,158 @@ fn weather_reach(
         }
     }
     Ok(reach)
+}
+
+/// The maps of the ROM where one of `switches` can be on, when only the maps'
+/// pages turn them on: where a page turns one on, and wherever a `Teleport`
+/// takes it from a map it can be on on.
+///
+/// **It fails by too many maps and never by too few**, unlike
+/// [`timer_reach`]: what is asked is where a picture can be seen that has to
+/// be, the project's `[graphics] hud`. So every page of a map it reaches
+/// starts with it on, whatever the page waits for, and a page that turns it
+/// off carries it no further only on the way it does: past the end of a
+/// branch it may not have been taken, past a label the page may have come from
+/// anywhere, and a map event it calls may have turned it on. The project names
+/// the maps this counts and the player never sees it on: `[graphics]
+/// hud_never_in`.
+pub fn switch_reach(
+    maps: &[&GameMap],
+    scan: &Scan,
+    common_events: &BTreeMap<i32, Vec<Command>>,
+    switches: &BTreeSet<i32>,
+) -> Result<BTreeSet<i32>> {
+    let in_rom: BTreeSet<i32> = maps.iter().map(|m| m.id).collect();
+    // Where a page that goes back to a place written down may land: the maps
+    // where one is.
+    let notes = |c: &Command| c.code == MEMORIZE_LOCATION;
+    let anywhere = common_events.values().flatten().any(notes);
+    let noted: BTreeSet<i32> = maps
+        .iter()
+        .filter(|m| anywhere || m.all_commands().any(notes))
+        .map(|m| m.id)
+        .collect();
+    let mut out = BTreeSet::new();
+    for &switch in switches {
+        // The pages that compile, and whether each turns it on somewhere: by its
+        // commands, those of the common events it calls, or its route.
+        let mut pages: Vec<(i32, Carried)> = Vec::new();
+        for map in maps {
+            let compiling = compiler::compiling_pages(scan, map.id)?;
+            for (e, event) in map.events.iter().enumerate() {
+                for (k, page) in event.pages.iter().enumerate() {
+                    if compiling.contains(&(e as i64, k as i64)) {
+                        let mut page_of = Carried::of(&page.commands, common_events, switch);
+                        page_of.turns_on |= page.switches_on.contains(&switch);
+                        pages.push((map.id, page_of));
+                    }
+                }
+            }
+        }
+        let turned_on: BTreeSet<i32> =
+            (pages.iter().filter(|p| p.1.turns_on).map(|p| p.0)).collect();
+        if turned_on.is_empty() {
+            continue;
+        }
+        let mut reach = turned_on.clone();
+        // A common event can run on any map it reaches.
+        for body in common_events.values() {
+            reach.extend(Carried::of(body, common_events, switch).to(true, true, &noted));
+        }
+        reach.retain(|m| in_rom.contains(m));
+        let mut grew = true;
+        while grew {
+            grew = false;
+            for (map, page) in &pages {
+                for to in page.to(reach.contains(map), turned_on.contains(map), &noted) {
+                    grew |= in_rom.contains(&to) && reach.insert(to);
+                }
+            }
+        }
+        out.extend(reach);
+    }
+    Ok(out)
+}
+
+/// A page's or a common event's commands, for [`switch_reach`]: with those of
+/// the common events they call in place, each with how many blocks it is in.
+struct Carried<'c> {
+    commands: Vec<(i32, &'c Command)>,
+    switch: i32,
+    turns_on: bool,
+}
+
+impl<'c> Carried<'c> {
+    fn of(
+        commands: &'c [Command],
+        common_events: &'c BTreeMap<i32, Vec<Command>>,
+        switch: i32,
+    ) -> Carried<'c> {
+        let mut out = Vec::new();
+        indented(commands, common_events, 0, 0, &mut out);
+        let on = |c: &Command| turned_on_by((c.code, &c.parameters)).has(switch);
+        Carried {
+            turns_on: out.iter().any(|(_, c)| on(c)),
+            commands: out,
+            switch,
+        }
+    }
+
+    /// The maps its `Teleport`s may take the switch to, if it `starts` with it
+    /// on or not; `called`, whether a map event's page it calls may turn it on;
+    /// `noted`, where a `RecallToLocation` may land.
+    fn to(&self, starts: bool, called: bool, noted: &BTreeSet<i32>) -> BTreeSet<i32> {
+        let mut out = BTreeSet::new();
+        let mut on = starts;
+        // What it was at the start of each block it is in.
+        let mut blocks: Vec<bool> = Vec::new();
+        for (indent, c) in &self.commands {
+            while blocks.len() > *indent as usize {
+                on |= blocks.pop().expect("one was pushed");
+            }
+            while blocks.len() < *indent as usize {
+                blocks.push(on);
+            }
+            let p = &c.parameters;
+            match c.code {
+                _ if turned_on_by((c.code, p)).has(self.switch) => on = true,
+                CONTROL_SWITCHES => {
+                    on &= !match p[..] {
+                        [0, first, ..] => first == self.switch,
+                        [1, first, last, ..] => (first..=last).contains(&self.switch),
+                        _ => false,
+                    };
+                }
+                LABEL | LOOP => on |= starts || self.turns_on,
+                CALL_EVENT if p.first() != Some(&CALL_COMMON) => on |= called,
+                TELEPORT if on => out.extend(p.first()),
+                RECALL_TO_LOCATION if on => out.extend(noted),
+                _ => {}
+            }
+        }
+        out
+    }
+}
+
+/// `commands` with those of the common events they call in place, eight deep
+/// at most, each with how many blocks it is in.
+fn indented<'c>(
+    commands: &'c [Command],
+    common_events: &'c BTreeMap<i32, Vec<Command>>,
+    base: i32,
+    depth: u32,
+    out: &mut Vec<(i32, &'c Command)>,
+) {
+    for cmd in commands {
+        let at = base + cmd.indent.max(0);
+        out.push((at, cmd));
+        let p = &cmd.parameters;
+        if cmd.code == CALL_EVENT && p.len() >= 2 && p[0] == CALL_COMMON && depth < 8 {
+            if let Some(body) = common_events.get(&p[1]) {
+                indented(body, common_events, at, depth + 1, out);
+            }
+        }
+    }
 }
 
 /// The maps of the ROM where the timer can be seen running: the ones that
@@ -1650,6 +1803,47 @@ mod tests {
         )
         .unwrap();
         assert_eq!(reach, BTreeSet::from([1, 2, 3]));
+    }
+
+    /// A switch goes with every teleport but the ones after it is turned off,
+    /// on the way that turns it off.
+    #[test]
+    fn a_switch_reaches_every_map_it_may_be_carried_to() {
+        let set = |n: i32, op: i32| cmd(CONTROL_SWITCHES, &[0, n, n, op]);
+        let to = |m: i32| cmd(TELEPORT, &[m, 0, 0]);
+        let inside = |c: Command| Command { indent: 1, ..c };
+        let one = map(1, vec![vec![set(43, 0), to(2)]]);
+        // Off in a branch: not carried to 3 inside it, and to 4 after it.
+        let two = map(
+            2,
+            vec![vec![
+                cmd(COND_BRANCH, &[0, 9, 0]),
+                inside(set(43, 1)),
+                inside(to(3)),
+                to(4),
+            ]],
+        );
+        // Off for good: 5 is not reached. A label may be jumped to from before.
+        let four = map(
+            4,
+            vec![
+                vec![set(43, 1), to(5)],
+                vec![set(43, 1), cmd(LABEL, &[1]), to(6)],
+                vec![cmd(CALL_EVENT, &[0, 8, 0]), to(7)],
+                vec![cmd(RECALL_TO_LOCATION, &[1, 2, 3])],
+            ],
+        );
+        // A place written down on 9, where 4 may go back to.
+        let nine = map(9, vec![vec![cmd(MEMORIZE_LOCATION, &[1, 2, 3])]]);
+        let others: Vec<GameMap> = [3, 5, 6, 7].iter().map(|&m| map(m, vec![])).collect();
+        let mut maps = vec![&one, &two, &four, &nine];
+        maps.extend(&others);
+        // The common event it calls turns off another one.
+        let common = BTreeMap::from([(8, vec![set(44, 1)])]);
+        let scan = everything_compiles(&maps);
+        let reach = |s: i32| switch_reach(&maps, &scan, &common, &BTreeSet::from([s])).unwrap();
+        assert_eq!(reach(43), BTreeSet::from([1, 2, 4, 6, 7, 9]));
+        assert!(reach(44).is_empty());
     }
 
     #[test]

@@ -346,9 +346,14 @@ that fires below him, a spider that goes to and fro, and a kite that flies
 onto him. And the canvas, map 880, whose painter's words go over the painting
 behind the map with no window, and the pier, 881, whose ferryman's go over
 the grass, the sky and the dark.
+And the infirmary, map 870: ten patients who take every sprite palette, and a
+healer who counts a heart in the corner down.
 And the quick-change, map 860: who changes graphic in a route of their own,
 beside who stands still with each. And the flowerbed, map 861: more flowers that
 open and close in a route of their own than the console has slots for.
+And the porch and the lobby, maps 900 and 901, the same room twice, whose crier
+rings a bell as soon as it is shown: the lobby is the map the project names in
+`[sound_effects] effects_uploaded_on_entry`.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json
@@ -389,7 +394,9 @@ open and close in a route of their own than the console has slots for.
                         drawn with `Dusk`, a window over one colour, and
                         the outfitter's, whose shop has room for its
                         party, `labels` with two windows of
-                        its own that write actors' names, `debug` with the
+                        its own that write actors' names,
+                        `status-and-order` with RPG Maker 2003's two
+                        screens in its pause menu, `debug` with the
                         debug screen on START, from the outfitter's, and,
                         for the root's `just lint`, `lint` with the whole
                         game and the flags that change it, and
@@ -881,6 +888,12 @@ which only that game had:
                         Wren's Field Dressing carries Cut, as her knife
                         does: grey without it, in the menu and at the wasp
                         nest's battle, white with it
+    test_status_and_order.py
+                        Status and Order, on `status-and-order`: each of a
+                        party of four —one dead, one poisoned—, one alone
+                        with the longest name, left and right frame by
+                        frame, an order canceled, started over and taken,
+                        and who leads the menu, the map and a battle then
     test_two_encounters.py
                         two random battles on the arena's field, each
                         enemy starting whole
@@ -942,6 +955,11 @@ graphics a route changes to— on the yard:
                         Snapshot, whose set only an item that is given asks
                         for; the Tag, two common events with one set; and
                         the Locket, whose item nobody gives, with none
+    test_hud.py         a health in the corner, which `[graphics] hud` puts
+                        before the characters' colours: on the infirmary,
+                        whose patients take every sprite palette, each heart
+                        goes up alone when it is shown, and is back after
+                        the menu
     test_big_pictures.py the big ones, on BG1 in mode 1, ours drawn by a
                         script: a noisy landscape zoomed to nothing in mode
                         7, with and without a song fading, one taller than
@@ -1233,7 +1251,8 @@ for them.
     test_long_list.py   the Scholar's: Kael's skills past the window, which
                         scrolls just enough, and A chooses the one marked
     test_bush.py        the thicket: on a map past palette 3 the hero's
-                        feet stay whole
+                        feet are mixed by their place on the screen, on his
+                        own, under a message, beside someone and above
 
 And on 2026-11-30, the MSU-1 tracks and the `.msu`'s sound effects, from A
 Blurred Line's `tests/abl/`, where they ran on test pages of its `release`:
@@ -1449,6 +1468,14 @@ And the rehearsal, map 150:
                         with MSU-1, a song the project names starts over when
                         its balance changes, by a `PlayBGM` or by a map's own,
                         and not when only its volume or its tempo does
+
+And the porch and the lobby, maps 900 and 901, with MSU-1 and without:
+
+    test_effects_on_entry.py
+                        an effect asked for on a map's first ticks stops the
+                        picture while it goes up, and is heard right after;
+                        on a map the project lists it was up before the map
+                        was shown, and stops nothing
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a

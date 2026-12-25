@@ -526,9 +526,11 @@ impl Splitter<'_> {
 /// **A leader candidate only a route gives an event** has a place among the
 /// map's characters, if nobody else loses theirs for it: in the leaders'
 /// palette it is drawn in the colours of whoever leads, as Ib's Mary was on
-/// map 107, white and red, until 2026-12-23. Where the map has none left it
-/// stays there: on Vampires Dawn's map 6 a scene's Asgar would leave a bush
-/// of the town pale for the whole game.
+/// map 107, white and red, until 2026-12-23. Where the map has none left, two
+/// palettes that look alike become one, if nobody is drawn farther from its
+/// colours for it than what is not seen: the same Mary's two sheets on map
+/// 73. Otherwise it stays there: on Vampires Dawn's map 6 a scene's Asgar
+/// would leave a bush of the town pale for the whole game.
 pub fn drawable_npcs(ask: &Ask, npcs: Vec<Npc>) -> Result<Drawable> {
     let drawn = |k: &Key| ask.sheets.get(&k.0).is_some_and(Option::is_some);
     let (turns, nobodys): (Vec<_>, Vec<_>) = ask
@@ -576,6 +578,48 @@ pub fn drawable_npcs(ask: &Ask, npcs: Vec<Npc>) -> Result<Drawable> {
     Ok(if nobody_pays { done } else { with })
 }
 
+/// [`drawable_npcs`], with the blended `stains` —the things on the floor or
+/// over the hero that never move, whatever they do: `off_the_hero_s_layer` in
+/// `decor.rs`— yielding their palettes too, **where that brings a character
+/// nearer to its colours and no other farther than what is not seen**. Not
+/// always, as the lights that are only a drawing: where the split has those
+/// yield it tries no slot for the hero's looks, and on The Way's map 47 his
+/// thirteen lost their colours for four drawings on the ground.
+pub fn drawable_with_stains(ask: &Ask, npcs: Vec<Npc>, stains: &BTreeSet<Key>) -> Result<Drawable> {
+    let without = drawable_npcs(ask, npcs.clone())?;
+    if stains.is_empty() || without.split.lent.iter().all(|k| stains.contains(k)) {
+        return Ok(without);
+    }
+    let yielding: BTreeSet<Key> = ask.yielding.union(stains).cloned().collect();
+    let with = drawable_npcs(
+        &Ask {
+            yielding: &yielding,
+            ..*ask
+        },
+        npcs,
+    )?;
+    let characters = |d: &Drawable| -> Result<BTreeMap<Key, u64>> {
+        let mut of = losses(ask, &d.split, ask.poses)?;
+        of.retain(|k, _| !yielding.contains(k));
+        Ok(of)
+    };
+    let (before, after) = (characters(&without)?, characters(&with)?);
+    let nobody_pays = before
+        .iter()
+        .all(|(k, &loss)| after.get(k).is_some_and(|&a| a <= loss + SEEN_PAID));
+    let serves = before.iter().any(|(k, &loss)| {
+        let gains = after.get(k).is_some_and(|&a| a + SEEN_GAIN <= loss);
+        gains && !stains.contains(k)
+    });
+    let keeps = with.split.palettes.len() <= ask.cap
+        && (with.discarded.iter()).all(|d| without.discarded.contains(d));
+    Ok(if nobody_pays && serves && keeps {
+        with
+    } else {
+        without
+    })
+}
+
 /// The split of [`drawable_npcs`], with a place for every graphic of
 /// [`Ask::hidden`].
 fn split_given(ask: &Ask, npcs: Vec<Npc>) -> Result<Drawable> {
@@ -592,7 +636,7 @@ fn split_given(ask: &Ask, npcs: Vec<Npc>) -> Result<Drawable> {
     if given.is_empty() {
         return Ok(without);
     }
-    let with = split_looks(ask, npcs, &given)?;
+    let with = split_looks(ask, npcs.clone(), &given)?;
     let nobody_pays = with
         .split
         .lent
@@ -600,7 +644,26 @@ fn split_given(ask: &Ask, npcs: Vec<Npc>) -> Result<Drawable> {
         .all(|k| given.contains(k) || without.split.lent.contains(k))
         && with.discarded.iter().all(|d| without.discarded.contains(d))
         && with.blended_joins.len() <= without.blended_joins.len();
-    Ok(if nobody_pays { with } else { without })
+    if nobody_pays && !given.iter().any(|k| with.split.lent.contains(k)) {
+        return Ok(with);
+    }
+    // Then with a palette more for each, and the pairs that lose least made one
+    // until the map's are enough: a palette somebody is not lent is worth more
+    // than fifteen colours for each of two that look alike.
+    let more = given.len();
+    let joined = split_npcs(ask, npcs, &given, false, Looks::WithTheMap, more)?;
+    let before = losses(ask, &without.split, ask.poses)?;
+    let after = losses(ask, &joined.split, ask.poses)?;
+    let serves = joined.split.palettes.len() <= ask.cap
+        && (before.iter().filter(|(k, _)| !given.contains(*k)))
+            .all(|(k, &loss)| after.get(k).is_some_and(|&a| a <= loss + SEEN_PAID))
+        && given.iter().all(|k| !joined.split.lent.contains(k))
+        && (joined.discarded.iter()).all(|d| without.discarded.contains(d));
+    Ok(match (serves, nobody_pays) {
+        (true, _) => joined,
+        (false, true) => with,
+        (false, false) => without,
+    })
 }
 
 /// The split of [`drawable_npcs`] with the hero's looks where they serve
@@ -649,7 +712,7 @@ fn split_yielding(
     given: &HashSet<Key>,
     looks: Looks,
 ) -> Result<Drawable> {
-    let first = split_npcs(ask, npcs.clone(), given, false, looks)?;
+    let first = split_npcs(ask, npcs.clone(), given, false, looks, 0)?;
     let characters_lent = |d: &Drawable| {
         d.split
             .lent
@@ -664,7 +727,7 @@ fn split_yielding(
     if characters_lent(&first) == 0 || !yielding {
         return Ok(first);
     }
-    let second = split_npcs(ask, npcs, given, true, looks)?;
+    let second = split_npcs(ask, npcs, given, true, looks, 0)?;
     let everyone = first
         .split
         .palette_of
@@ -681,17 +744,20 @@ fn split_yielding(
 }
 
 /// One split, in the order [`drawable_npcs`] says; with `yielding_last`,
-/// the [`Ask::yielding`] graphics after every character.
+/// the [`Ask::yielding`] graphics after every character; and with `more`
+/// palettes than the map's while the characters go in, joined back in pairs
+/// before the timer and the tiles.
 fn split_npcs(
     ask: &Ask,
     npcs: Vec<Npc>,
     given: &HashSet<Key>,
     yielding_last: bool,
     looks: Looks,
+    more: usize,
 ) -> Result<Drawable> {
     let mut sp = Splitter {
         ask,
-        cap: ask.cap,
+        cap: ask.cap + more,
         split: Split {
             poses: ask.poses.clone(),
             ..Split::default()
@@ -889,6 +955,28 @@ fn split_npcs(
                 Some(joined) => blended_joins.push(joined),
                 None => break,
             }
+        }
+    }
+    if more > 0 {
+        sp.cap = ask.cap;
+        while sp.split.palettes.len() > ask.cap {
+            let Some(joined) = join_two(ask, &mut sp.split, &BTreeSet::new())? else {
+                break;
+            };
+            let names = |keys: &[Key]| {
+                let names: Vec<String> = keys.iter().map(|k| format!("{}:{}", k.0, k.1)).collect();
+                names.join(", ")
+            };
+            notes.push(format!(
+                "  two sprite palettes share one so that a leader a route gives an event has a \
+                 place: {} with {}, {} colour(s) lost, {} of their {} shown pixels drawn in \
+                 another colour",
+                names(&joined.kept),
+                names(&joined.joined),
+                joined.colors_lost,
+                joined.moved,
+                joined.total
+            ));
         }
     }
     // The timer before the tiles: it is on screen always, and a tile goes
@@ -1782,6 +1870,96 @@ mod tests {
         let split = drawable_npcs(&ask(4), npcs.to_vec()).unwrap().split;
         assert!(!split.lent.contains(&tile));
         assert!(!split.own.contains(&c(1)) && !split.lent.contains(&c(1)));
+    }
+
+    /// Two stains on the floor, in reds almost the same, take the palettes of a
+    /// map with two characters and three palettes: they share one where it is
+    /// a character that lacks it, and keep theirs where nobody does.
+    #[test]
+    fn stains_yield_only_where_a_character_gains() {
+        let colours = vec![
+            ramp([31, 0, 0]),
+            ramp([31, 1, 0]),
+            ramp([0, 31, 0]),
+            ramp([0, 0, 31]),
+        ];
+        let sheets: Sheets = HashMap::from([("C".to_string(), Some(sheet_of(&colours)))]);
+        let c = |k: i32| ("C".to_string(), k);
+        let (none, here, weights) = (BTreeSet::new(), HashSet::new(), BTreeMap::new());
+        let poses = BTreeMap::new();
+        let ask = Ask {
+            sheets: &sheets,
+            leaders: &[],
+            cap: 3,
+            route_graphics: &[],
+            hero_graphics: &none,
+            timer_looks: &[],
+            only_here: &here,
+            poses: &poses,
+            weights: &weights,
+            masks: &none,
+            yielding: &none,
+            mixed_apart: false,
+            free_entries: false,
+            hidden: &[],
+        };
+        let stains = BTreeSet::from([c(0), c(1)]);
+        let npcs = [walks(0, 0), walks(1, 1), walks(2, 2), walks(3, 3)];
+        let split = |n: usize| {
+            drawable_with_stains(&ask, npcs[..n].to_vec(), &stains)
+                .unwrap()
+                .split
+        };
+        let all = split(4);
+        assert!(all.lent.is_empty(), "{:?}", all.lent);
+        assert_eq!(all.palette_of.get(&c(0)), all.palette_of.get(&c(1)));
+        let fewer = split(3);
+        assert_ne!(fewer.palette_of.get(&c(0)), fewer.palette_of.get(&c(1)));
+    }
+
+    /// Two leaders a route gives events, in blues that are almost the same, on a
+    /// map whose characters take every palette, two of them in yellows as near:
+    /// each pair shares one, and nobody is drawn in another's colours. Ib's
+    /// map 73.
+    #[test]
+    fn leaders_a_route_gives_events_have_the_palette_of_two_that_look_alike() {
+        let colours = vec![
+            ramp([31, 0, 0]),
+            ramp([0, 0, 31]),
+            ramp([0, 1, 31]),
+            ramp([0, 31, 0]),
+            ramp([31, 31, 0]),
+            ramp([31, 30, 0]),
+        ];
+        let sheets: Sheets = HashMap::from([("C".to_string(), Some(sheet_of(&colours)))]);
+        let c = |k: i32| ("C".to_string(), k);
+        let (none, here, weights) = (BTreeSet::new(), HashSet::new(), BTreeMap::new());
+        let (leaders, routes, poses) = ([c(0), c(1), c(2)], [c(1), c(2)], BTreeMap::new());
+        let ask = |cap| Ask {
+            sheets: &sheets,
+            leaders: &leaders,
+            cap,
+            route_graphics: &routes,
+            hero_graphics: &none,
+            timer_looks: &[],
+            only_here: &here,
+            poses: &poses,
+            weights: &weights,
+            masks: &none,
+            yielding: &none,
+            mixed_apart: false,
+            free_entries: false,
+            hidden: &[],
+        };
+        let npcs = [walks(0, 3), walks(1, 4), walks(2, 5)];
+        // The hero, the blues, the green and the yellows: four.
+        let split = drawable_npcs(&ask(4), npcs.to_vec()).unwrap().split;
+        assert!(split.lent.is_empty(), "{:?}", split.lent);
+        let of = |k: i32| split.palette_of.get(&c(k));
+        assert_eq!((of(1), of(4)), (of(2), of(5)));
+        let seen = losses(&ask(4), &split, &poses).unwrap();
+        assert!((3..6).all(|k| seen[&c(k)] <= SEEN_PAID), "{seen:?}");
+        assert!([1, 2].iter().all(|&k| !split.own.contains(&c(k))));
     }
 
     /// Every leader is an event of the map too, so there is no leaders' slot

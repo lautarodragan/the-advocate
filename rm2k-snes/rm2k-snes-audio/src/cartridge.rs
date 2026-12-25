@@ -178,6 +178,13 @@ pub struct Cartridge {
     /// The songs another balance starts over, in lowercase: `[music]
     /// balance_starts_over`. See [`crate::tempos::starts_over`].
     pub starts_over: BTreeSet<String>,
+    /// The maps whose sound effects go up whole before the map is shown, by
+    /// number: `[sound_effects] effects_uploaded_on_entry`. Any other map's
+    /// wait past a teleport's fade for a tick with time to spare, or for the
+    /// `PlaySound` that asks for one, which stops the picture while it goes
+    /// up: a map that plays its effects from its first ticks and leaves none
+    /// idle is listed, and entering it takes as long as they take.
+    pub on_entry: BTreeSet<i64>,
     /// How many frames decompressing the boot map takes.
     pub decompress_frames: f64,
     /// Whether the samples may travel in the `.msu`: in a cartridge that
@@ -452,6 +459,13 @@ pub fn plan(c: &Cartridge) -> Result<Plan> {
         .collect();
     if !starts_over.is_empty() {
         emit.insert("starts_over".into(), json!(starts_over));
+    }
+    // By the indices of the maps this cartridge carries.
+    let on_entry: Vec<usize> = (0..c.maps.len())
+        .filter(|&i| c.on_entry.contains(&c.maps[i]))
+        .collect();
+    if !on_entry.is_empty() {
+        emit.insert("effects_on_entry".into(), json!(on_entry));
     }
     let mut job = Map::new();
     job.insert("songs".into(), json!(names));
@@ -943,6 +957,17 @@ pub fn never_happen(list: &[toml::Value]) -> Result<Vec<(i64, i64)>> {
             Ok((n(0)?, n(1)?))
         })
         .collect()
+}
+
+/// What `[sound_effects] effects_uploaded_on_entry` says: maps, each one of
+/// the game's —`known`—. See [`Cartridge::on_entry`].
+pub fn effects_on_entry(list: &[i64], known: impl Fn(i64) -> bool) -> Result<BTreeSet<i64>> {
+    if let Some(map) = list.iter().find(|&&map| !known(map)) {
+        return Err(Bad::new(format!(
+            "[sound_effects] effects_uploaded_on_entry: the game has no map {map}"
+        )));
+    }
+    Ok(list.iter().copied().collect())
 }
 
 /// The ROM's `BOOT_FRAMES_FLOOR`, read from its source: it belongs to the

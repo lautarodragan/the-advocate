@@ -6832,13 +6832,12 @@ fn command(
         // the whole game and **all on Talan**: "Fugitive", "Limping",
         // "Defender".
         //
-        // It is accepted without being done because **this port does not show
-        // the title anywhere**: the converter emits an actor's name and
-        // starting equipment, and nothing else —there is no status screen—.
-        // So doing it for real is not this command but that screen, and while
-        // it does not exist the data would have nowhere to show. Storing it
-        // anyway would be state that travels in the save without anyone
-        // reading it.
+        // It is accepted without being done: only the status screen shows a
+        // title, which a cartridge has since 2026-12-24 if its game asks for
+        // it —`status.rs` in rm2k-snes-screens—, and it shows the database's.
+        // No game with that screen changes one. The change would be a byte
+        // per actor in the save, as `ChangeHeroName`'s: see the task
+        // `the-status-screen-shows-the-database-s-title-after-changeherotitle`.
         //
         // What it unlocks: **+5 pages**, and among them map 19's
         // `RunDirectorScene`, which is automatic. With it not compiling, the

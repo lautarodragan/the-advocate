@@ -64,15 +64,16 @@ def tap(sess, button):
     sess.console.run(2)
 
 
-def cursor_to(sess, option, what):
+def cursor_to(sess, option, what, at="title_sel"):
     """Down, a tap at a time, until the title's or the slot screen's
-    cursor —both `title_sel`— is on `option`, from zero."""
+    cursor —both `title_sel`; another screen's, `at`— is on `option`, from
+    zero."""
     for _ in range(INSIST * 4):
-        if sess.byte("title_sel") == option:
+        if sess.byte(at) == option:
             return
         tap(sess, "down")
     raise AssertionError("the %s's cursor did not reach %d: it is on %d"
-                         % (what, option, sess.byte("title_sel")))
+                         % (what, option, sess.byte(at)))
 
 
 def screen_opened(sess, frames=60):
@@ -344,8 +345,6 @@ def menu_row(sess, command):
     while their condition holds, so the row is the one whose command it is
     in `CM_ROW_CMD`, which the menu writes when it opens."""
     number = sess.symbol(command)
-    if not sess.symbol("CM_MENUS"):
-        return number
     rows = sess.console.ram(sess._ram("CM_ROW_CMD"), sess.byte("CM_ROWS"))
     assert number in rows, "the pause menu has no row for %s" % command
     return list(rows).index(number)

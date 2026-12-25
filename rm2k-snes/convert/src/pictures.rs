@@ -2812,6 +2812,21 @@ pub const BAND_SLIVERS: i64 = 18;
 /// band takes: a picture that inks more on the screen's grid stays objects.
 pub const BAND_ROWS: i64 = 12;
 
+/// The cells a band inks at most: its entry of the pictures' table counts
+/// them in a byte. Unterwegs in Düsterburg's grey frame, 32 cells by ten
+/// rows, stopped the whole build at the emission.
+pub const BAND_CELLS: usize = u8::MAX as usize;
+
+/// Whether `band`, a picture cut by [`Bank::cut_band`], can go as one: it
+/// inks something, in few enough rows and cells.
+fn band_holds(band: &[(i64, i64, Piece)]) -> bool {
+    let rows = band.iter().map(|c| c.1);
+    match (rows.clone().min(), rows.max()) {
+        (Some(top), Some(bottom)) => bottom - top < BAND_ROWS && band.len() <= BAND_CELLS,
+        _ => false,
+    }
+}
+
 /// Which pictures of a map can go as a band of BG2, from its commands and
 /// its test pages': one placed by constants on the screen and never moved
 /// elsewhere —a `MovePicture` of its number that changes no more than its
@@ -3110,9 +3125,35 @@ pub fn for_map(
         cropped,
         bands,
         true,
-        false,
+        Cutting::FromTheCorner,
         None,
     )
+}
+
+/// One picture of a common event's, cut alone for a set whose pictures go up
+/// one at a time —see `common_pictures`—: **in 8x8 objects if it takes no more
+/// of them than [`OVER_MAP_OBJECTS`]**, which reserve the tiles they draw and
+/// go at any tile, where a block takes a row of 64 for itself. A rose of 24
+/// pixels by 37 is 15 tiles and not 64. The log says what the set takes.
+pub fn alone(game_dir: &Path, key: &Key, whose: &str, cropped: &Cropped) -> Result<Option<ForMap>> {
+    let cut = |way| {
+        cut_for_map(
+            game_dir,
+            std::slice::from_ref(key),
+            &[],
+            &[],
+            whose,
+            cropped,
+            None,
+            false,
+            way,
+            None,
+        )
+    };
+    match cut(Cutting::InCells)? {
+        Some(cells) if cells.objects > OVER_MAP_OBJECTS => cut(Cutting::FromTheCorner),
+        cells => Ok(cells),
+    }
 }
 
 /// [`for_map`] for the same pictures **taking turns in the bank**: each has a
@@ -3146,7 +3187,7 @@ pub fn in_turns(
         cropped,
         None,
         false,
-        false,
+        Cutting::FromTheCorner,
         Some(together),
     )?;
     let fewest = |f: &ForMap| f.fewer.last().map_or(f.palettes, |w| w.palettes);
@@ -3192,7 +3233,7 @@ pub fn bands_alone(
         cropped,
         bands,
         false,
-        false,
+        Cutting::FromTheCorner,
         None,
     )
 }
@@ -3217,7 +3258,7 @@ pub fn for_map_over(
         cropped,
         bands,
         false,
-        true,
+        Cutting::WhereItFits,
         None,
     )?;
     if let Some(f) = &cut {
@@ -3239,9 +3280,20 @@ pub fn for_map_over(
     Ok(cut)
 }
 
+/// How [`cut_for_map`] cuts a picture into objects.
+#[derive(Clone, Copy, PartialEq)]
+enum Cutting {
+    /// On the grid that starts at its corner: [`FROM_ITS_CORNER`].
+    FromTheCorner,
+    /// Where it falls best: [`fit_grids`].
+    WhereItFits,
+    /// In 8x8 objects alone.
+    InCells,
+}
+
 /// [`for_map`], saying in the log how each picture goes if `log`, and each
-/// one cut where it falls best —[`fit_grids`]— if `fitted`; or, with which
-/// ones can be up `together`, as [`in_turns`] answers them.
+/// one cut as `cutting` says; or, with which ones can be up `together`, as
+/// [`in_turns`] answers them.
 #[allow(clippy::too_many_arguments)]
 fn cut_for_map(
     game_dir: &Path,
@@ -3252,7 +3304,7 @@ fn cut_for_map(
     cropped: &Cropped,
     bands: Option<&Bands>,
     log: bool,
-    fitted: bool,
+    cutting: Cutting,
     together: Option<&Together>,
 ) -> Result<Option<ForMap>> {
     let mut slots: Vec<i64> = Vec::new();
@@ -3349,12 +3401,18 @@ fn cut_for_map(
             palette: 0,
             name: name.to_string(),
             info,
-            grid: FROM_ITS_CORNER,
+            grid: Grid {
+                small: match cutting {
+                    Cutting::InCells => (OBJ_SIDE * OBJ_SIDE) as usize,
+                    _ => SMALL_CELLS,
+                },
+                ..FROM_ITS_CORNER
+            },
             band: None,
             shadow,
         });
     }
-    if fitted {
+    if cutting == Cutting::WhereItFits {
         // The same file under several numbers is one drawing, cut once.
         let mut drawings: Vec<Vec<usize>> = Vec::new();
         for k in 0..shown.len() {
@@ -3400,10 +3458,8 @@ fn cut_for_map(
         let band = Bank::default().cut_band(&s.info);
         let rows = band.iter().map(|c| c.1);
         let (top, bottom) = (rows.clone().min().unwrap_or(0), rows.max().unwrap_or(0));
-        let goes = slivers > BAND_SLIVERS
-            && bands.is_some_and(|b| b.allows(&s.key))
-            && !band.is_empty()
-            && bottom - top < BAND_ROWS;
+        let goes =
+            slivers > BAND_SLIVERS && bands.is_some_and(|b| b.allows(&s.key)) && band_holds(&band);
         let name = crate::text::quoted(&s.name);
         if !log {
             if goes {
@@ -5061,6 +5117,24 @@ mod tests {
         // Off the screen's left edge: what is past it is left out.
         picture.x = -12;
         assert_eq!(Bank::default().cut_band(&picture), [(0, 1, Piece::Cell(0))]);
+    }
+
+    #[test]
+    fn a_band_inks_as_many_cells_as_a_byte_counts() {
+        let row = |cells: i64, row: i64| (0..cells).map(move |c| (c, row, Piece::Cell(0)));
+        let of = |rows: i64| (0..rows).flat_map(|r| row(32, r)).collect::<Vec<_>>();
+        assert!(!band_holds(&[]));
+        assert!(band_holds(&of(7)), "224 cells");
+        assert!(!band_holds(&of(8)), "256");
+        // And no more rows than the window's tilemap leaves.
+        assert!(band_holds(&[
+            (0, 0, Piece::Cell(0)),
+            (0, 11, Piece::Cell(0))
+        ]));
+        assert!(!band_holds(&[
+            (0, 0, Piece::Cell(0)),
+            (0, 12, Piece::Cell(0))
+        ]));
     }
 
     #[test]

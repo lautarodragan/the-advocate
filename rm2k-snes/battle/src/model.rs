@@ -322,7 +322,14 @@ pub fn model(db: &Db, request: &ModelRequest) -> Result<Model> {
                 .filter_map(|a| db.actors.get(a))
                 .map(|a| a.name.clone())
                 .collect();
-            let states = vec![db.terms.normal_status.clone(), screen::dead_text(db)?];
+            // Any of the database's: which ones an actor can come to hold is
+            // not looked at.
+            let mut states = vec![db.terms.normal_status.clone(), screen::dead_text(db)?];
+            for state in db.states.values() {
+                if !state.name.is_empty() && !states.contains(&state.name) {
+                    states.push(state.name.clone());
+                }
+            }
             let mut all_commands = commands.clone();
             all_commands.extend(
                 [

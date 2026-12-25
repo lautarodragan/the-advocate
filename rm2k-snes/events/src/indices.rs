@@ -735,6 +735,24 @@ pub fn faces(game: &Game, maps: &[Map]) -> Vec<Face> {
     out
 }
 
+/// Which of `faces`, by place, a battle may show: the ones a troop's page
+/// names, or a common event, which a troop's page may call. A cartridge that
+/// needs the MSU-1 keeps these in the ROM whatever room it has: a battle
+/// reads them a piece a vblank —`battle_face.s` in the runtime—, and not from
+/// the port.
+pub fn battle_faces(game: &Game, faces: &[Face]) -> Vec<usize> {
+    let mut named: BTreeSet<Face> = BTreeSet::new();
+    for commands in troop_page_commands(game) {
+        named.extend(command_faces(&commands));
+    }
+    for c in game.common_events.values() {
+        named.extend(command_faces(&c.commands));
+    }
+    (0..faces.len())
+        .filter(|&k| named.contains(&faces[k]))
+        .collect()
+}
+
 /// The face of each `ChangeFaceGraphic` among these commands that sets one
 /// —an empty name clears the face—, in their order. The parameters are
 /// `[index, right, flipped]`: `CommandChangeFaceGraphic`, easyrpg.
@@ -968,6 +986,35 @@ mod tests {
         );
         assert_eq!(indices.renamed_actors(), [6, 7]);
         assert_eq!(indices.hero_names, BTreeMap::from([(8, "Ed".to_string())]));
+    }
+
+    /// A face a battle may show is one a common event names, which a troop's
+    /// page may call; one only the maps name is not, nor the same one of the
+    /// FaceSet mirrored.
+    #[test]
+    fn a_battle_may_show_the_faces_a_common_event_names() {
+        let face = |name: &str, index: i32, mirrored: bool| (name.to_string(), index, mirrored);
+        let mut game = Game::default();
+        game.common_events.insert(
+            35,
+            CommonEvent {
+                trigger: 5,
+                switch_flag: false,
+                switch_id: 1,
+                commands: vec![Command::new(
+                    CHANGE_FACE_GRAPHIC,
+                    0,
+                    "Actor1",
+                    vec![2, 0, 0],
+                )],
+            },
+        );
+        let all = [
+            face("Actor1", 1, false),
+            face("Actor1", 2, false),
+            face("Actor1", 2, true),
+        ];
+        assert_eq!(battle_faces(&game, &all), [1]);
     }
 
     /// The two variables of a `CallEvent` that names its event and its page

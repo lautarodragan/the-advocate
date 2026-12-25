@@ -115,6 +115,9 @@ EXCEPTIONS.add("test-game/src/maps/Map0501.json")
 # And the full house, map 762, whose crowd wears four sets to take the
 # sprite palettes, People3's among them.
 EXCEPTIONS.add("test-game/src/maps/Map0762.json")
+# And the infirmary, map 870, whose patients wear the same to take all of
+# them.
+EXCEPTIONS.add("test-game/src/maps/Map0870.json")
 # And the quick-change, map 860, and the flowerbed, 861: who a route dresses,
 # and the gardener, wear People3's, so as not to be taken for those who change
 # between People1's and People2's.

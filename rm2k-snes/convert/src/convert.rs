@@ -164,6 +164,32 @@ fn hero_flashes(
     Ok(out)
 }
 
+/// The maps where the project's `[graphics] hud` can be up: the ones its
+/// common events' switches can be on on, but those it says they never are.
+fn hud_maps(
+    game: &Game,
+    maps: &[&GameMap],
+    answer: &rm2k_snes_events::answer::Scan,
+    extra: &[Command],
+) -> Result<BTreeSet<i32>> {
+    let mut switches = BTreeSet::new();
+    let mut anywhere = false;
+    for &event in &game.hud {
+        match crate::switches::runs_on(game, event)? {
+            Some(switch) => {
+                switches.insert(switch);
+            }
+            None => anywhere = true,
+        }
+    }
+    let reach = if anywhere || crate::switches::turned_on_anywhere(game, extra, &switches)? {
+        maps.iter().map(|m| m.id).collect()
+    } else {
+        scan::switch_reach(maps, answer, &game.db.common_events, &switches)?
+    };
+    Ok(reach.difference(&game.hud_never_in).copied().collect())
+}
+
 fn join<T: ToString>(items: impl IntoIterator<Item = T>, sep: &str) -> String {
     items
         .into_iter()
@@ -376,6 +402,7 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
     // have no slot. In a game whose menus read what its pages write, which
     // is what a menu is for, this adds none.
     let custom_menus = settings.menus()?;
+    let commands = crate::commands::of(&settings, options, &game.dump)?;
     for menu in &custom_menus {
         extra.extend(menu.variables().into_iter().map(|v| v as i32));
     }
@@ -410,6 +437,9 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
             .iter()
             .map(|c| c.common_event),
     );
+    // Nor the project's `hud`, whose pictures go up from the table every map
+    // shares: see [`crate::common_pictures`].
+    not_copied.extend(&game.hud);
     // And which of the common events that wait for a switch nothing can run.
     let never_run = crate::switches::never_run(
         &game,
@@ -526,6 +556,19 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
         &everywhere,
     )?;
     let mut leaders = scan::possible_leaders(&changes, &party);
+    // With the order screen whoever can be in the party can lead it.
+    if commands.as_ref().is_some_and(|c| c.order.is_some()) {
+        for actor in scan::possible_members(
+            every_refs.iter().copied(),
+            &party,
+            &game.db.common_events,
+            &file_commands,
+        ) {
+            if !leaders.contains(&actor) {
+                leaders.push(actor);
+            }
+        }
+    }
     // And those of the party each test page continues with: the test can
     // start with it in any map of the cartridge. Only in file order: see
     // `leaders_in_file_order`.
@@ -635,6 +678,7 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
     let bare_texts = scan::transparent_messages(everything);
     let reach_asked = game.unreachable_above_below
         || game.posed != crate::game::OnMaps::Nowhere
+        || game.posed_undecided
         || game.painted_events != crate::game::OnMaps::Nowhere;
     let others: Vec<GameMap> = if bare_texts || reach_asked {
         game.dump_map_ids()?
@@ -891,6 +935,15 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
     // ones: see [`crate::common_pictures`]. Before the maps, whose pictures
     // leave them the palettes they need.
     let common_small = crate::common_pictures::sets(&game, &scan_answer, &in_the_layer)?;
+    let hud_maps = hud_maps(&game, &every_refs, &scan_answer, &file_commands)?;
+    if common_small.hud.is_some() {
+        outln!(
+            "  the project's `hud` can be up in {} of the {} maps: {}",
+            hud_maps.len(),
+            order.len(),
+            join(&hud_maps, " ")
+        );
+    }
     let cartridge = Cartridge {
         game: &game,
         settings: &settings,
@@ -932,6 +985,8 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
         common_pages: common_pages.clone(),
         arrivals,
         common_sets: common_small.least(),
+        hud: common_small.hud,
+        hud_maps,
         landed,
         bare,
         texts,
@@ -1794,6 +1849,12 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
             outln!("{line}");
             degradations.map(m.id as i64, "map-does-not-wrap", &line, &[]);
         }
+        // The hero's feet in a bush stay opaque where his map's characters
+        // take the palettes the colour math reaches: see [`crate::bush`].
+        if let Some(line) = crate::bush::not_drawn(m, &game.db.bushes) {
+            outln!("{line}");
+            degradations.map(m.id as i64, "bush-not-drawn", &line, &[]);
+        }
         let runnable = m.pages.iter().filter(|p| p.has_code).count();
         if !m.pages.is_empty() {
             outln!(
@@ -1940,12 +2001,16 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
         // And the menu's bank with the slot screen's text last, which a
         // full bank does on its own: only a cartridge that lints asks.
         slot_text_last: options.slot_text_last,
+        commands: commands.clone(),
         cost_digits,
     };
     // The battle terms the project gives over the database's, if any: a
     // knob at rest when missing. See `battle_term` in the mapdata stage.
     let battle_terms = settings.battle_terms()?;
-    let renames: Vec<String> = indices.names.iter().map(|(_, n)| n.clone()).collect();
+    let mut renames: Vec<String> = indices.names.iter().map(|(_, n)| n.clone()).collect();
+    if let Some(c) = &commands {
+        renames.extend(crate::commands::texts(&game.dump, c)?);
+    }
     let screen_letters =
         crate::letters::screen_letters(&game.dump, &font.font, &battle_terms, &renames)?;
     let screens_answer = screens::convert(
@@ -2143,7 +2208,10 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
     // the ones past it that nothing else draws from.
     let mut emit_maps: Vec<request::Map> = infos
         .iter()
-        .map(|m| emit::map_record(m, emit::access_bits(game.tree.rules.access(m.id))))
+        .map(|m| {
+            let access = emit::access_bits(game.tree.rules.access(m.id));
+            emit::map_record(m, access, crate::bush::by_place(m, &game.db.bushes))
+        })
         .collect::<Result<_>>()?;
     // Three rows for two drawings of two: the second goes up around the one
     // shown, and the only one over it goes last, with the change; in two, each
@@ -2581,10 +2649,12 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
         },
         faces: faces
             .into_iter()
-            .map(|f| request::MessageFace {
+            .enumerate()
+            .map(|(k, f)| request::MessageFace {
                 tiles: f.tiles,
                 palette: f.palette,
                 blank: f.blank,
+                in_battle: indices.battle_faces.contains(&k),
             })
             .collect(),
         title: title_screen.as_ref().map(fullscreen::Screen::request),
@@ -2647,6 +2717,7 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
         for (kind, text, events) in &m.losses {
             degradations.map(m.id as i64, kind, text, events);
         }
+        degradations.suggest(m.id, &m.suggested);
     }
     for loss in &emitted.losses {
         degradations.map(loss.map, &loss.kind, &loss.text, &[]);

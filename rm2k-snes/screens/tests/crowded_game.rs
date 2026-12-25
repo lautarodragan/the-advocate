@@ -18,6 +18,7 @@
 
 use rm2k_snes_screens::checks::Vram;
 use rm2k_snes_screens::convert::{self, Request};
+use rm2k_snes_screens::status::{Commands, Says, Status, Words};
 use rm2k_snes_screens::{boxes, Game};
 use std::path::PathBuf;
 
@@ -65,6 +66,7 @@ fn what_a_crowded_game_is_told() {
         debug: false,
         maps: Vec::new(),
         slot_text_last: false,
+        commands: Default::default(),
     };
     let answer = convert::convert(&game(), &request).unwrap();
     // And the answer reads back as what was written: the emission takes it
@@ -193,6 +195,7 @@ fn names_that_do_not_fit_in_the_bank_are_refused() {
         debug: false,
         maps: Vec::new(),
         slot_text_last: false,
+        commands: Default::default(),
     };
     let bad = convert::convert(&game(), &request).unwrap_err();
     assert!(
@@ -212,4 +215,76 @@ fn the_boxes_of_the_maps_and_the_common_events() {
     )
     .unwrap();
     assert_eq!(table.len(), 4);
+}
+
+/// The status and the order screens of a menu that has their commands:
+/// where each label goes, the class only in a 2003 game, and a term too
+/// long for its place in its short form.
+#[test]
+fn the_status_and_the_order_screens() {
+    let mut game = game();
+    game.terms.level = "Level".into();
+    game.terms.health_points = "Health Points".into();
+    game.terms.spirit_points = "Soul".into();
+    game.actors.get_mut(&1).unwrap().title = "Smith".into();
+    game.actors.get_mut(&1).unwrap().class_id = 2;
+    game.classes.insert(2, "Dwarf".into());
+    let request = Request {
+        slots: 4,
+        actors: (1..=8).collect(),
+        items: (1..=12).collect(),
+        cgram_reserved: 9,
+        vram: vram(),
+        commands: Commands {
+            status: Some("Status".into()),
+            order: Some("Order".into()),
+            words: Words::default(),
+        },
+        ..Default::default()
+    };
+    let answer = convert::convert(&game, &request).unwrap();
+    // The menu has the two, after the five.
+    assert_eq!(answer.slots.menu.options.len(), 7);
+    let status = answer.status_screen.unwrap();
+    let said = |status: &Status| -> Vec<(usize, usize, String)> {
+        let text = |says: &Says| match says {
+            Says::Text(text) => text.clone(),
+            other => format!("{other:?}"),
+        };
+        let labels = status.labels.iter();
+        labels.map(|l| (l.row, l.col, text(&l.says))).collect()
+    };
+    let names = |status: &Status| -> Vec<String> {
+        let mut out = said(status);
+        out.retain(|l| l.1 == 1 && l.0 < 16);
+        out.into_iter().map(|l| l.2).collect()
+    };
+    assert_eq!(names(&status), ["Name", "Title", "Condition"]);
+    let points: Vec<String> = said(&status)
+        .into_iter()
+        .filter(|l| l.1 == 18 && l.0 < 7)
+        .map(|l| l.2)
+        .collect();
+    assert_eq!(points, ["HP", "Soul", "Ex"]);
+    // The condition's label is the longest, and what it says starts past it
+    // and a space; the others' in a column of their own.
+    let col = |name: &str| status.places[name] / 2 % 32;
+    assert!(col("ST_NAME_POS") == col("ST_TITLE_POS"));
+    assert!(col("ST_STATE_POS") > col("ST_NAME_POS"));
+    let width = game.font.width("Condition ");
+    assert!(col("ST_STATE_POS") * 8 >= 8 + 1 + width);
+    assert!(!status.class && status.classes.is_empty());
+    assert_eq!(status.titles[&1], "Smith");
+    // Its tilemap whole, and the order screen's with its cursors' rows: two
+    // per member, and the question's window twice.
+    assert_eq!(status.windows.map.len(), 32 * 28);
+    let order = answer.order_screen.unwrap();
+    assert_eq!(order.windows.map.len(), 32 * (28 + 4 * 2 + 2 * 6));
+
+    game.system.ldb_id = 2003;
+    let answer = convert::convert(&game, &request).unwrap();
+    let status = answer.status_screen.unwrap();
+    assert_eq!(names(&status), ["Name", "Class", "Title", "Condition"]);
+    assert_eq!(status.classes[&1], "Dwarf");
+    assert!(status.places["ST_CLASS_POS"] < status.places["ST_TITLE_POS"]);
 }

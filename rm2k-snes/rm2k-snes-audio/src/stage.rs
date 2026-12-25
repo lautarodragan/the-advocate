@@ -507,6 +507,15 @@ pub fn cartridge(flags: &Flags, request: &Request) -> Result<Answer> {
         outln!("{line}");
     }
 
+    // `[sound_effects] effects_uploaded_on_entry`: see `Cartridge::on_entry`.
+    // A map the game does not have is a typo, and it would ask for nothing
+    // without a word; one this cartridge does not carry is another
+    // cartridge's.
+    let on_entry = cartridge::effects_on_entry(
+        &project.ints_or_empty(&["sound_effects", "effects_uploaded_on_entry"])?,
+        |map| i32::try_from(map).ok().and_then(|m| tree.get(m)).is_some(),
+    )?;
+
     let maps = request.maps.clone();
     let start = request.start;
     if start >= maps.len() {
@@ -557,6 +566,7 @@ pub fn cartridge(flags: &Flags, request: &Request) -> Result<Answer> {
         named_songs: named_songs.into_iter().collect(),
         song_tempos,
         starts_over,
+        on_entry,
         decompress_frames: request.decompress_frames,
         msu_samples: request.msu_samples,
         msu_versions: request.msu_versions || game.samples_per_package_in_msu()?,

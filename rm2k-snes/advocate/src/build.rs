@@ -6,6 +6,7 @@
 //! leaves the file and says how much room each cartridge has left. A new
 //! cartridge is one more table in `[cartridges]`, and nothing here.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -178,12 +179,22 @@ pub fn run(matches: &ArgMatches) -> Result<(), String> {
     // The file, whatever the build answered: a cartridge that failed says
     // there why it is stale.
     let written = crate::file::write(&cartridges, &given)?;
+    let mut undecided = BTreeMap::new();
     for name in &names {
         println!("{}", room(name, &written));
         let degradations = cartridges.rom_of(name)?.with_file_name("degradations.json");
         for line in maps_left_out(&degradations) {
             println!("{name}: {line}");
         }
+        for (key, maps) in suggested(&degradations) {
+            let all: &mut Suggestion = undecided.entry(key).or_default();
+            for (map, events) in maps {
+                all.entry(map).or_default().extend(events);
+            }
+        }
+    }
+    for (key, maps) in &undecided {
+        println!("{}", suggestion(key, maps));
     }
     if let Some(stale) = written["patches"]["stale"]
         .as_array()
@@ -260,9 +271,39 @@ fn maps_left_out(degradations: &Path) -> Vec<String> {
         .collect()
 }
 
+/// The still events each map would have back in their own colours.
+type Suggestion = BTreeMap<i64, BTreeSet<i64>>;
+
+/// What the cartridge says a key its project does not have would give back,
+/// by key, from the `degradations.json` beside its ROM. None without the
+/// file.
+fn suggested(degradations: &Path) -> BTreeMap<String, Suggestion> {
+    std::fs::read(degradations)
+        .ok()
+        .and_then(|text| serde_json::from_slice::<Value>(&text).ok())
+        .and_then(|mut said| serde_json::from_value(said["suggested"].take()).ok())
+        .unwrap_or_default()
+}
+
+/// The line for a key of `[graphics]` nobody decided, over every cartridge
+/// built: one for the whole game, since it is one decision. Which events, the
+/// file has.
+fn suggestion(key: &str, maps: &Suggestion) -> String {
+    let events: usize = maps.values().map(BTreeSet::len).sum();
+    let ids: Vec<String> = maps.keys().map(i64::to_string).collect();
+    format!(
+        "[graphics] {key} is not decided: {events} still event(s) are not drawn in all their \
+         colours, for lack of sprite palettes, and with it could be, in the background, on map(s) \
+         {}. It costs background tiles, and whether they fit is known by building with it; `true`, \
+         a list of maps, or `false` to leave them as they are. Which events: `suggested` in \
+         degradations.json, beside the ROM",
+        ids.join(", ")
+    )
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{maps_left_out, room};
+    use super::{maps_left_out, room, suggested, suggestion};
     use serde_json::json;
 
     /// What a build ends with about the maps it left out: theirs, and no
@@ -281,6 +322,25 @@ mod tests {
         let said = maps_left_out(&file);
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(said, ["map 9: WARNING, it is left out: no room"]);
+    }
+
+    /// A key nobody decided is one line, with its maps and how many events;
+    /// and nothing without the file, or in one that suggests nothing.
+    #[test]
+    fn what_a_key_would_give_back_is_said_in_one_line() {
+        let dir = std::env::temp_dir().join(format!("suggested-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("degradations.json");
+        assert!(suggested(&file).is_empty());
+        std::fs::write(&file, json!({"losses": []}).to_string()).unwrap();
+        assert!(suggested(&file).is_empty());
+        let said = json!({"suggested": {"baked_events": {"12": [3], "4": [51, 52]}}});
+        std::fs::write(&file, said.to_string()).unwrap();
+        let said = suggested(&file);
+        std::fs::remove_dir_all(&dir).unwrap();
+        let line = suggestion("baked_events", &said["baked_events"]);
+        assert!(line.starts_with("[graphics] baked_events is not decided: 3 still event(s)"));
+        assert!(line.contains("on map(s) 4, 12."), "{line}");
     }
 
     #[test]

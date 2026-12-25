@@ -83,6 +83,9 @@ pub struct Emit {
     /// [`crate::tempos::starts_over`]. With none the runtime carries no code
     /// for it.
     pub starts_over: Vec<u8>,
+    /// The maps whose sound effects go up before the map is shown, by index:
+    /// `Cartridge::on_entry`. With none the runtime carries no code for it.
+    pub effects_on_entry: Vec<u16>,
 }
 
 /// A package as the ROM gets it: its songs, its sound effects by number, its
@@ -349,6 +352,23 @@ pub fn musicdata(music: &Music, emit: &Emit, versions: Option<&Versions>) -> Res
             block("songs_starting_over", &emit.starts_over, true)
         )
         .unwrap();
+    }
+    // And the maps whose sound effects do not wait past a teleport's fade,
+    // if there are any: see `on_entry` in the runtime's audio_package.s.
+    if !emit.effects_on_entry.is_empty() {
+        starts_over_head.push_str(&format!(
+            "\n; How many maps' sound effects go up whole before the map is shown:\n\
+             ; `[sound_effects] effects_uploaded_on_entry` in the project file. Not\n\
+             ; there without any.\n\
+             EFFECTS_ON_ENTRY = {}\n",
+            emit.effects_on_entry.len()
+        ));
+        let words: Vec<u8> = emit
+            .effects_on_entry
+            .iter()
+            .flat_map(|map| map.to_le_bytes())
+            .collect();
+        write!(far_songs, "\n{}", block("effects_on_entry", &words, true)).unwrap();
     }
     // And how much a side drops with a balance: see `bgm_level_set`.
     write!(far_songs, "\n{}", block("side_drops", &side_drops(), true)).unwrap();

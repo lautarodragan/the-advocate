@@ -672,6 +672,18 @@ rotate_one:
     jsl f:tl_text + FAST
     rtl
 conditioned:
+    pha
+    lda #SK_STATE_PALETTE
+    sta temp + 1
+    pla
+    ; And on, with its name.
+.endproc
+
+; The name of condition A8, in `temp + 1`, by reference as above: the
+; battle's band writes with it too —`ba_party_line`—. Any data bank.
+.proc state_name_write
+.a8
+.i16
     sta f:WRMPYA
     rep #$20
 .a16
@@ -683,8 +695,6 @@ conditioned:
     sta f:WRMPYB
     lda f:state_name_n, x
     sta temp                    ; how many letters
-    lda #SK_STATE_PALETTE
-    sta temp + 1
     rep #$20
 .a16
     lda f:RDMPYL

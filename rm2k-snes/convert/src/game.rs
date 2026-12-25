@@ -108,11 +108,16 @@ fn left_out_pictures(project: &Project) -> Result<BTreeMap<i32, BTreeSet<String>
 /// `[graphics] <name>`, a list of maps and nothing else; none if it is
 /// missing.
 fn listed_maps(project: &Project, name: &str) -> Result<BTreeSet<i32>> {
+    listed(project, name, "maps")
+}
+
+/// [`listed_maps`], of `what`.
+fn listed(project: &Project, name: &str, what: &str) -> Result<BTreeSet<i32>> {
     let key = ["graphics", name];
     match project.value(&key) {
         Err(_) => Ok(BTreeSet::new()),
         Ok(v) if v.is_array() => Ok(project.ints(&key)?.into_iter().map(|m| m as i32).collect()),
-        Ok(_) => crate::stop!("[graphics] {name} is a list of maps"),
+        Ok(_) => crate::stop!("[graphics] {name} is a list of {what}"),
     }
 }
 
@@ -181,6 +186,16 @@ fn timer_min_colors(project: &Project) -> Result<usize> {
             "[graphics] timer_min_colors is {asked}: a number of colors, 1 to {OBJ_COLORS}"
         ),
     }
+}
+
+/// `[graphics] hud_never_in`, a list of maps: see [`Game::hud_never_in`].
+fn hud_never_in(project: &Project) -> Result<BTreeSet<i32>> {
+    listed_maps(project, "hud_never_in")
+}
+
+/// `[graphics] hud`, a list of common events: see [`Game::hud`].
+fn hud(project: &Project) -> Result<BTreeSet<i32>> {
+    listed(project, "hud", "common events")
 }
 
 /// `[graphics] baked_events_nudge` when the project does not say: see
@@ -332,6 +347,8 @@ pub struct Database {
     pub item_cuts: Vec<String>,
     /// Each terrain's battle backdrop, "" for none.
     pub terrain_backdrops: BTreeMap<i32, String>,
+    /// The terrains that are a bush, by id: they have a `bush_depth`.
+    pub bushes: BTreeSet<i32>,
     /// The common events' commands, by number.
     pub common_events: BTreeMap<i32, Vec<Command>>,
     /// The automatic common events with a switch, and their switch: see
@@ -495,6 +512,12 @@ pub struct Game {
     /// as they were, and a game whose cartridge has no room for them says
     /// nothing. taro's, on 2026-11-28.
     pub posed_over_panoramas: OnMaps,
+    /// Whether the project says nothing of `baked_events`, and of
+    /// `baked_events_over_panoramas`: `false` is a decision, and no key is
+    /// one not taken, which the build says where it would give a still event
+    /// its colours back. See `suggest` in Wally.
+    pub posed_undecided: bool,
+    pub posed_over_panoramas_undecided: bool,
     /// `[graphics] veil_over_mode1`: the maps whose veil —a picture over
     /// the whole screen, see `veil_for_map`— goes over mode 1, the layer
     /// above in a background of its own, instead of flattened with the
@@ -575,6 +598,20 @@ pub struct Game {
     /// than that, a character loses what is missing. At 15 the digits keep
     /// all theirs.
     pub timer_min_colors: usize,
+    /// `[graphics] hud`: the common events whose small pictures are something
+    /// the player has to read all the time, a health in a corner. Every map
+    /// keeps them a sprite palette, two of its characters' becoming one if it
+    /// has none left, and they go up before the message's arrow: see
+    /// `convert` in Wally's `map.rs`. The project's word, because no rule
+    /// tells a health from any other picture a parallel event keeps up, and
+    /// it costs characters colours (taro's, 2026-12-23). None when the key is
+    /// missing.
+    pub hud: BTreeSet<i32>,
+    /// `[graphics] hud_never_in`: the maps where `hud`'s are never up though
+    /// the converter cannot tell —it leaves out on its own the ones no page
+    /// takes their switch to, see `switch_reach` in [`crate::scan`]—, and so
+    /// no character pays for them.
+    pub hud_never_in: BTreeSet<i32>,
     /// `[graphics] unreachable_above_below`: whether the tiles above the
     /// hero no character can ever cover are drawn below, in the background
     /// —see `layers::below` in Wally and [`crate::reach`]—. Off when the key
@@ -750,6 +787,10 @@ impl Game {
             window_backgrounds: project.window_backgrounds()?,
             decorative: OnMaps::read(project, &["graphics", "decorative_events"])?,
             posed: baked_events(project)?,
+            posed_undecided: project.value(&["graphics", "baked_events"]).is_err(),
+            posed_over_panoramas_undecided: project
+                .value(&["graphics", "baked_events_over_panoramas"])
+                .is_err(),
             posed_over_panoramas: OnMaps::read(
                 project,
                 &["graphics", "baked_events_over_panoramas"],
@@ -772,6 +813,8 @@ impl Game {
             },
             painted_events: OnMaps::read(project, &["graphics", "painted_events"])?,
             timer_min_colors: timer_min_colors(project)?,
+            hud: hud(project)?,
+            hud_never_in: hud_never_in(project)?,
             unreachable_above_below: match project.value(&["graphics", "unreachable_above_below"]) {
                 Err(_) => false,
                 Ok(_) => project.boolean(&["graphics", "unreachable_above_below"])?,
@@ -1173,6 +1216,9 @@ fn database(dump: &Dump, pictures: &PictureSizes) -> Result<Database> {
     }
     for t in dump.section::<Vec<schema::Terrain>>("terrains")? {
         db.terrain_backdrops.insert(t.id, t.background_name.clone());
+        if t.bush_depth.to_i32() > 0 {
+            db.bushes.insert(t.id);
+        }
     }
     for c in dump.section::<Vec<schema::CommonEvent>>("commonevents")? {
         db.common_events
@@ -1311,6 +1357,17 @@ mod tests {
             BTreeSet::from([7, 148])
         );
         assert!(read("[graphics]\nfour_bit_ground = true").is_err());
+    }
+
+    #[test]
+    fn hud_is_a_list_of_common_events() {
+        let read = |text: &str| hud(&Project::from_text(Path::new("/nowhere"), text).unwrap());
+        assert!(read("").unwrap().is_empty());
+        assert_eq!(
+            read("[graphics]\nhud = [6, 5]").unwrap(),
+            BTreeSet::from([5, 6])
+        );
+        assert!(read("[graphics]\nhud = 5").is_err());
     }
 
     #[test]
