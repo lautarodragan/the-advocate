@@ -6650,7 +6650,7 @@ mod tests {
                 band: None,
                 lent: false,
                 number: 5,
-            turn: None,
+                turn: None,
                 shadow: None,
             }],
             one_at_a_time: false,
