@@ -115,6 +115,9 @@ EXCEPTIONS.add("test-game/src/maps/Map0501.json")
 # And the full house, map 762, whose crowd wears four sets to take the
 # sprite palettes, People3's among them.
 EXCEPTIONS.add("test-game/src/maps/Map0762.json")
+# And the infirmary, map 870, whose patients wear the same to take all of
+# them.
+EXCEPTIONS.add("test-game/src/maps/Map0870.json")
 
 # Files that are not text, or that are not ours: the pictures, the test
 # game's music, sounds and movie, and the lock.
