@@ -425,6 +425,9 @@ no_finished:
     jsl f:hole_hdma             ; are the vblank's last cycles, and a window
 :                               ; that opens may miss them —`hdma_on`—
 .endif
+.ifdef bush_window_maps
+    jsl f:bush_window_hdma      ; and the hero's feet in a bush: bush_window.s
+.endif
     jsl f:hdma_on               ; if the vblank has room left for it
     bcc on
     jsl f:msg_not_up            ; it had none: the box waits for its window
@@ -467,6 +470,9 @@ no_window:
     jsl f:hole_hdma             ; are the vblank's last cycles, and a window
 :                               ; that opens may miss them —`hdma_on`—
 .endif
+.ifdef bush_window_maps
+    jsl f:bush_window_hdma      ; and the hero's feet in a bush: bush_window.s
+.endif
     sta HDMAEN
     ; Without HDMA the object mask stays as the last line left it, which is
     ; on: it is turned off by hand, like BG2SC down here.
@@ -477,6 +483,9 @@ no_window:
 .endif
 .ifdef SCREEN_HOLES
     jsl f:hole_wobjsel          ; or a hole's: screen_hole.s
+.endif
+.ifdef bush_window_maps
+    jsl f:bush_window_wobjsel   ; or the bush's: bush_window.s
 .endif
     stz W12SEL                  ; and BG1's, in a flattened map
     ; BG2SC has to be restored by hand: the HDMA left it with the window's

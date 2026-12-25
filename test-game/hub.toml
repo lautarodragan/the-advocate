@@ -193,7 +193,7 @@ to = [48, 10, 12, 1]
 label = "Fair"
 to = [49, 3, 5, 1]
 # On the grass, a step east of the thicket, facing it; the six folk along
-# the top give the map character palettes past the third.
+# the top give the map character palettes past the third, and the last two of them talk.
 [[guide.map]]
 label = "Thicket"
 to = [40, 13, 7, 4]

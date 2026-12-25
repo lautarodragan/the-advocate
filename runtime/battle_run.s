@@ -67,6 +67,9 @@ has_party:
     sta f:INIDISP
     lda #0
     sta f:HDMAEN
+.ifdef bush_window_maps
+    sta f:WOBJSEL               ; nor the hero's bush's window: bush_window.s
+.endif
     sta f:TM
     jsl f:ba_t_bank
     ; And the scene: the background with the monsters, composed here and

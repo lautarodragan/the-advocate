@@ -63,7 +63,14 @@
           "character_index": 4,
           "layer": "same",
           "move_type": "stationary",
-          "event_commands": []
+          "trigger": "action",
+          "event_commands": [
+            {"code": "CallEvent", "parameters": [0, 570, 0]},
+            {"code": "ShowMessage", "string": ""},
+            {"code": "ShowMessage_2", "string": "A thicket on the stage,"},
+            {"code": "ShowMessage_2", "string": "and in it your feet."},
+            {"code": "CallEvent", "parameters": [0, 571, 0]}
+          ]
         }
       ]
     },
@@ -79,7 +86,11 @@
           "character_index": 5,
           "layer": "same",
           "move_type": "stationary",
-          "event_commands": []
+          "trigger": "action",
+          "event_commands": [
+            {"code": "ShowMessage", "string": "Mind your feet: the thicket"},
+            {"code": "ShowMessage_2", "string": "hides them."}
+          ]
         }
       ]
     },

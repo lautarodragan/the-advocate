@@ -227,13 +227,14 @@ fn indices<'a>(events: impl IntoIterator<Item = &'a usize>) -> Vec<i64> {
 
 /// A map as the emission takes it: see `Map` in its `request.rs`. `access`
 /// is what it forbids, from [`access_bits`].
-pub fn map_record(m: &MapInfo, access: u8) -> Result<request::Map> {
+pub fn map_record(m: &MapInfo, access: u8, bush_window: bool) -> Result<request::Map> {
     let ((wrap_x, wrap_y), _) = wrap_axes(m);
     let events = &m.map.events;
     Ok(request::Map {
         id: m.id.into(),
         name: m.name.clone(),
         access,
+        bush_window,
         tilemap: [m.tilemap.0 as i64, m.tilemap.1 as i64],
         size: [m.map.width.into(), m.map.height.into()],
         start: [m.start.0, m.start.1],

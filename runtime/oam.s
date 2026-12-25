@@ -32,6 +32,9 @@ no_cache:
     stz hero_drawn
     lda #0
     sta f:BUSH_SLOT             ; no bush unless `place_hero` draws one
+.ifdef bush_window_maps
+    sta a:BUSH_WIN
+.endif
     jsr oam_step_of_frame       ; whether every object goes a step up
     rep #$20
 .a16
@@ -161,12 +164,22 @@ close:
     bpl no_claim
     jsl f:cache_claim           ; who waits next pass: see cache_slots.s
 no_claim:
+.ifdef bush_window_maps
+    lda oam_slot                ; the weather after them takes nothing from
+    sta a:BUSH_WIN_N            ; the hero's bush: see bush_window.s
+.endif
     jsr rain_oam                ; the drops, in what is left of the OAM, and
                                 ; in front: see there
 .ifdef sand_table
     jsl f:sand_oam              ; and the sandstorm's grains after them
 .endif
     jsr flush_high
+.ifdef bush_window_maps
+    lda a:BUSH_WIN
+    beq no_bush
+    jsl f:bush_window_trim      ; what others draw on is not the bush's
+no_bush:
+.endif
     rts
 .endproc
 

@@ -347,6 +347,8 @@ pub struct Database {
     pub item_cuts: Vec<String>,
     /// Each terrain's battle backdrop, "" for none.
     pub terrain_backdrops: BTreeMap<i32, String>,
+    /// The terrains that are a bush, by id: they have a `bush_depth`.
+    pub bushes: BTreeSet<i32>,
     /// The common events' commands, by number.
     pub common_events: BTreeMap<i32, Vec<Command>>,
     /// The automatic common events with a switch, and their switch: see
@@ -1214,6 +1216,9 @@ fn database(dump: &Dump, pictures: &PictureSizes) -> Result<Database> {
     }
     for t in dump.section::<Vec<schema::Terrain>>("terrains")? {
         db.terrain_backdrops.insert(t.id, t.background_name.clone());
+        if t.bush_depth.to_i32() > 0 {
+            db.bushes.insert(t.id);
+        }
     }
     for c in dump.section::<Vec<schema::CommonEvent>>("commonevents")? {
         db.common_events
