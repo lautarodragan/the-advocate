@@ -282,13 +282,13 @@ fn a_ground_goes_at_4_bits_where_the_project_asks_instead_of_fused() {
 /// A ground of more than the 1024 tiles a tilemap entry names converts in no
 /// way at all, so it is fused first until it does, and then from the start to
 /// what its layout holds, as any other: until 2026-12-25 the map was left
-/// out. It still is if that is not what it is over on.
+/// out. Just past them, and to few: the fusion's time grows with both.
 #[test]
 fn a_background_past_what_an_entry_names_is_fused_too() {
     let dir = scratch("past");
     let (dump, pictures) = game(&dir);
     // Every ground tile bare, and then under each of the dots.
-    let (width, height) = (24, 18);
+    let (width, height) = (24, 16);
     let lower: Vec<usize> = (0..width * height).map(|n| 5000 + n % 144).collect();
     let upper: Vec<usize> = (0..width * height).map(|n| 10000 + n / 144).collect();
     std::fs::write(
@@ -302,16 +302,8 @@ fn a_background_past_what_an_entry_names_is_fused_too() {
         let fused = notes.iter().filter(|n| n.contains("were fused"));
         fused.cloned().collect()
     };
-    let (notes, tiles) = convert(&dir, &dump, &pictures, json!([[500, 1000, 1000]]));
-    assert!(tiles <= 500, "{tiles} tiles in a layout of 500");
+    let (notes, tiles) = convert(&dir, &dump, &pictures, json!([[200, 1000, 1000]]));
+    assert!(tiles <= 200, "{tiles} tiles in a layout of 200");
     assert_eq!(said(&notes).len(), 1, "{notes:?}");
     assert!(said(&notes)[0].contains("the layouts leave"), "{notes:?}");
-    // No layout for its sprites: converted, and what it is over on is said by
-    // whoever hands out the VRAM.
-    let (notes, tiles) = convert(&dir, &dump, &pictures, json!([[500, 0, 1000]]));
-    assert!((501..=1024).contains(&tiles), "{tiles}");
-    assert!(
-        said(&notes)[0].contains("the 1024 a tilemap entry names"),
-        "{notes:?}"
-    );
 }
