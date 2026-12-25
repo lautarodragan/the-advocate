@@ -66,6 +66,7 @@ fn the_fixture_compiles_into_everything_a_cartridge_takes() {
     assert!(!inc.to_lowercase().contains("starting_over"));
     let named = emit::Emit {
         starts_over: vec![1],
+        effects_on_entry: vec![],
         ..emit.clone()
     };
     let inc = emit::musicdata(&music, &named, None).unwrap();

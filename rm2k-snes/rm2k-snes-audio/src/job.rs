@@ -15,7 +15,7 @@
 //!   emit                {packages, boot, title, title_level, game_over,
 //!                       map_song, map_level, sounds, start,
 //!                       decompress_frames, msu_samples, msu_versions,
-//!                       starts_over}: what goes into
+//!                       starts_over, effects_on_entry}: what goes into
 //!                       `musicdata.inc` besides the music
 //! ```
 
@@ -208,6 +208,10 @@ pub fn parse(v: &Value, aram_end: i64) -> Result<(Job, Option<Emit>)> {
                 starts_over: indices(e.get("starts_over"), "starts_over")?
                     .into_iter()
                     .map(|song| u8::try_from(song).map_err(|_| bad_job("starts_over")))
+                    .collect::<Result<_>>()?,
+                effects_on_entry: indices(e.get("effects_on_entry"), "effects_on_entry")?
+                    .into_iter()
+                    .map(|map| u16::try_from(map).map_err(|_| bad_job("effects_on_entry")))
                     .collect::<Result<_>>()?,
             })
         }
