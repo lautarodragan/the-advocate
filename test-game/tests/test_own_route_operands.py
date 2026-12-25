@@ -29,6 +29,8 @@ A route like that can start over, so its slot is lent: the four in sight get
 theirs, and a `MoveEvent` finds one.
 """
 
+from rm2k_snes_harness import AUDIT, require
+
 from arrival import guided
 from test_sound_in_route import row, starts
 from test_stepping_by_the_page import drawing
@@ -123,19 +125,39 @@ def test_an_own_route_fades_its_event_out_and_in(core):
 
 def test_the_flowers_in_sight_open_and_close(core):
     """Without lending, the twelve slots are the first twelve flowers' for the
-    whole visit, and the ones on the screen stand still."""
+    whole visit, and the ones on the screen stand still.
+
+    And each one is seen in its two looks and in no other: when many change on
+    one frame a pose waits its turn to go up, and its colours wait with it.
+    Until 2026-12-25 they did not, and a flower was for a frame in the drawing
+    of before with the new one's colours."""
     sess = guided(core, "Flowerbed", FLOWERBED, seen=True)
     sess.run(60)
     looks = {at: set() for at in IN_SIGHT}
-    for _ in range(120):
+    for _ in range(420):
         sess.run(1)
         image = sess.image().convert("RGB")
         for at in IN_SIGHT:
             looks[at].add(cell(sess, image, *at))
-    # Two, and one more for a frame when many change at once: the pose waits
-    # its turn to go up, and its colours do not.
     still = [at for at, seen in looks.items() if len(seen) < 2]
     assert not still, "%s stand still" % still
+    both = {at: len(seen) for at, seen in looks.items() if len(seen) > 2}
+    assert not both, "looks that are neither of a flower's two: %s" % both
+
+
+def test_the_flowers_change_inside_the_vblank():
+    """The colours a flower keeps go to OAM at the end of the vblanks that had
+    no room for its pose, which are the fullest: none lands on the screen."""
+    require(AUDIT)
+    sess = guided(AUDIT, "Flowerbed", FLOWERBED)
+    sess.console.watch_the_display()
+    kept = 0
+    for _ in range(240):
+        kept += bool(sess.byte("OLD_BACK_N"))
+        sess.console.run(1)
+    assert kept, "no flower waited for its pose"
+    seen = sess.console.display_accesses
+    assert not seen, "with the screen drawing: %s" % list(seen)[:5]
 
 
 def test_a_forced_route_takes_a_flower_s_slot(core):

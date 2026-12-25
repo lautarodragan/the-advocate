@@ -893,7 +893,8 @@ add:
 .assert table_g = table_r + 32 && table_b = table_r + 64, error, "sand_tint indexes all three from table_r"
 
 ; The grains' colours with the tint alone over the palette a character's
-; flash just built in `pal_buf`, if it is theirs: from `flash_direct`.
+; flash just built, if it is theirs: from `flash_direct`, with where it is
+; in `FAR_FLASH_PAL` in `flash_pal_at`.
 ; In RM2k a character's flash does not reach the weather, and the flash's
 ; last frame rebuilds the palette from `pure`, which has the overlay: without
 ; this, the grains that share a palette with Zounds' flashing stones would
@@ -924,11 +925,15 @@ go:
     lda f:sand_table + 3, x
     and #$00FF
     asl a
+    adc flash_pal_at            ; the carry is clear: it was a byte
     tay
     ldx #0
 copy:
     lda f:sand_tinted, x
-    sta pal_buf, y
+    phx
+    tyx
+    sta f:FAR_FLASH_PAL, x
+    plx
     iny
     iny
     inx

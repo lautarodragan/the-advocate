@@ -180,6 +180,10 @@ no_claim:
     jsl f:bush_window_trim      ; what others draw on is not the bush's
 no_bush:
 .endif
+    lda f:OLD_LOOKS_N           ; whose pose may not go up with these
+    beq :+                      ; objects: see old_looks.s
+    jsl f:old_looks_place
+:
     rts
 .endproc
 
