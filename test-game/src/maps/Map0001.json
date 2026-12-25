@@ -3028,7 +3028,7 @@
             {"code": "ShowChoiceOption", "indent": 9, "string": "Under a picture", "parameters": [3]},
             {"code": "ShowChoice", "indent": 10, "string": "animation-under-a-big-picture", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 10, "string": "animation-under-a-big-picture", "parameters": [0]},
-            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 380]},
+            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 381]},
             {"code": "END", "indent": 11},
             {"code": "ShowChoiceOption", "indent": 10, "string": "", "parameters": [4]},
             {"code": "END", "indent": 11},
@@ -7320,7 +7320,7 @@
           ]
         },
         {
-          "id": 380,
+          "id": 381,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 21, 0]},
