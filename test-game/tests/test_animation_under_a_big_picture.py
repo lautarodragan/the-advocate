@@ -19,12 +19,15 @@ Curtain —a whole screen of one colour, a big picture— a tenth of a second
 later, with the Blow on its first drawings, waits, plays the Blow again,
 waited, under the picture, and erases it.
 
-What is looked at is what the builder is about to read, on every tick the
-picture is up, and the far RAM after `ANIMB_BUF` across each tick a row is
-built on. Not the screen: under the picture nothing of the Blow is drawn.
+What is looked at is `ANIMB_BUF` after every row built, from the Blow's
+first to the Curtain's going: it has to hold the tiles of that row's list
+and nothing else, since what the row before left is what the erasing is
+for; and the far RAM after it, across each tick a row is built on. Not the
+screen: under the picture nothing of the Blow is drawn. The row that
+matters is the one built on the tick the Curtain comes up, after its load.
 
-Seen red with the tools before the change, in snes9x and in bsnes: the
-list was the Curtain's tilemap.
+Seen red with the tools before the change, in snes9x and in bsnes: that
+row kept tiles of the one before, erased by the Curtain's tilemap.
 """
 
 from workshop import arrived
@@ -33,8 +36,7 @@ BIG_ON = 1
 # A tile's number in a row of blocks, and the byte that ends its list.
 TILES = 64
 END = 0x80
-# A tile in the list: its number and its 32 bytes.
-ENTRY = 33
+TILE = 32
 # What the builder may write past `ANIMB_BUF` with a number up to 127.
 BEYOND = 0x800
 
@@ -50,26 +52,25 @@ def _row(sess):
     return tuple(sess.console.ram(_far(sess, "ANIMB_HAS") + 0x16, 3))
 
 
-def _list(sess):
-    """What `anim_row_build` would erase by: None if it has no row built,
-    or the tiles' numbers of the list `ANIMB_PREV` points to, as its
-    `erase` loop walks it, up to the first that is no tile's number."""
+def _tiles(sess):
+    """The list `ANIMB_PREV` points to: each tile's number and its bytes."""
     low, high, bank = _row(sess)
-    if bank == 0:
-        return None
     assert bank == 0x7F, "ANIMB_PREV's bank is $%02X" % bank
     where = 0x10000 + (low | (high << 8))
-    numbers = []
-    for _ in range(sess.symbol("ANIM_B_FRAME_MAX") // ENTRY + 1):
+    tiles = {}
+    for _ in range(sess.symbol("ANIM_B_FRAME_MAX") // (1 + TILE) + 1):
         number = sess.console.ram(where, 1)[0]
         if number >= END:
-            return numbers
-        numbers.append(number)
-        if number >= TILES:
-            return numbers
-        where += ENTRY
-    numbers.append(None)        # no end within the longest list there is
-    return numbers
+            return tiles
+        assert number < TILES, "a row's list with a tile %d" % number
+        tiles[number] = bytes(sess.console.ram(where + 1, TILE))
+        where += 1 + TILE
+    raise AssertionError("a row's list with no end")
+
+
+def _buffer(sess):
+    return bytes(sess.console.ram(_far(sess, "ANIMB_BUF"),
+                                  sess.symbol("ANIM_B_BYTES")))
 
 
 def _beyond(sess):
@@ -80,37 +81,39 @@ def _beyond(sess):
 def test_a_row_built_after_a_big_picture_erases_only_its_own(core):
     sess = arrived(core, "animation-under-a-big-picture")
     sess.until("the Blow on", lambda: sess.byte("ANIMB_ACTIVE"), 200)
-    sess.until("a row of the Blow built", lambda: _list(sess) is not None,
-               30)
-    sess.until("the Curtain up", lambda: sess.byte("BIG_FLAGS") & BIG_ON,
-               60)
-    built = 0
-    while sess.byte("BIG_FLAGS") & BIG_ON:
-        numbers = _list(sess)
-        assert numbers is None or (
-            None not in numbers and all(n < TILES for n in numbers)), (
-            "tick %d, with the Curtain up: the next row built would erase "
-            "the one before by a list that is not one, %r" % (
-                sess.tick, numbers))
+    built = under = 0
+    up = False
+    while not up or sess.byte("BIG_FLAGS") & BIG_ON:
         before = _beyond(sess)
         row = _row(sess)
         sess.advance()
-        if _row(sess)[2] and _row(sess) != row:
-            built += 1
-            after = _beyond(sess)
-            changed = [i for i in range(BEYOND) if before[i] != after[i]
-                       and after[i] == 0]
-            # A row's erasing zeroes 32 bytes at a multiple of 32.
-            runs = [i for i in changed if i % 32 == 0
-                    and all(j in changed or before[j] == 0
-                            for j in range(i, i + 32))
-                    and any(before[j] for j in range(i, i + 32))]
-            assert not runs, (
-                "tick %d: building a row zeroed the far RAM after "
-                "ANIMB_BUF at %s" % (sess.tick,
-                                    ", ".join("+$%03X" % (BEYOND + i)
-                                              for i in runs)))
-        assert sess.tick < 400, "the Curtain never went"
-    assert built >= 2, (
-        "%d row(s) built with the Curtain up: the case no longer reaches "
-        "what it is for" % built)
+        up = up or bool(sess.byte("BIG_FLAGS") & BIG_ON)
+        assert sess.tick < 400, "the Curtain never came, or never went"
+        if not _row(sess)[2] or _row(sess) == row:
+            continue
+        built += 1
+        under += up
+        tiles = _tiles(sess)
+        buffer = _buffer(sess)
+        stale = [n for n in range(TILES)
+                 if buffer[n * TILE:(n + 1) * TILE]
+                 != tiles.get(n, bytes(TILE))]
+        assert not stale, (
+            "tick %d, the Curtain %s: the row built holds tiles that are "
+            "not its list's, %r" % (sess.tick, "up" if up else "not up",
+                                    stale))
+        after = _beyond(sess)
+        # The far RAM after the buffer is somebody's, and changes on its
+        # own: what the erasing does to it is zero 32 bytes at a multiple
+        # of 32.
+        zeroed = [i for i in range(0, BEYOND, TILE)
+                  if any(before[i:i + TILE]) and not any(after[i:i + TILE])]
+        assert not zeroed, (
+            "tick %d: building a row zeroed the far RAM after ANIMB_BUF at "
+            "%s" % (sess.tick, ", ".join("+$%03X" % (BEYOND + i)
+                                         for i in zeroed)))
+    # The one built on the tick the Curtain comes up, and the Blow's first
+    # under it.
+    assert under >= 2, (
+        "%d row(s) built with the Curtain up, of %d: the case no longer "
+        "reaches what it is for" % (under, built))
