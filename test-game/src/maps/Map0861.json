@@ -1,0 +1,63 @@
+{"chipset_id": 1, "width": 40, "height": 15, "events": [
+  {"id": 1, "name": "Flower", "x": 2, "y": 4, "pages": [
+    {"id": 1, "character_name": "People1", "character_index": 2, "move_type": "custom", "move_frequency": 8, "move_speed": 4, "move_route": {"move_commands": [{"command_id": "change_graphic", "parameter_string": "People2", "parameter_a": 1}, {"command_id": "wait"}, {"command_id": "change_graphic", "parameter_string": "People1", "parameter_a": 2}, {"command_id": "wait"}], "repeat": true, "skippable": true}}
+  ]},
+  {"id": 2, "name": "Flower", "x": 4, "y": 4, "pages": [
+    {"id": 1, "character_name": "People1", "character_index": 2, "move_type": "custom", "move_frequency": 8, "move_speed": 4, "move_route": {"move_commands": [{"command_id": "change_graphic", "parameter_string": "People2", "parameter_a": 1}, {"command_id": "wait"}, {"command_id": "wait"}, {"command_id": "change_graphic", "parameter_string": "People1", "parameter_a": 2}, {"command_id": "wait"}], "repeat": true, "skippable": true}}
+  ]},
+  {"id": 3, "name": "Flower", "x": 6, "y": 4, "pages": [
+    {"id": 1, "character_name": "People1", "character_index": 2, "move_type": "custom", "move_frequency": 8, "move_speed": 4, "move_route": {"move_commands": [{"command_id": "change_graphic", "parameter_string": "People2", "parameter_a": 1}, {"command_id": "wait"}, {"command_id": "wait"}, {"command_id": "wait"}, {"command_id": "change_graphic", "parameter_string": "People1", "parameter_a": 2}, {"command_id": "wait"}], "repeat": true, "skippable": true}}
+  ]},
+  {"id": 4, "name": "Flower", "x": 8, "y": 4, "pages": [
+    {"id": 1, "character_name": "People1", "character_index": 2, "move_type": "custom", "move_frequency": 8, "move_speed": 4, "move_route": {"move_commands": [{"command_id": "change_graphic", "parameter_string": "People2", "parameter_a": 1}, {"command_id": "wait"}, {"command_id": "change_graphic", "parameter_string": "People1", "parameter_a": 2}, {"command_id": "wait"}], "repeat": true, "skippable": true}}
+  ]},
+  {"id": 5, "name": "Flower", "x": 10, "y": 4, "pages": [
+    {"id": 1, "character_name": "People1", "character_index": 2, "move_type": "custom", "move_frequency": 8, "move_speed": 4, "move_route": {"move_commands": [{"command_id": "change_graphic", "parameter_string": "People2", "parameter_a": 1}, {"command_id": "wait"}, {"command_id": "wait"}, {"command_id": "change_graphic", "parameter_string": "People1", "parameter_a": 2}, {"command_id": "wait"}], "repeat": true, "skippable": true}}
+  ]},
+  {"id": 6, "name": "Flower", "x": 12, "y": 4, "pages": [
+    {"id": 1, "character_name": "People1", "character_index": 2, "move_type": "custom", "move_frequency": 8, "move_speed": 4, "move_route": {"move_commands": [{"command_id": "change_graphic", "parameter_string": "People2", "parameter_a": 1}, {"command_id": "wait"}, {"command_id": "wait"}, {"command_id": "wait"}, {"command_id": "change_graphic", "parameter_string": "People1", "parameter_a": 2}, {"command_id": "wait"}], "repeat": true, "skippable": true}}
+  ]},
+  {"id": 7, "name": "Flower", "x": 14, "y": 4, "pages": [
+    {"id": 1, "character_name": "People1", "character_index": 2, "move_type": "custom", "move_frequency": 8, "move_speed": 4, "move_route": {"move_commands": [{"command_id": "change_graphic", "parameter_string": "People2", "parameter_a": 1}, {"command_id": "wait"}, {"command_id": "change_graphic", "parameter_string": "People1", "parameter_a": 2}, {"command_id": "wait"}], "repeat": true, "skippable": true}}
+  ]},
+  {"id": 8, "name": "Flower", "x": 2, "y": 8, "pages": [
+    {"id": 1, "character_name": "People1", "character_index": 2, "move_type": "custom", "move_frequency": 8, "move_speed": 4, "move_route": {"move_commands": [{"command_id": "change_graphic", "parameter_string": "People2", "parameter_a": 1}, {"command_id": "wait"}, {"command_id": "wait"}, {"command_id": "change_graphic", "parameter_string": "People1", "parameter_a": 2}, {"command_id": "wait"}], "repeat": true, "skippable": true}}
+  ]},
+  {"id": 9, "name": "Flower", "x": 4, "y": 8, "pages": [
+    {"id": 1, "character_name": "People1", "character_index": 2, "move_type": "custom", "move_frequency": 8, "move_speed": 4, "move_route": {"move_commands": [{"command_id": "change_graphic", "parameter_string": "People2", "parameter_a": 1}, {"command_id": "wait"}, {"command_id": "wait"}, {"command_id": "wait"}, {"command_id": "change_graphic", "parameter_string": "People1", "parameter_a": 2}, {"command_id": "wait"}], "repeat": true, "skippable": true}}
+  ]},
+  {"id": 10, "name": "Flower", "x": 6, "y": 8, "pages": [
+    {"id": 1, "character_name": "People1", "character_index": 2, "move_type": "custom", "move_frequency": 8, "move_speed": 4, "move_route": {"move_commands": [{"command_id": "change_graphic", "parameter_string": "People2", "parameter_a": 1}, {"command_id": "wait"}, {"command_id": "change_graphic", "parameter_string": "People1", "parameter_a": 2}, {"command_id": "wait"}], "repeat": true, "skippable": true}}
+  ]},
+  {"id": 11, "name": "Flower", "x": 8, "y": 8, "pages": [
+    {"id": 1, "character_name": "People1", "character_index": 2, "move_type": "custom", "move_frequency": 8, "move_speed": 4, "move_route": {"move_commands": [{"command_id": "change_graphic", "parameter_string": "People2", "parameter_a": 1}, {"command_id": "wait"}, {"command_id": "wait"}, {"command_id": "change_graphic", "parameter_string": "People1", "parameter_a": 2}, {"command_id": "wait"}], "repeat": true, "skippable": true}}
+  ]},
+  {"id": 12, "name": "Flower", "x": 10, "y": 8, "pages": [
+    {"id": 1, "character_name": "People1", "character_index": 2, "move_type": "custom", "move_frequency": 8, "move_speed": 4, "move_route": {"move_commands": [{"command_id": "change_graphic", "parameter_string": "People2", "parameter_a": 1}, {"command_id": "wait"}, {"command_id": "wait"}, {"command_id": "wait"}, {"command_id": "change_graphic", "parameter_string": "People1", "parameter_a": 2}, {"command_id": "wait"}], "repeat": true, "skippable": true}}
+  ]},
+  {"id": 13, "name": "Flower", "x": 12, "y": 8, "pages": [
+    {"id": 1, "character_name": "People1", "character_index": 2, "move_type": "custom", "move_frequency": 8, "move_speed": 4, "move_route": {"move_commands": [{"command_id": "change_graphic", "parameter_string": "People2", "parameter_a": 1}, {"command_id": "wait"}, {"command_id": "change_graphic", "parameter_string": "People1", "parameter_a": 2}, {"command_id": "wait"}], "repeat": true, "skippable": true}}
+  ]},
+  {"id": 14, "name": "Flower", "x": 14, "y": 8, "pages": [
+    {"id": 1, "character_name": "People1", "character_index": 2, "move_type": "custom", "move_frequency": 8, "move_speed": 4, "move_route": {"move_commands": [{"command_id": "change_graphic", "parameter_string": "People2", "parameter_a": 1}, {"command_id": "wait"}, {"command_id": "wait"}, {"command_id": "change_graphic", "parameter_string": "People1", "parameter_a": 2}, {"command_id": "wait"}], "repeat": true, "skippable": true}}
+  ]},
+  {"id": 15, "name": "Flower", "x": 30, "y": 4, "pages": [
+    {"id": 1, "character_name": "People1", "character_index": 2, "move_type": "custom", "move_frequency": 8, "move_speed": 4, "move_route": {"move_commands": [{"command_id": "change_graphic", "parameter_string": "People2", "parameter_a": 1}, {"command_id": "wait"}, {"command_id": "wait"}, {"command_id": "wait"}, {"command_id": "change_graphic", "parameter_string": "People1", "parameter_a": 2}, {"command_id": "wait"}], "repeat": true, "skippable": true}}
+  ]},
+  {"id": 16, "name": "Flower", "x": 32, "y": 4, "pages": [
+    {"id": 1, "character_name": "People1", "character_index": 2, "move_type": "custom", "move_frequency": 8, "move_speed": 4, "move_route": {"move_commands": [{"command_id": "change_graphic", "parameter_string": "People2", "parameter_a": 1}, {"command_id": "wait"}, {"command_id": "change_graphic", "parameter_string": "People1", "parameter_a": 2}, {"command_id": "wait"}], "repeat": true, "skippable": true}}
+  ]},
+  {"id": 17, "name": "Flower", "x": 34, "y": 4, "pages": [
+    {"id": 1, "character_name": "People1", "character_index": 2, "move_type": "custom", "move_frequency": 8, "move_speed": 4, "move_route": {"move_commands": [{"command_id": "change_graphic", "parameter_string": "People2", "parameter_a": 1}, {"command_id": "wait"}, {"command_id": "wait"}, {"command_id": "change_graphic", "parameter_string": "People1", "parameter_a": 2}, {"command_id": "wait"}], "repeat": true, "skippable": true}}
+  ]},
+  {"id": 18, "name": "Flower", "x": 36, "y": 4, "pages": [
+    {"id": 1, "character_name": "People1", "character_index": 2, "move_type": "custom", "move_frequency": 8, "move_speed": 4, "move_route": {"move_commands": [{"command_id": "change_graphic", "parameter_string": "People2", "parameter_a": 1}, {"command_id": "wait"}, {"command_id": "wait"}, {"command_id": "wait"}, {"command_id": "change_graphic", "parameter_string": "People1", "parameter_a": 2}, {"command_id": "wait"}], "repeat": true, "skippable": true}}
+  ]},
+  {"id": 19, "name": "Gardener", "x": 31, "y": 8, "pages": [
+    {"id": 1, "character_name": "People3", "character_index": 0, "move_type": "stationary"}
+  ]},
+  {"id": 20, "name": "Bell", "x": 34, "y": 8, "pages": [
+    {"id": 1, "move_type": "stationary", "layer": "same", "event_commands": [
+      {"code": "MoveEvent", "parameters": [19, 8, 0, 0, 2, 2]}]}
+  ]}
+]}

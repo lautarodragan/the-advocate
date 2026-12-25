@@ -4,13 +4,14 @@
 use crate::answer;
 use crate::codes::*;
 use crate::compile::{
-    compile_page, decision_key, instructions, Ctx, Indices, ROUTE_HERO, ROUTE_THIS_EVENT,
+    compile_page, decision_key, instructions, sound_index, Ctx, Indices, ROUTE_HERO,
+    ROUTE_THIS_EVENT,
 };
 use crate::fail::{Bad, Result, Step, Stop};
 use crate::game::{Command, Map, Page};
 use crate::losses::Origin;
 use crate::request::Carried;
-use crate::route;
+use crate::route::{self, Extra};
 use rm2k_rules::picture::Up;
 use rm2k_snes_bytecode::events::{CALL_LEVELS, OP_DONE, OP_ROUTE};
 
@@ -715,6 +716,7 @@ pub fn map_pages(ctx: &mut Ctx, map: &Map, map_events: &MapEvents) -> Result<Vec
     }
     let map_events = map_events.without(map, &skipped);
     let faceless = faceless_pages(ctx.game, map);
+    let out_of_step = route::out_of_step(map);
     // Which pages compiled, for the chains of calls below.
     let mut compiled: HashSet<(i32, i32)> = HashSet::new();
     for (number, event) in map.events.iter().enumerate() {
@@ -805,6 +807,27 @@ pub fn map_pages(ctx: &mut Ctx, map: &Map, map_events: &MapEvents) -> Result<Vec
                 (None, Some(seconds)) => Some((TIMER_SLOT.into(), AT_MOST.into(), seconds.into())),
                 (None, None) => None,
             };
+            let indices = ctx.indices;
+            // Its graphics are not even numbered, if it is not walked: they
+            // would take room in the map's bank.
+            let still = out_of_step.contains(&(event.id, page.id));
+            let operand = |command: i32, extras: &[Extra]| {
+                if command == ROUTE_SOUND {
+                    own_sound(ctx, extras)
+                } else {
+                    own_graphic(ctx, extras)
+                }
+            };
+            let own_route = if still {
+                None
+            } else {
+                route::own(page, indices, operand)
+            };
+            own_route_losses(ctx, page, own_route.is_some(), still);
+            let own_route = own_route.map(|own| answer::OwnRoute {
+                family: families[page_number],
+                ..own
+            });
             out.push(answer::Page {
                 event: number,
                 page: page_number,
@@ -822,10 +845,7 @@ pub fn map_pages(ctx: &mut Ctx, map: &Map, map_events: &MapEvents) -> Result<Vec
                 route_turns: code.as_deref().map(route_turns).unwrap_or_default(),
                 route_poses: code.as_deref().map(route_poses).unwrap_or_default(),
                 code: code.map(answer::Hex),
-                own_route: route::own(page, ctx.indices).map(|own| answer::OwnRoute {
-                    family: families[page_number],
-                    ..own
-                }),
+                own_route,
                 turns: turns(page),
                 pure: page.trigger == TRIGGER_PARALLEL && crate::commons::pure_page(&page.commands),
             });
@@ -1029,10 +1049,8 @@ fn call_depth(
 }
 
 /// What a map's page loses whatever its commands: the fields nothing
-/// compiles, and its own route, walked without some commands or not at
-/// all —see `route::own`—.
+/// compiles.
 fn page_losses(ctx: &mut Ctx, page: &Page) {
-    let walked = route::own(page, ctx.indices).is_some();
     let mut lose = |kind, text: &str| ctx.losses.lose(None, kind, text);
     if page.translucent && !page.character_name.is_empty() {
         lose(
@@ -1046,9 +1064,22 @@ fn page_losses(ctx: &mut Ctx, page: &Page) {
             "\"forbid overlap\" is not kept: it collides only with events on its layer",
         );
     }
+}
+
+/// What a page's own route loses, walked without some commands or not at
+/// all: see `route::own`.
+fn own_route_losses(ctx: &mut Ctx, page: &Page, walked: bool, out_of_step: bool) {
+    let mut lose = |kind, text: &str| ctx.losses.lose(None, kind, text);
     let walks = (MOVE_RANDOM..=MOVE_AWAY).contains(&page.move_type)
         || (page.move_type == MOVE_CUSTOM && !page.route.is_empty());
     if !walks {
+        return;
+    }
+    if out_of_step {
+        lose(
+            "own-route-out-of-step",
+            "the page's own route is not walked, nor the others that go in step with it: they are more on a screen than the console walks at once",
+        );
         return;
     }
     if !walked {
@@ -1061,18 +1092,61 @@ fn page_losses(ctx: &mut Ctx, page: &Page) {
     if page.move_type != MOVE_CUSTOM {
         return;
     }
-    if page.route.contains(&ROUTE_SOUND) {
+    if page.route.contains(&ROUTE_SOUND) && !route::sounds_fit(&page.route) {
         lose(
             "sound-not-played",
-            "the sound in the page's own route does not play",
+            "the sounds in the page's own route do not play: with them it is too long",
         );
     }
     if page.route.iter().any(|c| ROUTE_TRANSPARENCY.contains(c)) {
         lose(
-            "route-transparency-dropped",
-            "the page's own route's steps of transparency are not done",
+            "route-transparency-all-or-nothing",
+            "the own route's steps of transparency show the character or hide it, with nothing in between",
         );
     }
+}
+
+/// The index in the map's table of the graphic a page's own route asks for,
+/// or `None`, noted, if the table has no room for it.
+fn own_graphic(ctx: &mut Ctx, extras: &[Extra]) -> Option<usize> {
+    let [name, index] = extras else { return None };
+    let (name, index) = (name.text(), index.int() as i32);
+    let graphics = ctx.graphics.as_deref_mut()?;
+    let Some(k) = graphics.index_capped(name, index) else {
+        ctx.losses.lose(
+            None,
+            "route-graphic-not-changed",
+            format!("the own route's change to {name}[{index}] is dropped: the map's table of route graphics is full"),
+        );
+        return None;
+    };
+    graphics.on_events.insert((name.to_string(), index));
+    Some(k)
+}
+
+/// The index of the effect a page's own route plays, as a `MoveEvent`'s in
+/// `compile_route`, or `None` for one that does not sound.
+fn own_sound(ctx: &mut Ctx, extras: &[Extra]) -> Option<usize> {
+    let [name, volume, tempo, balance] = extras else {
+        return None;
+    };
+    if route::silent(extras) {
+        return None;
+    }
+    if ctx.songs.is_none() {
+        ctx.losses.lose(
+            None,
+            "sound-not-played",
+            format!(
+                "the own route's {:?} does not sound: no song registry here",
+                name.text()
+            ),
+        );
+        return None;
+    }
+    let [volume, tempo, balance] = [volume, tempo, balance].map(|e| e.int() as i32);
+    let sound = (name.text().to_string(), volume, tempo, balance);
+    Some(sound_index(ctx, None, sound, true))
 }
 
 /// Where the routes a compiled page gives the map's events are in its code.
@@ -1205,7 +1279,7 @@ mod tests {
             character_pattern: 1,
             commands,
             route: Vec::new(),
-            route_switches: Vec::new(),
+            route_operands: Vec::new(),
             route_repeat: true,
             route_skippable: false,
             condition: Condition::default(),

@@ -418,9 +418,7 @@ class Fight:
             place = what[1]
             if isinstance(place, held):
                 place = self.item_place(place)
-            for _ in range(place):
-                self.play_frames("right")
-            assert self.byte("BA_%s_SEL" % which.upper()) == place
+            self.mark(which.upper(), place)
             self.play_frames()
             if len(what) == 2:
                 # A switch one asks for no target: `Scene_Battle::AssignSkill`
@@ -480,17 +478,23 @@ class Fight:
             self.play_frames("down")
         self.play_frames()
         self.wait("SKILL")
-        self.play_frames("left", 20)       # nothing moves: the text settles
+        self.sess.console.run(22)          # the text settles
         return self.skill_colours()
+
+    def mark(self, which, place):
+        """The cursor of the open list, `ITEM` or `SKILL`, to `place`, one by
+        one from wherever it opened: see `ba_item_last` in the runtime."""
+        steps = place - self.byte("BA_%s_SEL" % which)
+        for _ in range(abs(steps)):
+            self.play_frames("right" if steps > 0 else "left")
+        assert self.byte("BA_%s_SEL" % which) == place
 
     def a_on_skill(self, place):
         """A on `place` of the open skill list: whether it was chosen —the
         list closed—. A grey one leaves it open, as RM2k does."""
-        for _ in range(place):
-            self.play_frames("right")
-        assert self.byte("BA_SKILL_SEL") == place
+        self.mark("SKILL", place)
         self.play_frames()
-        self.play_frames("left", 10)
+        self.sess.console.run(12)
         return self.mode() != "SKILL"
 
     def run_turn(self, limit=600):

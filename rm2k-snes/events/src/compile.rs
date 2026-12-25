@@ -525,7 +525,7 @@ const WEATHER_RAIN_TYPE: i64 = 1;
 const WEATHER_SAND_TYPE: i64 = 4;
 
 /// A name RM2k uses to say "nothing": neither the song nor the effect exist.
-const AUDIO_OFF: [&str; 2] = ["", "(OFF)"];
+pub const AUDIO_OFF: [&str; 2] = ["", "(OFF)"];
 
 /// Commands accepted while doing nothing, because doing nothing does not
 /// show. It is the same criterion as the doors', and it has to be applied
@@ -4212,7 +4212,7 @@ fn target_actor(p: &[i32]) -> Step<u8> {
 /// thunder— carry another name for the same WAV, so the other maps keep
 /// theirs. And the route ones of the `route_left_out` maps do not go into
 /// the package: see there.
-fn sound_index(ctx: &mut Ctx, cmd: &Command, sound: Sound, from_route: bool) -> usize {
+pub fn sound_index(ctx: &mut Ctx, code: Option<i32>, sound: Sound, from_route: bool) -> usize {
     let (mut name, volume, tempo, balance) = sound;
     let asked = name.clone();
     let songs = ctx.songs.as_deref_mut().unwrap();
@@ -4240,15 +4240,15 @@ fn sound_index(ctx: &mut Ctx, cmd: &Command, sound: Sound, from_route: bool) -> 
     }
     let k = songs.sound((name.clone(), volume, tempo, balance), in_package);
     if name != asked {
-        ctx.lose(
-            cmd,
+        ctx.losses.lose(
+            code,
             "sound-replaced",
             format!("{asked:?} plays as {name:?} on this map, by the project's choice"),
         );
     }
     if !in_package {
-        ctx.lose(
-            cmd,
+        ctx.losses.lose(
+            code,
             "sound-not-played",
             format!("{name:?} is left out of the audio package by the project's choice, and does not sound"),
         );
@@ -5658,7 +5658,12 @@ fn command(
                 );
                 return Ok(vec![]);
             }
-            let k = sound_index(ctx, cmd, (cmd.string.clone(), p[0], p[1], p[2]), false);
+            let k = sound_index(
+                ctx,
+                Some(cmd.code),
+                (cmd.string.clone(), p[0], p[1], p[2]),
+                false,
+            );
             let mut out = vec![OP_SOUND];
             out.extend(usize_word(k)?);
             Ok(out)
@@ -8754,12 +8759,9 @@ fn compile_route(ctx: &mut Ctx, cmd: &Command, map_events: Option<&MapEvents>) -
             // package like that of a `PlaySound`. It costs no frame:
             // `UpdateMoveRoute` does not touch its stop counter.
             //
-            // It is still dropped in two places. **Inside a jump**, because
+            // It is still dropped **inside a jump**, because
             // RM2k does not touch it there: `BeginMoveRouteJump` walks up to
-            // the `end_jump` adding up the steps and runs nothing else. And
-            // **in a page's own route**, which is a bare list of codes with
-            // no room for the operand —see `route::own`—: a single one in the
-            // game asks for it, that of event 40 on map 2.
+            // the `end_jump` adding up the steps and runs nothing else.
             //
             // Without a song registry, or "(OFF)", it is dropped as before.
             if in_jump || AUDIO_OFF.contains(&extras[0].text()) {
@@ -8782,7 +8784,7 @@ fn compile_route(ctx: &mut Ctx, cmd: &Command, map_events: Option<&MapEvents>) -
                 extras[2].int() as i32,
                 extras[3].int() as i32,
             );
-            let k = sound_index(ctx, cmd, sound, true) as i64;
+            let k = sound_index(ctx, Some(cmd.code), sound, true) as i64;
             path.extend([command as i64, k & 0xFF, k >> 8]);
             continue;
         }
@@ -8826,6 +8828,11 @@ fn compile_route(ctx: &mut Ctx, cmd: &Command, map_events: Option<&MapEvents>) -
         // are other cars, locked with a 26 that only map 64 releases. Until
         // then they were dropped on the hero, and each arrow drew another car.
         if command == ROUTE_CHANGE_GRAPHIC {
+            // Not inside a jump, as the switches: the console's jump would
+            // read its index as one more move.
+            if in_jump {
+                continue;
+            }
             // After 34 goes the graphic's index in `Graphics`, which the
             // converter resolves to the map's sprite bank. Whoever walks an
             // already compiled route has to skip that byte —see
@@ -10690,6 +10697,12 @@ mod tests {
             assert_eq!(route(1, &[24, command, 25]), None, "{command} in a jump");
         }
         assert_eq!(route(10001, &[24, 8, 25]), None, "8 in the hero's jump");
+        // A graphic there is not changed, as RM2k's jump runs none: its
+        // index would be one more move of the sum.
+        assert_eq!(
+            route(1, &[24, 34, 1, 65, 0, 2, 25]).unwrap(),
+            [OP_ROUTE, 1, 8, 3, 24, 2, 25, OP_DONE]
+        );
         assert_eq!(
             route(10001, &[24, 9, 4, 25]).unwrap(),
             [OP_ROUTE, 0, 8, 4, 24, 2, 4, 25, OP_DONE]
@@ -12210,7 +12223,7 @@ mod tests {
             character_pattern: 1,
             commands: Vec::new(),
             route: Vec::new(),
-            route_switches: Vec::new(),
+            route_operands: Vec::new(),
             route_repeat: false,
             route_skippable: false,
             condition: Condition {
@@ -12359,7 +12372,7 @@ mod tests {
                     character_pattern: 1,
                     commands: commands.clone(),
                     route: vec![],
-                    route_switches: Vec::new(),
+                    route_operands: Vec::new(),
                     route_repeat: false,
                     route_skippable: false,
                     condition: Default::default(),
@@ -16877,7 +16890,7 @@ mod tests {
             character_pattern: 1,
             commands,
             route: Vec::new(),
-            route_switches: Vec::new(),
+            route_operands: Vec::new(),
             route_repeat: false,
             route_skippable: false,
             condition: crate::game::Condition::default(),
