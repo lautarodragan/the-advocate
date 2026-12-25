@@ -1275,6 +1275,30 @@ BIG_STILL = $8000
 .proc big_ahead
 .a8
 .i16
+    ; The buffer's start is also where a battle animation's last row was
+    ; decompressed, and that row's list is what the next one built erases
+    ; by: with the tilemap over it —or the sprites `big_keep` moves, for a
+    ; layer fed row by row, which brings no tilemap— it would erase by
+    ; whatever is there, a byte up to 127 past `ANIMB_BUF`. So the row is
+    ; erased here, whole, and the list forgotten. **Not `anim_buf_clear`**:
+    ; it zeroes BIG_SET, which `big_load` reads further down, and forgets
+    ; the rows in VRAM, which under a layer that keeps the sprites are
+    ; still the ones shown.
+    lda f:ANIMB_PREV + 2
+    beq no_row
+    rep #$20
+.a16
+    lda #0
+    ldx #ANIM_B_BYTES - 2
+erase:
+    sta f:ANIMB_BUF, x
+    dex
+    dex
+    bpl erase
+    sep #$20
+.a8
+    sta f:ANIMB_PREV + 2        ; A is zero: no row built
+no_row:
     lda #^LZ2_BUFFER
     sta f:LZ2_BANK
     rep #$20

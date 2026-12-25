@@ -26,7 +26,7 @@ for; and the far RAM after it, across each tick a row is built on. Not the
 screen: under the picture nothing of the Blow is drawn. The row that
 matters is the one built on the tick the Curtain comes up, after its load.
 
-Seen red with the tools before the change, in snes9x and in bsnes: that
+Seen red with the runtime before the change, in snes9x and in bsnes: that
 row kept tiles of the one before, erased by the Curtain's tilemap.
 """
 
