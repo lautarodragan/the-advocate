@@ -387,6 +387,7 @@ flash_ev:  .res FLASH_MAX * FLASH_STRIDE
 flash_alpha: .res 1
 flash_slot: .res 2
 flash_slot_ofs: .res 2
+flash_pal_at: .res 2    ; where in FAR_FLASH_PAL, in bytes: its slot's
 
 ; The cell being queried, for `cell_ptr` and `cell_allowed`. It goes here
 ; and not in the direct page because it is read with absolute addressing,

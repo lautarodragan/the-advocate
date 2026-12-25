@@ -282,8 +282,15 @@ copy:
 ; MSU test cartridge; the low RAM and the registers with absolute
 ; addressing, as `sand_flash` does, because the data bank is the main
 ; loop's. Enters from `paint_flash` with X on the flash slot and
-; `flash_slot`, `flash_alpha` set; points the palette, builds it in
-; `pal_buf` and leaves it in `FAR_FLASH_PAL` waiting for the vblank.
+; `flash_slot`, `flash_alpha` set; points the palette and builds it in its
+; slot's place of `FAR_FLASH_PAL`, waiting for the vblank.
+;
+; **Not in `pal_buf`**, whose first sixteen entries it used until 2026-12-25:
+; the screen's flash keeps the map's colours there from its odd frame to its
+; even one, and this runs in between. The background starts at `CGRAM_BASE`,
+; which is under 16 in a game whose System leaves entries free, and what was
+; there went up as this character's colours: A Blurred Line's map 311, black
+; around the room under an orange screen.
 .pushseg
 .segment "FARBSS"
 ; The saturated colors of each slot's palette, and what they were saturated
@@ -390,8 +397,10 @@ FAR_FLASH_SAT_KEY: .res FLASH_MAX * 4
 not_the_leaders:
     rep #$20
 .a16
-    lda #16
-    sta tint_count
+    lda flash_slot_ofs
+    asl a
+    asl a                       ; from eight bytes per slot to thirty-two
+    sta flash_pal_at
     lda flash_slot
     asl a
     asl a
@@ -481,8 +490,12 @@ each:
     lsr a
     and #$001F
     FLASH_CHANNEL sat_b, 64, 10
+    tya
+    clc
+    adc flash_pal_at
+    tax
     lda temp + 2
-    sta pal_buf, y
+    sta f:FAR_FLASH_PAL, x
     iny
     iny
     cpy #32
@@ -494,25 +507,6 @@ built:
 .ifdef sand_table
     jsl f:sand_flash            ; the sandstorm's grains do not flash
 .endif
-    ; To its place in FAR_FLASH_PAL, its slot's: see there.
-    rep #$20
-.a16
-    lda flash_slot_ofs
-    asl a
-    asl a                       ; from eight bytes per slot to thirty-two
-    tax
-    ldy #$0000
-copy:
-    lda pal_buf, y
-    sta f:FAR_FLASH_PAL, x
-    inx
-    inx
-    iny
-    iny
-    cpy #32
-    bne copy
-    sep #$20
-.a8
     ldx flash_slot_ofs
     lda tint_cgadd
     sta flash_ev + 7, x         ; and it is left waiting for the vblank
