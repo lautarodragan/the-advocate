@@ -763,6 +763,10 @@ to = [901, 10, 10, 3]
 [[guide.map]]
 label = "Concourse"
 to = [920, 81, 97, 1]
+# Among the tiles the converter fuses to fit 1,024: `tests/test_fused_past_1024.py`.
+[[guide.map]]
+label = "Attic"
+to = [563, 11, 8, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
