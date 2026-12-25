@@ -134,6 +134,10 @@ pub struct Map {
     /// runtime/enter_map.s. Missing, nothing.
     #[serde(default)]
     pub access: u8,
+    /// Whether the hero's feet in a bush are mixed by their place on the
+    /// screen: see runtime/bush_window.s. Missing, no.
+    #[serde(default)]
+    pub bush_window: bool,
     /// How many BG palettes under the layer above's hold the text's copies
     /// of them, for a message without its background over the layer: 0
     /// none. It is not in the request: [`crate::layer_text::bake_all`]

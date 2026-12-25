@@ -79,7 +79,11 @@
           "character_index": 5,
           "layer": "same",
           "move_type": "stationary",
-          "event_commands": []
+          "trigger": "action",
+          "event_commands": [
+            {"code": "ShowMessage", "string": "Mind your feet: the thicket"},
+            {"code": "ShowMessage_2", "string": "hides them."}
+          ]
         }
       ]
     },

@@ -6430,6 +6430,15 @@ fn timer_and_case(out: &mut Inc, r: &Emit) {
             ),
         );
     }
+    // And whether the hero's feet in a bush are mixed by their place on the
+    // screen, one byte per map, only in a cartridge where some map's are: the
+    // runtime assembles bush_window.s only if this table is there.
+    if r.maps.iter().any(|m| m.bush_window) {
+        out.bytes(
+            "bush_window_maps",
+            hex2(r.maps.iter().map(|m| i64::from(m.bush_window))),
+        );
+    }
     // And what each map forbids, one byte per map: `map_access_enter`
     // writes it over the permissions when the map is entered.
     out.bytes(

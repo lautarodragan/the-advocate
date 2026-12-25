@@ -1227,7 +1227,8 @@ for them.
     test_long_list.py   the Scholar's: Kael's skills past the window, which
                         scrolls just enough, and A chooses the one marked
     test_bush.py        the thicket: on a map past palette 3 the hero's
-                        feet stay whole
+                        feet are mixed by their place on the screen, on his
+                        own, under a message, beside someone and above
 
 And on 2026-11-30, the MSU-1 tracks and the `.msu`'s sound effects, from A
 Blurred Line's `tests/abl/`, where they ran on test pages of its `release`:

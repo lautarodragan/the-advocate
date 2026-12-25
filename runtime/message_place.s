@@ -868,3 +868,21 @@ mask_bare:
 mask_none:
     .byte 127, $00, LINES - 127, $00, 0
 .assert ^mask_top = ^mask_none && ^mask_bottom = ^mask_none, error, "the masks are not in one bank"
+masks_end:
+.ifdef bush_window_maps
+; The same, in the same order, with the hero's bush on the map's lines, and on
+; a bare window's: see `bush_window_hdma`.
+MASK_BUSH = MASK_MAP | BUSH_WIN_MASK
+bush_masks:
+    .byte TEXT_WINDOW_ROWS * 8, MASK_WINDOW, 127, MASK_BUSH, PLACE_BOTTOM - 127, MASK_BUSH, 0
+    .byte PLACE_MIDDLE, MASK_BUSH, TEXT_WINDOW_ROWS * 8, MASK_WINDOW, PLACE_MIDDLE, MASK_BUSH, 0
+    .byte 127, MASK_BUSH, PLACE_BOTTOM - 127, MASK_BUSH, TEXT_WINDOW_ROWS * 8, MASK_WINDOW, 0
+.ifdef SCREEN_HOLES
+    .byte TEXT_WINDOW_ROWS * 8, MASK_BUSH, 127, MASK_BUSH, PLACE_BOTTOM - 127, MASK_BUSH, 0
+    .byte PLACE_MIDDLE, MASK_BUSH, TEXT_WINDOW_ROWS * 8, MASK_BUSH, PLACE_MIDDLE, MASK_BUSH, 0
+    .byte 127, MASK_BUSH, PLACE_BOTTOM - 127, MASK_BUSH, TEXT_WINDOW_ROWS * 8, MASK_BUSH, 0
+.endif
+    .byte 127, MASK_BUSH, LINES - 127, MASK_BUSH, 0
+.assert * - bush_masks = masks_end - mask_top, error, "the bush's masks are not the others' copy"
+.assert ^bush_masks = ^mask_top, error, "the masks are not in one bank"
+.endif

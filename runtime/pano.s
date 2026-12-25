@@ -573,6 +573,9 @@ no_paint:
     lda #0
     sta f:CGADSUB
     sta f:TS
+.ifdef bush_window_maps
+    sta f:WOBJSEL               ; nor the hero's bush's window: bush_window.s
+.endif
     lda f:PANO_HDMA
     beq no_bg1
     lda #$10

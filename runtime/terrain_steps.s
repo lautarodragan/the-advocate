@@ -252,7 +252,8 @@ ready:
 ; when nothing else needs palettes 4 to 7 or the color math: the map's
 ; characters fit in 0 to 3, no picture is up and no battle animation is
 ; drawn. A palette of 4 to 7 the timer, the rain or the window's objects
-; take is skipped.
+; take is skipped. A map whose characters take more goes the other way, by
+; their place on the screen, where it can: bush_window.s.
 
 ; This frame's bush, for the vblank: the palette the pieces went in, or 0,
 ; and the hero's, whose colours it gets. `build_oam` clears the first.
@@ -285,7 +286,14 @@ BUSH_FROM = far_bush + 1
     cmp #(4 * 16 + 1)
     sep #$20
 .a8
+.ifdef bush_window_maps
+    bcc alone
+    jsl f:bush_window_hero      ; by their place on the screen: bush_window.s
+    bra none
+alone:
+.else
     bcs none                    ; characters in 4 to 7 would be mixed too
+.endif
     jsl f:hero_terrain
     cmp #TERRAINS_N
     bcs none
@@ -454,6 +462,13 @@ free:
     ; $7E, and `test_jumps_between_banks` holds the whole file to it.
     lda f:BUSH_SLOT
     bne mixes
+.ifdef bush_window_maps
+    lda f:BUSH_WIN
+    beq no_window
+    jsl f:bush_window_blend
+    rtl
+no_window:
+.endif
 .ifdef mixed_table
     ; From a byte the map's load left, and not `mixed_table` itself: this
     ; runs first in every vblank, and the table's lookup cost what put a
