@@ -288,13 +288,20 @@ impl Walk<'_> {
         depth: usize,
     ) -> States {
         // A jump or a turn of a loop comes back with what some command
-        // further down left: walked again, with whatever any of them did.
+        // further down left: walked again, with whatever any of them did,
+        // until a turn leaves nothing that was not there. It ends: each turn
+        // but the last finds a state more, and there are only so many, since
+        // all a command does is set a field to one of its own values or count
+        // a tint down.
         let returns = commands.iter().any(|c| matches!(c.code, LABEL | LOOP));
-        let (left, ever) = self.once(common, commands, now.clone(), &States::new(), depth);
-        if !returns {
-            return left;
+        let mut back = States::new();
+        loop {
+            let (left, ever) = self.once(common, commands, now.clone(), &back, depth);
+            if !returns || ever == back {
+                return left;
+            }
+            back = ever;
         }
-        self.once(common, commands, now, &ever, depth).0
     }
 
     /// The list from its first command to its last, `back` being what a
@@ -675,6 +682,48 @@ mod tests {
             c(JUMP_TO_LABEL, 0, &[1], ""),
         ];
         assert_eq!(of_page(page), [3]);
+    }
+
+    /// Each turn takes one answer, so what the box looks like after all of
+    /// them takes as many turns as there are, and one more to be shown.
+    /// Until 2026-12-25 a list was walked twice and no more.
+    #[test]
+    fn a_loop_is_walked_until_nothing_new_comes() {
+        let face = |indent, name| c(CHANGE_FACE_GRAPHIC, indent, &[0, 0, 0], name);
+        let frame = |indent, what: &str| {
+            let name = format!("{FRAME_PREFIX}{what}");
+            c(CHANGE_SYSTEM_GRAPHICS, indent, &[], &name)
+        };
+        // Its background goes in one turn and the face in another.
+        let two = vec![
+            face(0, "Chara1"),
+            c(LOOP, 0, &[], ""),
+            say(1),
+            c(COND_BRANCH, 1, &[], ""),
+            bare(2),
+            c(COND_ELSE, 1, &[], ""),
+            face(2, ""),
+            c(COND_END, 1, &[], ""),
+            c(END_LOOP, 0, &[], ""),
+        ];
+        assert_eq!(of_page(two), [3]);
+        // And the frame in one more, from a label.
+        let three = vec![
+            face(0, "Chara1"),
+            frame(0, "1:box"),
+            c(LABEL, 0, &[1], ""),
+            say(0),
+            c(SHOW_CHOICE, 0, &[0], ""),
+            c(SHOW_CHOICE_OPTION, 0, &[0], ""),
+            bare(1),
+            c(SHOW_CHOICE_OPTION, 0, &[1], ""),
+            face(1, ""),
+            c(SHOW_CHOICE_OPTION, 0, &[2], ""),
+            frame(1, ""),
+            c(SHOW_CHOICE_END, 0, &[], ""),
+            c(JUMP_TO_LABEL, 0, &[1], ""),
+        ];
+        assert!(of_page(three).contains(&4));
     }
 
     #[test]
