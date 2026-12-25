@@ -358,7 +358,9 @@ And the porch and the lobby, maps 900 and 901, the same room twice, whose crier
 rings a bell as soon as it is shown: the lobby is the map the project names in
 `[sound_effects] effects_uploaded_on_entry`.
 And the concourse, map 920: the fair's crowd in the middle of the plain, whose
-grid leaves no room in WRAM for all of their poses, and a wisp to fight.
+grid leaves no room in WRAM for all of their poses, and a wisp to fight. And
+the attic, map 563, whose ground draws more distinct tiles than a tilemap
+entry names, fused until it fits.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json
@@ -1487,6 +1489,13 @@ And the porch and the lobby, maps 900 and 901, with MSU-1 and without:
                         picture while it goes up, and is heard right after;
                         on a map the project lists it was up before the map
                         was shown, and stops nothing
+
+And the attic, map 563:
+
+    test_fused_past_1024.py
+                        its ground, past the 1,024 tiles a tilemap entry
+                        names, is drawn with the ones most like each other
+                        fused, and the build says how many
 
 And the concourse, map 920, with the fair, the mural, the costumes and the camp,
 on `test-msu-poses` and on its twin:

@@ -89,6 +89,17 @@ fn game(dir: &Path) -> (PathBuf, PathBuf) {
         if tile == 144 {
             return [0, 0, 0, 0];
         }
+        // The next two are a few dots over whatever is under them, for a map
+        // with more cells than the ground tiles draw.
+        if tile == 145 || tile == 146 {
+            let at = (x % 8, y % 8);
+            let dot = at == (tile - 143, 3) || at == (4, 6);
+            return if dot {
+                [250, 250, 90, 255]
+            } else {
+                [0, 0, 0, 0]
+            };
+        }
         let k = tile * 4 + (y / 8 % 2) * 2 + (x / 8) % 2;
         let bit = ((k >> ((x % 4) + (y % 2) * 4)) ^ (k >> 8)) & 1;
         let (a, b) = (k % 3, k % 5);
@@ -266,4 +277,33 @@ fn a_ground_goes_at_4_bits_where_the_project_asks_instead_of_fused() {
         notes.contains("WARNING, the project asks for its ground at 4 bits"),
         "{notes}"
     );
+}
+
+/// A ground of more than the 1024 tiles a tilemap entry names converts in no
+/// way at all, so it is fused first until it does, and then from the start to
+/// what its layout holds, as any other: until 2026-12-25 the map was left
+/// out. Just past them, and to few: the fusion's time grows with both.
+#[test]
+fn a_background_past_what_an_entry_names_is_fused_too() {
+    let dir = scratch("past");
+    let (dump, pictures) = game(&dir);
+    // Every ground tile bare, and then under each of the dots.
+    let (width, height) = (24, 16);
+    let lower: Vec<usize> = (0..width * height).map(|n| 5000 + n % 144).collect();
+    let upper: Vec<usize> = (0..width * height).map(|n| 10000 + n / 144).collect();
+    std::fs::write(
+        dump.join("maps/Map0007.json"),
+        json!({"chipset_id": 2, "width": width, "height": height, "events": [],
+               "lower_layer": lower, "upper_layer": upper})
+        .to_string(),
+    )
+    .unwrap();
+    let said = |notes: &[String]| -> Vec<String> {
+        let fused = notes.iter().filter(|n| n.contains("were fused"));
+        fused.cloned().collect()
+    };
+    let (notes, tiles) = convert(&dir, &dump, &pictures, json!([[200, 1000, 1000]]));
+    assert!(tiles <= 200, "{tiles} tiles in a layout of 200");
+    assert_eq!(said(&notes).len(), 1, "{notes:?}");
+    assert!(said(&notes)[0].contains("the layouts leave"), "{notes:?}");
 }

@@ -54,6 +54,8 @@ pub struct Drawn {
     /// How many distinct cells of the background were fused into others to
     /// fit `request.fuse_tiles`; zero if it was not asked or already fit.
     pub fused: usize,
+    /// Whether it was not asked and [`fused_first`] did it.
+    pub fused_first: bool,
     /// The ground as it was before the fusion, if it was asked: what
     /// [`seen_loss`] compares with.
     pub unfused: Option<picture::Picture>,
@@ -120,6 +122,8 @@ pub struct Settled {
     pub extended: Option<Map>,
     pub chipset: Chipset,
     pub fused: usize,
+    /// [`Drawn::fused_first`].
+    pub fused_first: bool,
     pub panorama: Option<Panorama>,
     pub blocked: Vec<usize>,
     pub lowered: Vec<usize>,
@@ -143,6 +147,7 @@ impl Drawn {
             extended: self.extended.map(|(map, _)| map),
             chipset: self.chipset,
             fused: self.fused,
+            fused_first: self.fused_first,
             // The whole of each picture a `ChangePBG` names goes too: what was
             // drawn into it is in the conversion.
             panorama: self.panorama.map(|mut p| {
@@ -858,6 +863,7 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool, own: bool) -> Re
         chipset,
         layers,
         fused,
+        fused_first: false,
         unfused,
         panorama,
         extended,
@@ -1390,12 +1396,17 @@ fn on_a_layer(done: &Converted) -> bool {
 /// in [`convert`], which sees a map whose own panorama goes hidden first
 /// with that panorama, and only then without it, under the veil.
 pub fn draw_converted(game: &Game, request: &LayersRequest) -> Result<(Drawn, Converted)> {
-    let (mut drawn, mut done) = draw_converted_ways(game, request)?;
+    let (mut drawn, mut done) = match draw_converted_ways(game, request) {
+        Err(why) if why.does_not_fit && request.fuse_tiles.is_none() => {
+            fused_first(game, request, why)?
+        }
+        answer => answer?,
+    };
     drawn.fused += done.fused;
     if done.way == Some(Way::Veiled) {
         under_the_letters(&drawn, request, &mut done);
     }
-    if request.fuse_tiles.is_some() || request.four_bits || done.fused > 0 {
+    if request.fuse_tiles.is_some() || request.four_bits || drawn.fused > 0 {
         done.seen_loss = seen_loss(&drawn, &done);
     }
     let asked = request
@@ -1409,6 +1420,30 @@ pub fn draw_converted(game: &Game, request: &LayersRequest) -> Result<(Drawn, Co
         )));
     }
     Ok((drawn, done))
+}
+
+/// A map that converts in no way, `why`, with its ground fused first to
+/// [`FUSE_FIRST`] tiles: past the 1024 a tilemap entry names there is no
+/// conversion to weigh against the layouts, and with this one the map goes on
+/// as any other, whose ground is fused from the start to what its layout
+/// leaves —`fused_to_fit` in `map.rs`— if nothing else makes it fit. The same
+/// step [`veil_way`] takes under a veil. `why` again if it is not the tiles
+/// it has too many of.
+fn fused_first(game: &Game, request: &LayersRequest, why: Bad) -> Result<(Drawn, Converted)> {
+    let fewer = LayersRequest {
+        fuse_tiles: Some(FUSE_FIRST),
+        ..request.clone()
+    };
+    match draw_converted_ways(game, &fewer) {
+        Ok((mut drawn, done)) if drawn.fused + done.fused > 0 => {
+            drawn.fused_first = true;
+            Ok((drawn, done))
+        }
+        Ok(_) => Err(why),
+        Err(again) => Err(Bad::does_not_fit(format!(
+            "{why}; fused to {FUSE_FIRST} tiles, {again}"
+        ))),
+    }
 }
 
 /// How far what the player sees of the map is from the game's own drawing of
@@ -1822,10 +1857,10 @@ fn veil_way(
                 upper: flat.upper.clone(),
                 variants: flat.variants.clone(),
             };
-            crate::background::fuse::fuse_lower(&mut fused, VEIL_FUSE_FIRST);
+            crate::background::fuse::fuse_lower(&mut fused, FUSE_FIRST);
             match attempt(&fused) {
                 Ok(done) => return Ok(done),
-                Err(again) => format!("{why}; fused to {VEIL_FUSE_FIRST} tiles, {again}"),
+                Err(again) => format!("{why}; fused to {FUSE_FIRST} tiles, {again}"),
             }
         }
         Err(why) => why,
@@ -2033,11 +2068,11 @@ fn shaded(
     Err(why)
 }
 
-/// The tiles a veil's flattened map is fused to first if it passes what a
-/// tilemap entry names: under
+/// The tiles a map's ground is fused to first if it passes what a tilemap
+/// entry names —see [`fused_first`], and [`veil_way`] for a veil's—: under
 /// [`crate::background::layers::MAX_TILES`], with room for the blank one
 /// and the animated families' runs, which come after the fusion's count.
-const VEIL_FUSE_FIRST: usize = 960;
+pub const FUSE_FIRST: usize = 960;
 
 /// A veil RM2k shows at `opacity` percent, under the console's half, with
 /// its colours pulled toward the mean of `under`'s, so that halved with

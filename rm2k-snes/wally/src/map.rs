@@ -4810,10 +4810,15 @@ fn convert_with(
         )));
     }
 
-    if let (fused @ 1.., Some(cap)) = (layers.drawn.fused, request.fuse_tiles) {
+    let room = match request.fuse_tiles {
+        Some(cap) => Some(format!("the {cap} the layouts leave")),
+        None if layers.drawn.fused_first => Some(format!("the {MAX_TILES} a tilemap entry names")),
+        None => None,
+    };
+    if let (fused @ 1.., Some(room)) = (layers.drawn.fused, room) {
         notes.push(lost("background-tiles-fused", vec![], format!(
             "  map {id}: WARNING, {fused} distinct background tiles were fused into the ones most like \
-             them to fit the {cap} the layouts leave: the ground is drawn worse, not walked differently"
+             them to fit {room}: the ground is drawn worse, not walked differently"
         )));
     }
     let apart = crate::substitutions::apart(&request.substitutions, &request.common_substitutions);
