@@ -95,13 +95,34 @@ impl Piece {
 /// The map's common events' commands, by id: what a `CallEvent` reaches.
 pub type Commons = BTreeMap<i32, Vec<(i32, Vec<i32>)>>;
 
-/// Whether running event `e`'s pages can reach common event `common`; a call
-/// by a variable may.
-pub(crate) fn may_call(events: &[Event], e: usize, commons: &Commons, common: i32) -> bool {
+/// The events `of` which is "this event" in a common event: the ones whose
+/// pages can reach a common event that `does` it, by index. `does`, whether a
+/// command does it to "this event".
+///
+/// "This event" is whoever called, so it can be any that calls, and no other:
+/// a common event nobody calls does it to nobody. A call by a variable may be
+/// of any common event, and counts if there is one that does it. Until
+/// 2026-12-26 one was enough for every event of every map to be taken for it,
+/// called or not, and in Unterwegs in Düsterburg one nobody calls kept every
+/// still event of the game a sprite.
+pub(crate) fn callers_that(
+    events: &[Event],
+    commons: &Commons,
+    does: impl Fn(i32, &[i32]) -> bool,
+) -> BTreeSet<usize> {
+    let that: Vec<[i32; 2]> = commons
+        .iter()
+        .filter(|(_, commands)| commands.iter().any(|(code, params)| does(*code, params)))
+        .map(|(id, _)| [CALL_COMMON, *id])
+        .collect();
+    if that.is_empty() {
+        return BTreeSet::new();
+    }
     let calls = |(code, params): &(i32, Vec<i32>)| {
-        *code == CALL_EVENT && params.starts_with(&[CALL_COMMON, common])
+        *code == CALL_EVENT && that.iter().any(|call| params.starts_with(call))
     };
-    reached(events, e, commons).is_none_or(|all| all.into_iter().any(calls))
+    let may = |e: &usize| reached(events, *e, commons).is_none_or(|all| all.into_iter().any(calls));
+    (0..events.len()).filter(may).collect()
 }
 
 /// What running event `e`'s pages can reach: their own commands, and those

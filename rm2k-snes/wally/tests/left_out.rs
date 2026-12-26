@@ -448,22 +448,36 @@ fn one_whose_layers_do_not_convert_says_nothing_else_was_reached() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// One common event that moves "this event" keeps every still event a sprite,
-/// whoever calls it, and even if nobody does: the report says which.
+/// A common event that moves "this event" keeps from the ground the ones that
+/// can call it, and no other: here the guard, and not the trees.
 #[test]
-fn a_common_event_that_moves_anyone_is_named_with_who_calls_it() {
+fn a_common_event_that_moves_whoever_calls_it_keeps_only_that_one_a_sprite() {
     let dir = scratch("anyone");
     let (dump, _) = game(&dir);
     let moves = json!([{"code": 10860, "indent": 0, "string": "", "parameters": [10005, 0, 5, 1]}]);
     let commons = json!([{"id": 25, "name": "comes in", "event_commands": moves}]);
     std::fs::write(dump.join("db/commonevents.json"), commons.to_string()).unwrap();
-    let asked = json!({"posed_stills": true});
-    let report = report(&dir, json!([[1000, 8, 1000]]), asked);
-    let still = not_tried(&report, "baked-events");
-    let who = "Common event 0025 \"comes in\", which no event of this map calls";
-    assert!(still.events_not_taken[0].why.ends_with(who), "{still:?}");
-    let way = |w: &wally::report::WayOut| w.how.contains("db/commonevents.json");
-    assert!(report.ways_out.iter().any(way), "{:#?}", report.ways_out);
+    let taken = || {
+        let asked = json!({"posed_stills": true});
+        let report = report(&dir, json!([[1000, 8, 1000]]), asked);
+        let still = tried(&report, "baked-events");
+        let not = still.events_not_taken.iter();
+        let not: Vec<(String, Vec<i32>)> = not.map(|g| (g.why.clone(), g.events.clone())).collect();
+        (still.why.split(',').next().unwrap().to_string(), not)
+    };
+    let nobody = taken();
+    assert_eq!(nobody, ("it took 3 events".to_string(), Vec::new()));
+    let path = dump.join("maps/Map0007.json");
+    let mut map: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    map["events"][3]["pages"][0]["event_commands"] =
+        json!([{"code": 12330, "indent": 0, "string": "", "parameters": [0, 25, 0]}]);
+    std::fs::write(&path, map.to_string()).unwrap();
+    let (took, not) = taken();
+    assert_eq!(took, "it took 2 events");
+    assert_eq!(
+        not,
+        [("a command moves or flashes it".to_string(), vec![4])]
+    );
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

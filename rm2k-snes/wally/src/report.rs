@@ -559,10 +559,6 @@ pub struct Subject {
     pub could: Vec<Could>,
     /// The events the console's RAM left out, by RM2k id.
     pub left_out_for_ram: BTreeSet<i32>,
-    /// The common events that move or flash "this event", as the editor
-    /// names them: one is enough for no still event to be drawn into the
-    /// ground, since whoever calls it may be any.
-    pub anyone: Vec<String>,
 }
 
 /// Events of one same set of reasons.
@@ -969,16 +965,7 @@ impl Writer<'_> {
         let mut refused: Vec<(String, Vec<i32>)> = said
             .refused
             .iter()
-            .map(|(why, ids)| {
-                let mut why = why.clone();
-                if why == crate::posed::NAMES_ANYONE {
-                    let who = listed(self.subject.anyone.iter().cloned());
-                    why.push_str(&format!(
-                        ", and one is enough for no still event of the game to be taken: {who}"
-                    ));
-                }
-                (why, ids.clone())
-            })
+            .map(|(why, ids)| (why.clone(), ids.clone()))
             .collect();
         if strategy == Strategy::Decorative {
             let rest = self.subject.not_decorative.iter();
@@ -1400,26 +1387,6 @@ impl Writer<'_> {
                     ..WayOut::default()
                 });
             }
-            if !self.subject.anyone.is_empty() && self.kept_by_anyone() > 0 {
-                out.push(WayOut {
-                    what: "free its still events of the common event that moves \"this event\""
-                        .to_string(),
-                    how: format!(
-                        "in db/commonevents.json in the game's data/, take out the commands that move or \
-                         flash \"this event\" of the common events nobody calls, and in the others name \
-                         the event, or move the command to the pages that call them: {}",
-                        listed(self.subject.anyone.iter().cloned())
-                    ),
-                    gives: format!(
-                        "`[graphics] baked_events` can then look at the map's still events, {} of which \
-                         it does not today. How many it would take, and whether the map fits then, was \
-                         not worked out",
-                        self.kept_by_anyone()
-                    ),
-                    explained_in: page(Strategy::Still.page()),
-                    ..WayOut::default()
-                });
-            }
             let most: Vec<String> = self
                 .asks()
                 .iter()
@@ -1581,16 +1548,6 @@ impl Writer<'_> {
         });
         let edits = edits.collect();
         (cap, edits)
-    }
-
-    /// How many events a common event that moves "this event" keeps as
-    /// sprites.
-    fn kept_by_anyone(&self) -> usize {
-        let said = self
-            .nearest()
-            .and_then(|(a, _)| a.said.get(&Strategy::Still));
-        said.and_then(|s| s.refused.get(crate::posed::NAMES_ANYONE))
-            .map_or(0, Vec::len)
     }
 
     /// The events painted above the hero, when they ask for some of that

@@ -1048,9 +1048,7 @@ fn group_events(
             ids(who)
         )));
     }
-    let mut answer = if crate::posed::named(events, &stills.commands).is_none() {
-        Answer::not_here(crate::posed::NAMES_ANYONE)
-    } else if groups.is_empty() && not.is_empty() {
+    let mut answer = if groups.is_empty() && not.is_empty() {
         Answer::not_here("no two still events drawn past their cells share one condition")
     } else {
         Answer::default()
@@ -1212,7 +1210,6 @@ fn posed_events(
 /// What the still events drawn into the background, one by one or as a
 /// group, read of the map besides its events: see [`stills`].
 struct Stills {
-    commands: Vec<(i32, Vec<i32>)>,
     commons: crate::pieces::Commons,
     taken: BTreeSet<usize>,
     dressed: BTreeSet<usize>,
@@ -1236,7 +1233,7 @@ impl Stills {
             also_walk: &request.also_walk,
             taken: &self.taken,
             dressed: &self.dressed,
-            common: &self.commands,
+            tests: &request.test_commands,
             commons: &self.commons,
             apart: &self.apart,
             width: self.width,
@@ -1336,8 +1333,6 @@ fn read_stills(
     taken: BTreeSet<usize>,
     starts: &[(i32, i32)],
 ) -> Result<Stills> {
-    let mut commands = game.common_commands()?;
-    commands.extend(request.test_commands.iter().cloned());
     let dressed: BTreeSet<usize> = request
         .pages
         .iter()
@@ -1355,7 +1350,6 @@ fn read_stills(
         None => None,
     };
     Ok(Stills {
-        commands,
         commons: game.common_events()?,
         taken,
         dressed,
@@ -3602,9 +3596,10 @@ const SWAP_EVENT_LOCATIONS: i32 = 10870;
 const THIS_EVENT: i32 = 10005;
 
 /// The events something can place elsewhere: the map's pages' and the
-/// common events' `SetEventLocation` and `SwapEventLocations`. `None` if a
-/// common event places "this event", which can be anyone that calls it.
-fn placed(events: &[Event], common: &[(i32, Vec<i32>)]) -> Option<BTreeSet<usize>> {
+/// common events' `SetEventLocation` and `SwapEventLocations`. "This event" in
+/// a common event is whoever can call it: see `callers_that` in
+/// [`crate::pieces`].
+fn placed(events: &[Event], commons: &crate::pieces::Commons) -> BTreeSet<usize> {
     let targets = |code: i32, params: &[i32]| -> Vec<i32> {
         match code {
             SET_EVENT_LOCATION => params.iter().take(1).copied().collect(),
@@ -3613,7 +3608,9 @@ fn placed(events: &[Event], common: &[(i32, Vec<i32>)]) -> Option<BTreeSet<usize
         }
     };
     let by_id = |id: i32| events.iter().position(|e| e.id == id);
-    let mut out = BTreeSet::new();
+    let mut out = crate::pieces::callers_that(events, commons, |code, params| {
+        targets(code, params).contains(&THIS_EVENT)
+    });
     for (k, event) in events.iter().enumerate() {
         for page in &event.pages {
             for (code, params) in &page.commands {
@@ -3623,15 +3620,10 @@ fn placed(events: &[Event], common: &[(i32, Vec<i32>)]) -> Option<BTreeSet<usize
             }
         }
     }
-    for (code, params) in common {
-        for t in targets(*code, params) {
-            if t == THIS_EVENT {
-                return None;
-            }
-            out.extend(by_id(t));
-        }
+    for (code, params) in commons.values().flatten() {
+        out.extend(targets(*code, params).into_iter().filter_map(by_id));
     }
-    Some(out)
+    out
 }
 
 /// Which still events take turns in shared slots.
@@ -5642,34 +5634,21 @@ fn convert_unsaid(
     // The still ones that take turns, if this conversion is the one that
     // shares: see `plan_sharing`.
     let plan = if mode == Mode::Share {
-        match placed(&events, &game.common_commands()?) {
-            None => {
-                no_turns(
-                    &mut done,
-                    "a common event places \"this event\", which can be anyone",
-                );
-                done.notes.push(note(format!(
-                    "  map {id}: a common event places \"this event\", so no still event takes turns in a slot"
-                )));
-                None
-            }
-            // The ones animating in another one's slot are not still: they
-            // take no turns.
-            Some(placed) => {
-                let mut taken = who.movable.clone();
-                taken.extend(who.follows.keys());
-                taken.extend(&tiled);
-                let plan = plan_sharing(&npcs, &taken, &baked, &placed);
-                if plan.is_none() {
-                    no_turns(
-                        &mut done,
-                        "no two still events that nothing moves are always too far apart to be on \
-                         screen together, with different drawings",
-                    );
-                }
-                plan
-            }
+        // The ones animating in another one's slot are not still: they take
+        // no turns.
+        let mut taken = who.movable.clone();
+        taken.extend(who.follows.keys());
+        taken.extend(&tiled);
+        let placed = placed(&events, &game.common_events()?);
+        let plan = plan_sharing(&npcs, &taken, &baked, &placed);
+        if plan.is_none() {
+            no_turns(
+                &mut done,
+                "no two still events that nothing moves are always too far apart to be on screen \
+                 together, with different drawings",
+            );
         }
+        plan
     } else {
         None
     };
@@ -7156,19 +7135,6 @@ pub fn left_out(game: &Game, request: &MapRequest, error: Option<&Bad>) -> Resul
             events: Vec::new(),
         });
     }
-    let (names, commons) = (game.names("commonevents"), game.common_events()?);
-    let anyone = crate::posed::commons_that_name_anyone(&commons)
-        .into_iter()
-        .map(|id| {
-            let name = names.get(&id).map_or("", String::as_str);
-            let calls = |e: &usize| crate::pieces::may_call(&events, *e, &commons, id);
-            let callers = match (0..events.len()).filter(calls).count() {
-                0 => "which no event of this map calls".to_string(),
-                n => format!("which {n} event(s) of this map can call"),
-            };
-            format!("Common event {id:04} {name:?}, {callers}")
-        })
-        .collect();
     let subject = report::Subject {
         map: id,
         stats: report::Stats {
@@ -7207,7 +7173,6 @@ pub fn left_out(game: &Game, request: &MapRequest, error: Option<&Bad>) -> Resul
             .collect(),
         not_decorative,
         could,
-        anyone,
     };
     Ok(report::report(
         subject,
