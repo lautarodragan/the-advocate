@@ -1327,7 +1327,7 @@ pub fn map_table(
     // variable and `RecallToLocation` looks it up.
     out.line("");
     out.line("; Each map's RM2k id, in the order of `map_table`.");
-    out.words("map_rm2k", maps.iter().map(|m| m.id));
+    out.words("map_rm2k", maps.iter().map(|m| m.is.unwrap_or(m.id)));
     Ok(())
 }
 
@@ -3273,7 +3273,7 @@ pub fn maps_with(maps: &[Map], msu: bool, poses_in_msu: bool) -> Result<Written>
         }
         text.line(&format!(
             "; --- {number}: map {} {} ---",
-            map.id,
+            map.is.unwrap_or(map.id),
             quoted(&map.name)
         ));
         let mut data = Inc::default();

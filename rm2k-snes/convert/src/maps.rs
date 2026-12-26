@@ -885,6 +885,9 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
     // map that is converted once more for each ChipSet it swaps in, where
     // each conversion would choose on its own. See [`pictures::over_map`].
     let own = own_keys.as_ref().unwrap_or(&keys);
+    let swaps_drawing = crate::variants::asked(game, &map)
+        .iter()
+        .any(|&c| !crate::variants::draws_alike(game, map.chipset_id, c));
     let over_map = if crate::variants::asked(game, &map).is_empty() {
         pictures::over_map(
             &game.game_dir,
@@ -1095,9 +1098,7 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             posed_undecided: game.posed_undecided && map.scroll_type == 0,
             posed_over_panoramas_undecided: game.posed_over_panoramas_undecided
                 && map.scroll_type == 0,
-            swaps_drawing: crate::variants::asked(game, &map)
-                .iter()
-                .any(|&c| !crate::variants::draws_alike(game, map.chipset_id, c)),
+            swaps_drawing,
             baked_events_nudge: game.nudge,
             test_commands: if game.decorative.on(map_id) || game.posed.on(map_id) || painting {
                 commands()
@@ -1163,10 +1164,11 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
                 Vec::new()
             },
             // And the ones for its ground at 4 bits, if it does not fit at 8:
-            // none on a map that swaps ChipSets, whose drawings have to go at
-            // one depth and are each converted alone —see
-            // `variants::refused`—.
-            four_bit_layouts: if crate::variants::asked(game, &map).is_empty() {
+            // none on a map that swaps in a ChipSet that draws, whose drawings
+            // have to go at one depth and are each converted alone —see
+            // `variants::refused`—. One that draws the same brings only what it
+            // lets through.
+            four_bit_layouts: if !swaps_drawing {
                 vram::plain_layouts(true)
                     .map(|l| {
                         (

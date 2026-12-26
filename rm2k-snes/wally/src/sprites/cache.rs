@@ -53,8 +53,10 @@ pub const STILLS_MAX: usize = 128;
 pub fn keys(shown: &BTreeSet<Graphic>, turned: &BTreeMap<Key, BTreeSet<i32>>) -> Vec<Graphic> {
     let mut places: BTreeMap<usize, Graphic> = BTreeMap::new();
     // The ones with the most poses first, which are the hardest to fit.
-    let mut combs: Vec<(&Key, &BTreeSet<i32>)> =
-        turned.iter().filter(|(_, poses)| !poses.is_empty()).collect();
+    let mut combs: Vec<(&Key, &BTreeSet<i32>)> = turned
+        .iter()
+        .filter(|(_, poses)| !poses.is_empty())
+        .collect();
     combs.sort_by_key(|(_, poses)| std::cmp::Reverse(poses.len()));
     for ((sheet, index), poses) in combs {
         let first = poses.first().copied().unwrap_or(0);
@@ -156,7 +158,10 @@ mod tests {
     /// What nobody shows still has a drawing, one with a key before it.
     #[test]
     fn a_place_left_over_repeats_the_drawing_before() {
-        let out = keys(&BTreeSet::from([folk(1, 0)]), &BTreeMap::from([column(0, 1)]));
+        let out = keys(
+            &BTreeSet::from([folk(1, 0)]),
+            &BTreeMap::from([column(0, 1)]),
+        );
         let poses: Vec<(i32, i32)> = out.iter().map(|g| (g.1, g.2)).collect();
         let between = [(0, 1), (1, 0), (1, 0), (0, 4), (0, 4), (0, 4), (0, 7)];
         assert_eq!(poses[..7], between);
