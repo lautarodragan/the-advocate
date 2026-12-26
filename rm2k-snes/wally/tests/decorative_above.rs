@@ -128,6 +128,11 @@ fn game(dir: &Path, events: Value) -> (PathBuf, PathBuf) {
         let column = ((x % 72) / 24) as u8;
         [120 + 40 * column, 80, 40 + (py as u8 % 2) * 30, 255]
     });
+    // And a tree, which fills its pose: it sticks out of its cell.
+    write(&pictures.join("CharSet/Tree.png"), 288, 256, |x, y| {
+        let green = if (x / 4 + y / 4) % 2 == 0 { 90 } else { 150 };
+        [20, green, 30, 255]
+    });
     write(&pictures.join("CharSet/Shade.png"), 288, 256, |x, y| {
         let (px, py) = (x % 24, y % 32);
         if !(4..20).contains(&px) || py < 16 {
@@ -342,6 +347,44 @@ fn one_the_ram_left_out_is_painted_from_the_whole_map() {
     assert_eq!(map["decorative"], json!([]));
     assert_eq!(events(&map), events(&plain));
     assert!(drawn_tiles(&above) > drawn_tiles(&plain_above));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn one_on_the_hero_s_layer_past_its_cell_goes_in_two_if_nothing_else_draws_it() {
+    // A tree on the hero's layer: kept in the table it is a sprite, which who
+    // stands above it goes behind; left out, the rows of its cell go in the
+    // ground and what sticks up in the layer above, which does the same.
+    let dir = scratch("tree");
+    let placed = json!([{"id": 1, "x": 3, "y": 2, "pages": [page("Tree", 0, 1, 0)]}]);
+    let (dump, pictures) = game(&dir, placed);
+    let on = json!({"decorative": true});
+    let (kept, kept_above, kept_bg) = convert(&dir, &dump, &pictures, on);
+    assert_eq!(events(&kept), vec![0]);
+    assert_eq!(kept["decorative"], json!([]));
+    let on = json!({"decorative": true, "dropped_events": {"7": [1]}});
+    let (map, above, bg) = convert(&dir, &dump, &pictures, on);
+    assert_eq!(map["painted_trimmed"], json!([1]));
+    assert!(drawn_tiles(&above) > drawn_tiles(&kept_above));
+    assert_ne!(bg, kept_bg);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn when_not_all_of_those_fit_the_most_repeated_do() {
+    // Three left out, two of them the same roof, and room above for one
+    // drawing: the two are painted and the shade is not.
+    let dir = scratch("repeated");
+    let placed = json!([
+        {"id": 1, "x": 1, "y": 2, "pages": [page("Shade", 0, 2, 0)]},
+        {"id": 2, "x": 3, "y": 2, "pages": [page("Roof", 0, 2, 0)]},
+        {"id": 3, "x": 5, "y": 2, "pages": [page("Roof", 0, 2, 0)]},
+    ]);
+    let (dump, pictures) = game(&dir, placed);
+    let on = json!({"decorative": true, "dropped_events": {"7": [1, 2, 3]},
+                    "layouts": [[1024, 256, 2]]});
+    let (map, _, _) = convert(&dir, &dump, &pictures, on);
+    assert_eq!(map["painted_trimmed"], json!([2, 3]));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

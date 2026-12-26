@@ -228,6 +228,10 @@ pub struct MapRequest {
     /// above the hero are painted into the layer above even where it shares
     /// BG1, with no masks. See [`convert_fitting`].
     pub no_masks: bool,
+    /// Set by the conversion itself, never by the caller: what the RAM left out
+    /// is painted only if the map loses nothing for it, as the rest of the
+    /// decorations. See [`convert`].
+    pub decor_at_no_cost: bool,
     /// Set by the conversion itself, never by the caller: two of the
     /// characters' palettes become one while the map's own pictures have
     /// none left. See [`convert_fitting`].
@@ -389,6 +393,14 @@ thread_local! {
     /// [`layered_counts`].
     static LAYERED_COUNTS: std::cell::Cell<(usize, usize)> =
         const { std::cell::Cell::new((0, 0)) };
+    /// How the events the RAM left out went in the last time not all did,
+    /// since the last [`forget`]: whether before each CharSet's, and how many
+    /// drawings. A map is converted in many ways, and in most of them it is
+    /// the same and about as many: the next way is asked only that one, from
+    /// there. On a map past the tiles a tilemap entry names each try is a
+    /// minute.
+    static LEFT_OUT_IN: std::cell::Cell<Option<(bool, usize)>> =
+        const { std::cell::Cell::new(None) };
 }
 
 /// Empties what [`layered`] remembers: what a map's conversion answered is
@@ -398,6 +410,7 @@ thread_local! {
 fn forget() {
     LAYERED.with_borrow_mut(Vec::clear);
     LAYERED_COUNTS.set((0, 0));
+    LEFT_OUT_IN.set(None);
 }
 
 /// How many times the last map converted on this thread asked for its
@@ -550,14 +563,14 @@ fn lowering_costs(plain: &Layered, lowered: &Layered) -> Option<String> {
 /// more. The background's palette having new colours is not a change.
 ///
 /// With `decor` the background may merge colours too, but only as many of
-/// the ground's as [`GROUND_LOST_MAX`] pixels: the decoration brings
+/// the ground's as that says, in pixels: the decoration brings
 /// colours —a translucent water blended over every ground it stands on is
 /// a hundred of them—, the palette has what it has, and Adeleine merges the
 /// least visible. A ground that had merged colours already is not touched.
-fn same_split(without: &Converted, with: &Converted, decor: bool) -> bool {
+fn same_split(without: &Converted, with: &Converted, decor: Option<u64>) -> bool {
     same_but_the_background(without, with)
-        && if decor {
-            without.background.merges.is_empty() && ground_lost(without, with) <= GROUND_LOST_MAX
+        && if let Some(most) = decor {
+            without.background.merges.is_empty() && ground_lost(without, with) <= most
         } else {
             without.background.merges.len() == with.background.merges.len()
         }
@@ -577,11 +590,14 @@ fn same_split(without: &Converted, with: &Converted, decor: bool) -> bool {
 /// background's pixels and 33,394 of the layer above's, and with its tree
 /// tops above the hero and its shadows dithered, 56,240 and 33,785 —the
 /// shadows cover some of what it merged—. The sprites only get fewer.
+///
+/// `more` is what they may cost past that: see [`unseen_pixels`].
 fn decor_fits(
     request: &MapRequest,
     without: &Converted,
     with: &Converted,
     decor: &[Decoration],
+    more: u64,
 ) -> std::result::Result<(), &'static str> {
     let or = |fits: bool, why: &'static str| if fits { Ok(()) } else { Err(why) };
     // A mask is painted below the hero, and is weighed as one.
@@ -590,7 +606,7 @@ fn decor_fits(
         .any(|d| d.layer == crate::pieces::LAYER_ABOVE && !d.mask);
     if !above_the_hero && without.background.merges.is_empty() {
         return or(
-            same_split(without, with, true),
+            same_split(without, with, Some(GROUND_LOST_MAX + more)),
             "painted, they cost the ground its colours",
         );
     }
@@ -620,7 +636,19 @@ fn decor_fits(
     // whose rule never counted tiles: its loss is not this one's to judge.
     // Vampires Dawn's map 57 has 609 background tiles and 130 above before
     // any decoration, and the cartridge's layouts hold 544 and 128 at most.
-    let room = room(with) || !room(without);
+    //
+    // But what is let cost something may have more of it fused, counted below
+    // with the colours, and has to leave some layout that holds the layer
+    // above. Not on a map that fits as it is: one that no longer does gives up
+    // other things before its ground, as Vampires Dawn's 239 did its battle
+    // animation. One being fused to fit does not count as one: the count it
+    // aims at is a tile or two off, and is asked again —`fused_to_fit`—.
+    let as_it_is = room(without) && request.fuse_tiles.is_none();
+    let room = match (as_it_is, more) {
+        (true, _) => room(with),
+        (false, 0) => room(with) || !room(without),
+        (false, _) => past_the_ground(with, request).is_some(),
+    };
     or(
         without.way == with.way && pano(without) == pano(with),
         "painted, the panorama goes another way or loses colours",
@@ -629,10 +657,97 @@ fn decor_fits(
         room,
         "painted, the ground or the layer above pass every layout",
     )?;
+    // One that is a sprite if it is not painted is let what it always was: the
+    // ground's tiles are not counted.
+    let lost = match more {
+        0 => merged(with).saturating_sub(merged(without)),
+        _ => lost_more(request, without, with),
+    };
     or(
-        merged(with) <= merged(without) + GROUND_LOST_MAX,
+        lost <= GROUND_LOST_MAX + more,
         "painted, they cost the map its colours",
     )
+}
+
+/// The pixels of `decor` nobody sees if they are not painted: those of the
+/// events the console's RAM left out, which are drawn by nothing else.
+///
+/// **What painting one costs is held against what not painting it does.** One
+/// that stays an object keeps its colours there, and the ground owes it
+/// nothing. One left out is lost whole, every pixel of it, and a pixel that
+/// comes out in the colour nearest its own is less than one that does not come
+/// out: so painting them may merge as many pixels as they have. A town of
+/// Unterwegs in Düsterburg, 312, has two hundred trees left out, and lost them
+/// all for the shades of its ground.
+fn unseen_pixels<'a>(decor: impl IntoIterator<Item = &'a Decoration>) -> u64 {
+    let mut seen: HashSet<(i64, i64)> = HashSet::new();
+    for d in decor.into_iter().filter(|d| d.event.is_none()) {
+        let Some(pose) = d.frames.first() else {
+            continue;
+        };
+        // A place two of them cover is seen once.
+        for (at, _) in (pose.rgba.chunks_exact(4).enumerate()).filter(|(_, p)| p[3] != 0) {
+            let (x, y) = ((at % pose.width) as i64, (at / pose.width) as i64);
+            seen.insert((16 * d.x + x, 16 * d.y + y));
+        }
+    }
+    seen.len() as u64
+}
+
+/// `decor` by what they draw and on which layer, those that draw the most
+/// repeated first.
+fn by_drawing(decor: &[Decoration]) -> Vec<Vec<Decoration>> {
+    // One can be in two: see `Decoration::apart`.
+    let mut whole: BTreeMap<i32, Vec<&Decoration>> = BTreeMap::new();
+    for d in decor {
+        whole.entry(d.id).or_default().push(d);
+    }
+    let mut out: Vec<Vec<Vec<&Decoration>>> = Vec::new();
+    for parts in whole.into_values() {
+        let same = |o: &&mut Vec<Vec<&Decoration>>| {
+            o[0].len() == parts.len()
+                && o[0].iter().zip(&parts).all(|(a, b)| {
+                    a.layer == b.layer && a.translucent == b.translucent && a.frames == b.frames
+                })
+        };
+        match out.iter_mut().find(same) {
+            Some(all) => all.push(parts),
+            None => out.push(vec![parts]),
+        }
+    }
+    out.sort_by_key(|all| std::cmp::Reverse(all.len()));
+    let taken = out.into_iter();
+    taken
+        .map(|all| all.into_iter().flatten().cloned().collect())
+        .collect()
+}
+
+/// The pixels of the background that would be fused into others, by the tiles
+/// it has past the layout with the most room for it that holds the layer above;
+/// `None` if none holds that. A tile fused is one of the least repeated, so it
+/// is counted once.
+fn past_the_ground(c: &Converted, request: &MapRequest) -> Option<u64> {
+    if request.layouts.is_empty() {
+        return Some(0);
+    }
+    let above = c.above.tiles.len() / 32;
+    let layouts = layouts_for(c, request).into_iter();
+    let ground = layouts.filter(|l| l.2 >= above).map(|l| l.0).max()?;
+    let past = c.background.tiles.len().saturating_sub(64 * ground);
+    Some((past / tile_bytes(c) * 64) as u64)
+}
+
+/// The pixels `with` its decorations a map loses more than `without` them, to
+/// another colour or to another tile.
+fn lost_more(request: &MapRequest, without: &Converted, with: &Converted) -> u64 {
+    let lost = |c: &Converted| merged(c) + past_the_ground(c, request).unwrap_or(0);
+    lost(with).saturating_sub(lost(without))
+}
+
+/// What a conversion with decorations loses more than [`decor_fits`] lets any
+/// lose: what the ones before were let, which the next ones find spent.
+fn spent(request: &MapRequest, without: &Converted, with: &Converted) -> u64 {
+    lost_more(request, without, with).saturating_sub(GROUND_LOST_MAX)
 }
 
 /// The pixels a conversion merges into another colour, in both layers, as
@@ -804,7 +919,7 @@ fn bake_unless_split_moves(
         fuse_tiles,
         extra,
     )?;
-    if same_split(&without.converted, &with.converted, false) {
+    if same_split(&without.converted, &with.converted, None) {
         return Ok((with, baked));
     }
     notes.push(note(format!(
@@ -1545,7 +1660,7 @@ fn posed_fit(
         // memory, and the layer above fewer palettes, if neither merges
         // anything more for it.
         let spills = set.iter().any(|p| p.spill.is_some());
-        let split = same_split(&layers.converted, &with.converted, false)
+        let split = same_split(&layers.converted, &with.converted, None)
             || (spills && only_the_split_moved(&layers.converted, &with.converted));
         if fits
             && with.converted.way == layers.converted.way
@@ -1894,6 +2009,9 @@ pub struct Whole {
     /// How many distinct cells of the background were fused to fit: see
     /// `Drawn::fused` in [`crate::layers`].
     pub fused: usize,
+    /// Whether some event the RAM left out was painted where not all the
+    /// decorations went in at no cost.
+    pub decor_at_a_cost: bool,
 }
 
 /// What a conversion tells of itself besides what it answers: what
@@ -1958,7 +2076,42 @@ pub struct Final {
 /// which share the bank with it: where those leave it no room the map goes with
 /// its own, if so it has it. Every map has a copy of the ones that can run
 /// there, and most never do; what `hud` names is read all the time.
+///
+/// **And one that fits as it is gives nothing up to paint what the RAM left
+/// out**: if painting those at a cost —see [`unseen_pixels`]— leaves it without
+/// something, it is converted painting only what costs it nothing. Vampires
+/// Dawn's 239 lost its battle animation for seventeen pieces of a town. One
+/// whose ground has to be fused, or that loses nothing more, keeps them.
 pub fn convert(game: &Game, request: &MapRequest) -> Result<Whole> {
+    let done = convert_with_theirs(game, request)?;
+    let kinds = |w: &Whole| -> BTreeSet<&'static str> {
+        let lost = losses(&w.notes, &w.dressed, request.rain_falls);
+        lost.into_iter().map(|(kind, _)| kind).collect()
+    };
+    let lost = kinds(&done);
+    if !done.decor_at_a_cost || done.fused > 0 || lost.is_empty() {
+        return Ok(done);
+    }
+    let request = MapRequest {
+        decor_at_no_cost: true,
+        ..request.clone()
+    };
+    let mut plain = convert_with_theirs(game, &request)?;
+    let more: Vec<&str> = lost.difference(&kinds(&plain)).copied().collect();
+    if more.is_empty() || plain.fused > 0 || !has_room(&plain, &request) {
+        return Ok(done);
+    }
+    plain.notes.push(note(format!(
+        "  map {}: of its events the RAM left out only the ones that cost it nothing are painted: with more it \
+         loses {}",
+        request.map,
+        more.join(", ")
+    )));
+    Ok(plain)
+}
+
+/// [`convert`], but for what painting the events the RAM left out costs it.
+fn convert_with_theirs(game: &Game, request: &MapRequest) -> Result<Whole> {
     request
         .journal
         .asked
@@ -3869,6 +4022,8 @@ fn strategies_of(
         no_masks,
         small_tiles,
         journal,
+        // What it goes without is said by the decorations' own answer.
+        decor_at_no_cost: _,
         // What it changes for something else: colours, a picture's place, and
         // room for what the project puts first.
         hud_kept: _,
@@ -4107,6 +4262,7 @@ fn convert_unsaid(
                 baked: &baked,
                 map: &map,
                 dropped: false,
+                apart: false,
             },
         )?;
         // And the ones the console's RAM left out, which the converter
@@ -4133,9 +4289,10 @@ fn convert_unsaid(
                     baked: &none,
                     map: &map,
                     dropped: true,
+                    apart: !request.decor_at_no_cost,
                 },
             )?);
-            wanted.sort_by_key(|d| (d.layer, d.y, d.x, d.id));
+            wanted.sort_by_key(Decoration::order);
         }
         wanted
     } else {
@@ -4350,6 +4507,7 @@ fn convert_unsaid(
     }
     said.insert(Strategy::OpaqueTiles, answer);
     let mut kept_decor: Vec<Decoration> = Vec::new();
+    let mut decor_at_a_cost = false;
     let reference = if wanted_decor.is_empty() {
         None
     } else {
@@ -4433,12 +4591,13 @@ fn convert_unsaid(
         wanted_decor.into_iter().partition(|d| d.shade);
     // What painting them said no with, for the report.
     let mut unpainted: BTreeMap<&'static str, Vec<i32>> = BTreeMap::new();
-    let asked_decor: Vec<i32> = wanted_decor.iter().map(|d| d.id).collect();
+    let asked_decor: BTreeSet<i32> = wanted_decor.iter().map(|d| d.id).collect();
     if let (false, Some(reference)) = (wanted_decor.is_empty(), reference) {
         // One that does not convert at all —the layer above past what any
         // layout holds, a panorama with no way left— does not fit either.
         let attempt = |decor: &[Decoration],
-                       baked: &Baked|
+                       baked: &Baked,
+                       more: u64|
          -> Result<std::result::Result<Layered, &'static str>> {
             let with = layered(
                 game,
@@ -4452,7 +4611,9 @@ fn convert_unsaid(
             );
             Ok(match with {
                 Err(_) => Err("painted, the map's layers do not convert"),
-                Ok(w) => decor_fits(request, &reference.converted, &w.converted, decor).map(|()| w),
+                Ok(w) => {
+                    decor_fits(request, &reference.converted, &w.converted, decor, more).map(|()| w)
+                }
             })
         };
         // Translucent ones blended first, and if that does not fit, dithered
@@ -4476,7 +4637,7 @@ fn convert_unsaid(
         };
         let mut done = false;
         for (k, stage) in stages.iter().enumerate() {
-            if let Ok(with) = attempt(stage, &baked)? {
+            if let Ok(with) = attempt(stage, &baked, 0)? {
                 if translucent && (k > 0 || four_bits) {
                     notes.push(lost("translucent-dithered", vec![], format!(
                         "  map {id}: the translucent decorative events are dithered: blended against their cells they cost the ground too many colours"
@@ -4490,57 +4651,130 @@ fn convert_unsaid(
         }
         let wanted_decor = stages[stages.len() - 1].clone();
         if !done {
+            let dropped = wanted_decor.iter().filter(|d| d.event.is_none());
+            let dropped: Vec<Decoration> = dropped.cloned().collect();
+            // `group` with the ones already in: what it may cost past them is
+            // what those of it nothing else draws are.
+            let add = |kept: &mut Vec<Decoration>, now: &mut Layered, group: &[Decoration]| {
+                let more = if request.decor_at_no_cost {
+                    0
+                } else {
+                    spent(request, &reference.converted, &now.converted) + unseen_pixels(group)
+                };
+                let mut trial = kept.clone();
+                trial.extend(group.iter().cloned());
+                trial.sort_by_key(Decoration::order);
+                attempt(&trial, &baked, more).map(|with| {
+                    with.map(|with| {
+                        *kept = trial;
+                        *now = with;
+                    })
+                })
+            };
+            // The ones the RAM left out that are not in yet, as many as go in,
+            // by what they draw and the most repeated first: it leaves the
+            // fewest out for the tiles they take. A town of Unterwegs in
+            // Düsterburg, 312, has 150 trees over the hero, and the layer above
+            // has not room for them all.
+            let last = LEFT_OUT_IN.get().filter(|_| !request.decor_at_no_cost);
+            let some = |kept: &mut Vec<Decoration>, now: &mut Layered| -> Result<usize> {
+                if request.decor_at_no_cost {
+                    return Ok(0);
+                }
+                let out = |d: &&Decoration| !kept.iter().any(|k| k.id == d.id);
+                let left: Vec<Decoration> = dropped.iter().filter(out).cloned().collect();
+                let drawings = by_drawing(&left);
+                let before = (kept.clone(), now.clone());
+                let (mut fit, mut past) = (0, drawings.len() + 1);
+                while past - fit > 1 {
+                    let half = match last {
+                        Some((_, n)) if fit < n && n < past => n,
+                        Some((_, n)) if fit == n && n > 0 => n + 1,
+                        _ => (fit + past) / 2,
+                    };
+                    let mut with = before.clone();
+                    match add(&mut with.0, &mut with.1, &drawings[..half].concat())? {
+                        Ok(()) => {
+                            (*kept, *now) = with;
+                            fit = half;
+                        }
+                        Err(_) => past = half,
+                    }
+                }
+                Ok(fit)
+            };
+            let mut unmet: BTreeMap<&'static str, Vec<i32>> = BTreeMap::new();
             // The ones the console's RAM left out first, alone: unpainted
             // they are not drawn at all, where the others stay objects.
             // Vampires Dawn's map 6 has 30 decorations that do not fit
             // together, and the RAM leaves out three of them, which until
             // they were taken as decorations it left out from a group drawn
             // into the background anyway.
-            let dropped: Vec<Decoration> = wanted_decor
-                .iter()
-                .filter(|d| d.event.is_none())
-                .cloned()
-                .collect();
-            if !dropped.is_empty() && dropped.len() < wanted_decor.len() {
-                match attempt(&dropped, &baked)? {
-                    Ok(with) => {
-                        kept_decor = dropped;
-                        layers = with;
-                    }
-                    Err(why) => {
-                        let ids = dropped.iter().map(|d| d.id);
-                        unpainted.entry(why).or_default().extend(ids);
+            let mut first = (Vec::new(), layers.clone());
+            let all = match add(&mut first.0, &mut first.1, &dropped)? {
+                Ok(()) => true,
+                Err(why) => {
+                    unmet.insert(why, dropped.iter().map(|d| d.id).collect());
+                    false
+                }
+            };
+            // Then each CharSet's; and if the ones left out did not all go in,
+            // as many of them as do, after those or before: what is painted
+            // first takes the room, and which is better is a matter of the map.
+            let mut best: Option<(u64, (bool, usize), Vec<Decoration>, Layered)> = None;
+            for before in [false, true] {
+                if before && (all || request.decor_at_no_cost) {
+                    break;
+                }
+                if !all && last.is_some_and(|(so, _)| so != before) {
+                    continue;
+                }
+                let (mut kept, mut now) = first.clone();
+                let mut fit = 0;
+                if before {
+                    fit = some(&mut kept, &mut now)?;
+                }
+                let mut groups: BTreeMap<&str, Vec<Decoration>> = BTreeMap::new();
+                for d in wanted_decor
+                    .iter()
+                    .filter(|d| !kept.iter().any(|k| k.id == d.id))
+                {
+                    groups.entry(d.sheet.as_str()).or_default().push(d.clone());
+                }
+                let mut order: Vec<(&str, Vec<Decoration>)> = groups.into_iter().collect();
+                order.sort_by_key(|(name, ds)| (std::cmp::Reverse(ds.len()), *name));
+                for (_, group) in order {
+                    if let Err(why) = add(&mut kept, &mut now, &group)? {
+                        unmet
+                            .entry(why)
+                            .or_default()
+                            .extend(group.iter().map(|d| d.id));
                     }
                 }
-            }
-            let mut groups: BTreeMap<&str, Vec<&Decoration>> = BTreeMap::new();
-            for d in wanted_decor
-                .iter()
-                .filter(|d| !kept_decor.iter().any(|k| k.id == d.id))
-            {
-                groups.entry(d.sheet.as_str()).or_default().push(d);
-            }
-            let mut order: Vec<(&str, Vec<&Decoration>)> = groups.into_iter().collect();
-            order.sort_by_key(|(name, ds)| (std::cmp::Reverse(ds.len()), *name));
-            for (_, group) in order {
-                let ids: Vec<i32> = group.iter().map(|d| d.id).collect();
-                let mut trial = kept_decor.clone();
-                trial.extend(group.into_iter().cloned());
-                trial.sort_by_key(|d| (d.layer, d.y, d.x, d.id));
-                match attempt(&trial, &baked)? {
-                    Ok(with) => {
-                        kept_decor = trial;
-                        layers = with;
-                    }
-                    Err(why) => unpainted.entry(why).or_default().extend(ids),
+                if !before && !all {
+                    fit = some(&mut kept, &mut now)?;
+                }
+                let seen = unseen_pixels(&kept);
+                if best.as_ref().is_none_or(|(most, ..)| seen > *most) {
+                    best = Some((seen, (before, fit), kept, now));
                 }
             }
+            if let Some((_, how, kept, now)) = best {
+                if !all && !request.decor_at_no_cost {
+                    LEFT_OUT_IN.set(Some(how));
+                }
+                kept_decor = kept;
+                layers = now;
+            }
+            unpainted = unmet;
+            decor_at_a_cost = kept_decor.iter().any(|d| d.event.is_none());
         }
-        if kept_decor.len() < wanted_decor.len() {
+        let ids = |of: &[Decoration]| of.iter().map(|d| d.id).collect::<BTreeSet<i32>>().len();
+        let (kept, wanted) = (ids(&kept_decor), ids(&wanted_decor));
+        if kept < wanted {
             notes.push(note(format!(
-                "  map {id}: {} of {} decorative event(s) moved the background's CGRAM split, so they are drawn",
-                wanted_decor.len() - kept_decor.len(),
-                wanted_decor.len()
+                "  map {id}: {} of {wanted} decorative event(s) moved the background's CGRAM split, so they are drawn",
+                wanted - kept,
             )));
         }
     }
@@ -4584,7 +4818,7 @@ fn convert_unsaid(
             // that takes BG3. See `layers::shaded`.
             let mut trial = kept_decor.clone();
             trial.extend(shades.iter().cloned());
-            trial.sort_by_key(|d| (d.layer, d.y, d.x, d.id));
+            trial.sort_by_key(Decoration::order);
             match layered(
                 game,
                 id,
@@ -5465,6 +5699,7 @@ fn convert_unsaid(
             ..Told::default()
         },
         fused,
+        decor_at_a_cost,
         layers: Final {
             panorama: layers.drawn.panorama.clone(),
             converted: Rc::unwrap_or_clone(layers.converted),
@@ -5504,7 +5739,7 @@ fn convert_unsaid(
             .chain(
                 kept_decor
                     .iter()
-                    .filter(|d| d.event.is_none())
+                    .filter(|d| d.event.is_none() && !d.head)
                     .map(|d| d.id),
             )
             .collect(),
@@ -7099,6 +7334,7 @@ pub fn left_out(game: &Game, request: &MapRequest, error: Option<&Bad>) -> Resul
         baked: &baked,
         map: &map,
         dropped: false,
+        apart: false,
     };
     let switches = game.names("switches");
     let variables = game.names("variables");
