@@ -31,8 +31,8 @@ from PIL import Image
 from rm2k_snes_harness.game import current
 
 from play import TITLE_HEADROOM, step, talk, with_the_stores
-from screens import (compare, distinct_pixels, press, text_settled,
-                     transition, whole)
+from screens import (compare, distinct_pixels, press, settled,
+                     text_settled, transition, whole)
 
 TONIC, ZITHER, ACORN = 291, 299, 300
 GOLD = 500
@@ -196,6 +196,36 @@ def test_buy_with_the_list_scrolled(core):
     check(3, 2, "run-up")
 
 
+def test_the_money_leaves_the_frame_alone(core):
+    """The gold, on the message's line, and the total, in the list's window,
+    with a term as long as `Window_Gold` has room for, " Coins": RM2k's
+    `DrawCurrencyValue` ends it at the window's inner edge, so the frame to
+    its right is the one the same window has on a screen without money. Red
+    until 2026-12-26: the term started at a fixed place, with room for some
+    two letters, and went over the frame and off the screen."""
+    sess = at_the_pedlar(core)
+
+    def frame(top, bottom):
+        return settled(sess).convert("RGB").crop((248, top, 256, bottom))
+
+    message, wares = (192, 224), (48, 144)
+    press(sess, "a", 8)
+    gold_there = frame(*message)
+    press(sess, "a", 8)
+    total_there = frame(*wares)
+    press(sess, "a", 8)                 # bought: that window goes empty
+    assert sess.byte("comp_col") == sess.symbol("TI_BOUGHT")
+    assert not distinct_pixels(total_there, frame(*wares)), (
+        "the total goes over its window's frame")
+    sess.console.run(sess.symbol("TI_SECOND"))
+    press(sess, "b", 8)
+    press(sess, "down", 8)
+    press(sess, "a", 8)                 # Sell, which shows no gold
+    assert sess.byte("comp_col") == sess.symbol("TI_SELL")
+    assert not distinct_pixels(gold_there, frame(*message)), (
+        "the gold goes over its window's frame")
+
+
 # --- frame by frame ----------------------------------------------------------
 
 # From taro, on 2026-11-22, playing A Blurred Line: going from one of the
@@ -207,11 +237,13 @@ def test_buy_with_the_list_scrolled(core):
 # its name, the button, and in how many frames the screen after is whole,
 # counted from the press. Measured on 2026-11-30 in snes9x and bsnes. They
 # are ceilings: a change that makes a screen arrive later is a regression,
-# and one that makes it earlier lowers them.
+# and one that makes it earlier lowers them. To how many was four until
+# 2026-12-26, when the currency went from "G" to " Coins": five more letters
+# to typeset after the total, with the same tools.
 TRANSITIONS = (
     ("main-to-buy", "a", 13),
     ("buy-down", "down", 5),
-    ("buy-to-how-many", "a", 4),
+    ("buy-to-how-many", "a", 5),
     ("how-many-to-buy", "b", 7),
     ("buy-to-main", "b", 5),
     ("main-down", "down", 1),
