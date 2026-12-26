@@ -126,6 +126,22 @@ impl Game {
             .collect())
     }
 
+    /// The names of a section of the database, by id: what somebody looks a
+    /// switch or a variable up by. Empty if the dump has no such section.
+    pub fn names(&self, section: &str) -> BTreeMap<i32, String> {
+        #[derive(serde::Deserialize)]
+        struct Named {
+            id: i32,
+            #[serde(default)]
+            name: String,
+        }
+        let read = || -> std::result::Result<Vec<Named>, ditto::lcf::Error> {
+            Dump::open(&self.data)?.section(section)
+        };
+        let named = read().unwrap_or_default();
+        named.into_iter().map(|n| (n.id, n.name)).collect()
+    }
+
     /// The database's terrains.
     pub fn terrains(&self) -> Result<Vec<ditto::schema::Terrain>> {
         let dump = Dump::open(&self.data).map_err(answer)?;

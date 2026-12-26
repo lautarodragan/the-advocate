@@ -95,6 +95,15 @@ impl Piece {
 /// The map's common events' commands, by id: what a `CallEvent` reaches.
 pub type Commons = BTreeMap<i32, Vec<(i32, Vec<i32>)>>;
 
+/// Whether running event `e`'s pages can reach common event `common`; a call
+/// by a variable may.
+pub(crate) fn may_call(events: &[Event], e: usize, commons: &Commons, common: i32) -> bool {
+    let calls = |(code, params): &(i32, Vec<i32>)| {
+        *code == CALL_EVENT && params.starts_with(&[CALL_COMMON, common])
+    };
+    reached(events, e, commons).is_none_or(|all| all.into_iter().any(calls))
+}
+
 /// What running event `e`'s pages can reach: their own commands, and those
 /// of every common event and map event page a call among them reaches, and
 /// theirs. `None` if a call by a variable reaches what nobody can say.

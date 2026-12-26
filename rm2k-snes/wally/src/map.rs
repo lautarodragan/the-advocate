@@ -13,7 +13,7 @@ use crate::background::layers::MAX_TILES;
 use crate::background::Converted;
 use crate::baking::{self, bakeable};
 use crate::bands::{band_palette, BandColors};
-use crate::decor::{self, Decoration};
+use crate::decor::{self, Decoration, Obstacle};
 use crate::events::{
     changes_graphic, collect_npcs, dressed_by_routes, events, follow_facing, follow_steps, Event,
 };
@@ -21,6 +21,9 @@ use crate::fail::{Bad, Result};
 use crate::game::Game;
 use crate::layers::{self as stage_layers, Settled};
 use crate::moves::{moves, seen_poses, walks_by_itself, Animate, Moves, ScannedPage};
+use crate::report::{
+    self, Answer, Attempt, Drawing, Journal, Measured, Refusal, Said, Step, Strategy, Tiles,
+};
 use crate::request::LayersRequest;
 use crate::sheets::Drawer;
 use crate::sprites::bank::{build_characters, pose_bank, Slot, SlotPose};
@@ -284,6 +287,10 @@ pub struct MapRequest {
     /// [`crate::posed::shift_into_the_cell`]—. 0 when the request does not
     /// say: only the ones that already fit.
     pub baked_events_nudge: i32,
+    /// What the conversion writes down as it goes, for a map that ends up not
+    /// fitting: see [`crate::report`]. Its own, never the caller's, and shared
+    /// by every request it makes out of this one.
+    pub journal: Rc<Journal>,
 }
 
 /// What a map converted for [`MapRequest::hud`] keeps for it.
@@ -549,7 +556,7 @@ fn same_split(without: &Converted, with: &Converted, decor: bool) -> bool {
         }
 }
 
-/// Whether the decorations `decor` fit, painted.
+/// Whether the decorations `decor` fit, painted, or why not.
 ///
 /// On a map that merges no colour and with all of them below the hero,
 /// [`same_split`], as it always was. Otherwise —some above the hero, which
@@ -568,13 +575,17 @@ fn decor_fits(
     without: &Converted,
     with: &Converted,
     decor: &[Decoration],
-) -> bool {
+) -> std::result::Result<(), &'static str> {
+    let or = |fits: bool, why: &'static str| if fits { Ok(()) } else { Err(why) };
     // A mask is painted below the hero, and is weighed as one.
     let above_the_hero = decor
         .iter()
         .any(|d| d.layer == crate::pieces::LAYER_ABOVE && !d.mask);
     if !above_the_hero && without.background.merges.is_empty() {
-        return same_split(without, with, true);
+        return or(
+            same_split(without, with, true),
+            "painted, they cost the ground its colours",
+        );
     }
     let pano = |c: &Converted| c.panorama.as_ref().map(|p| (p.kept, p.tiles.len()));
     let room = |c: &Converted| {
@@ -603,10 +614,18 @@ fn decor_fits(
     // Vampires Dawn's map 57 has 609 background tiles and 130 above before
     // any decoration, and the cartridge's layouts hold 544 and 128 at most.
     let room = room(with) || !room(without);
-    without.way == with.way
-        && room
-        && pano(without) == pano(with)
-        && merged(with) <= merged(without) + GROUND_LOST_MAX
+    or(
+        without.way == with.way && pano(without) == pano(with),
+        "painted, the panorama goes another way or loses colours",
+    )?;
+    or(
+        room,
+        "painted, the ground or the layer above pass every layout",
+    )?;
+    or(
+        merged(with) <= merged(without) + GROUND_LOST_MAX,
+        "painted, they cost the map its colours",
+    )
 }
 
 /// The pixels a conversion merges into another colour, in both layers, as
@@ -804,6 +823,7 @@ fn painted_pieces(
     rows: &[(i32, i32)],
     starts: &[(i32, i32)],
     notes: &mut Vec<Note>,
+    said: &mut Said,
 ) -> Result<Option<Vec<crate::pieces::Piece>>> {
     let id = request.map;
     let raw = game.map(id)?;
@@ -832,6 +852,7 @@ fn painted_pieces(
         notes.push(note(format!(
             "  map {id}: the still pieces are not painted into it: {why}"
         )));
+        said.insert(Strategy::Painted, Answer::not_here(why));
         return Ok(None);
     }
     let chipset = game.chipset(raw.chipset_id)?;
@@ -858,6 +879,14 @@ fn painted_pieces(
         .cloned()
         .collect();
     let (mut pieces, not) = crate::pieces::select(drawer, events, &candidates, &wants, false)?;
+    let mut answer = Answer {
+        took: pieces.iter().map(|p| p.id).collect(),
+        ..Answer::default()
+    };
+    for (why, who) in &not {
+        answer.refuse(*why, who.iter().copied());
+    }
+    said.insert(Strategy::Painted, answer);
     let reasons = |not: &BTreeMap<&str, Vec<i32>>| {
         not.iter()
             .map(|(why, ids)| format!("{} {why}", ids.len()))
@@ -932,16 +961,22 @@ fn group_events(
     extra: &mut Extra,
     layers: &mut Layered,
     notes: &mut Vec<Note>,
+    said: &mut Said,
     starts: &[(i32, i32)],
 ) -> Result<Vec<crate::group::Group>> {
     let id = request.map;
     let taken: BTreeSet<usize> = baked.keys().chain(gone.iter()).copied().collect();
-    let Some((stills, seen)) = stills(game, request, layers, extra, taken, starts)? else {
-        return Ok(Vec::new());
+    let (stills, seen) = match stills(game, request, layers, extra, taken, starts)? {
+        Ok(stills) => stills,
+        Err(why) => {
+            said.insert(Strategy::Grouped, Answer::not_here(why));
+            return Ok(Vec::new());
+        }
     };
     // Over a panorama that shows, every cell would have to hide it: not
     // asked yet of a group.
     if seen {
+        said.insert(Strategy::Grouped, Answer::not_here("its panorama shows"));
         return Ok(Vec::new());
     }
     let width = stills.width;
@@ -1013,6 +1048,16 @@ fn group_events(
             ids(who)
         )));
     }
+    let mut answer = if crate::posed::named(events, &stills.commands).is_none() {
+        Answer::not_here(crate::posed::NAMES_ANYONE)
+    } else if groups.is_empty() && not.is_empty() {
+        Answer::not_here("no two still events drawn past their cells share one condition")
+    } else {
+        Answer::default()
+    };
+    for (why, who) in &not {
+        answer.refuse(*why, who.iter().copied());
+    }
     // The most numerous first, each on top of the ones kept, against the
     // map without any.
     groups.sort_by_key(|g| std::cmp::Reverse(g.members.len()));
@@ -1049,6 +1094,9 @@ fn group_events(
             left_over.extend(group.ids());
         }
     }
+    answer.refuse(PAST_THE_MAP, left_over.iter().copied());
+    answer.took = kept.iter().flat_map(|g| g.ids()).collect();
+    said.insert(Strategy::Grouped, answer);
     if !left_over.is_empty() {
         notes.push(note(format!(
             "  map {id}: {} still event(s) of a group stay objects: drawn into the background they \
@@ -1125,6 +1173,7 @@ fn posed_events(
     extra: &mut Extra,
     layers: &mut Layered,
     notes: &mut Vec<Note>,
+    said: &mut Said,
     starts: &[(i32, i32)],
     grouped: &Grouped,
 ) -> Result<Vec<crate::posed::Posed>> {
@@ -1134,8 +1183,12 @@ fn posed_events(
         .chain(&grouped.members)
         .copied()
         .collect();
-    let Some((stills, seen)) = stills(game, request, layers, extra, taken, starts)? else {
-        return Ok(Vec::new());
+    let (stills, seen) = match stills(game, request, layers, extra, taken, starts)? {
+        Ok(stills) => stills,
+        Err(why) => {
+            said.insert(Strategy::Still, Answer::not_here(why));
+            return Ok(Vec::new());
+        }
     };
     let width = stills.width;
     let (mut wanted, mut not) =
@@ -1152,7 +1205,7 @@ fn posed_events(
         });
     }
     posed_fit(
-        game, request, baked, decor, extra, layers, notes, wanted, not,
+        game, request, baked, decor, extra, layers, notes, said, wanted, not,
     )
 }
 
@@ -1207,7 +1260,7 @@ struct Grouped {
 }
 
 /// Whether the map's still events may be drawn into its background, and
-/// what that reads of it, with whether a panorama shows: `None` if not.
+/// what that reads of it, with whether a panorama shows: why, if not.
 /// `taken` are the events already out of the table of drawn ones.
 fn stills(
     game: &Game,
@@ -1216,16 +1269,33 @@ fn stills(
     extra: &Extra,
     taken: BTreeSet<usize>,
     starts: &[(i32, i32)],
-) -> Result<Option<(Stills, bool)>> {
+) -> Result<std::result::Result<(Stills, bool), &'static str>> {
     let (seen, over) = over_the_panorama(layers, extra);
-    if !request.posed
-        || !game.map_pictures.is_empty()
-        || (seen && !(request.posed_over_panoramas && over))
-    {
-        return Ok(None);
+    if !request.posed {
+        return Ok(Err(if game.map(request.map)?.scroll_type.to_i32() != 0 {
+            "the map loops, and the console builds its cells elsewhere"
+        } else {
+            NOT_ASKED
+        }));
     }
-    Ok(Some((read_stills(game, request, taken, starts)?, seen)))
+    if !game.map_pictures.is_empty() {
+        return Ok(Err("pictures are drawn into the map"));
+    }
+    if seen && !request.posed_over_panoramas {
+        return Ok(Err(
+            "its panorama shows, and the project does not ask for it there",
+        ));
+    }
+    if seen && !over {
+        return Ok(Err(
+            "its panorama shows, and goes in a way that has no cells for them",
+        ));
+    }
+    Ok(Ok((read_stills(game, request, taken, starts)?, seen)))
 }
+
+/// What a strategy that is a project's choice says where it is not chosen.
+const NOT_ASKED: &str = "the project does not ask for it here";
 
 /// Whether the map's panorama is seen, and if it is, whether a still event
 /// can be drawn into the background over it: see [`stills`].
@@ -1420,6 +1490,7 @@ fn posed_fit(
     extra: &mut Extra,
     layers: &mut Layered,
     notes: &mut Vec<Note>,
+    said: &mut Said,
     wanted: Vec<crate::posed::Posed>,
     mut not: BTreeMap<&'static str, Vec<i32>>,
 ) -> Result<Vec<crate::posed::Posed>> {
@@ -1599,15 +1670,26 @@ fn posed_fit(
             ids(&mut left.iter().copied())
         )));
     }
+    let mut answer = Answer {
+        took: kept.iter().map(|p| p.id).collect(),
+        ..Answer::default()
+    };
+    answer.refuse(PAST_THE_MAP, left);
     for (why, who) in &not {
         notes.push(note(format!(
             "  map {id}: {} event(s) stay objects, {why}: {}",
             who.len(),
             ids(&mut who.iter().copied())
         )));
+        answer.refuse(*why, who.iter().copied());
     }
+    said.insert(Strategy::Still, answer);
     Ok(kept)
 }
+
+/// Why an event the rules let through is not drawn into the map.
+const PAST_THE_MAP: &str =
+    "drawn into the ground they move its colours, or its tiles past every layout";
 
 /// The open cell nearest the centre of the map —open on all four sides and
 /// without an event—; the geometric centre in a map with none, which is a
@@ -1797,9 +1879,27 @@ pub struct Whole {
     /// The still events that lose colours as objects and the background
     /// could take: see [`suggest`].
     pub suggested: answer::Suggested,
+    /// What the strategies that draw events into the map did, and what its
+    /// layers and its sprites are: see [`crate::report`].
+    pub told: Told,
     /// How many distinct cells of the background were fused to fit: see
     /// `Drawn::fused` in [`crate::layers`].
     pub fused: usize,
+}
+
+/// What a conversion tells of itself besides what it answers: what
+/// `convert_with` hands to the [`Journal`].
+#[derive(Default)]
+pub struct Told {
+    said: Said,
+    steps: Vec<Step>,
+    drawings: Vec<Drawing>,
+    /// The events painted into the layer above the hero, by RM2k id.
+    above: Vec<i32>,
+    pictures: usize,
+    animation: usize,
+    /// The sprite tiles with a single slot of a cache none fits in.
+    one_slot: Option<usize>,
 }
 
 /// The final layers and their blocks.
@@ -1846,6 +1946,10 @@ pub struct Final {
 /// its own, if so it has it. Every map has a copy of the ones that can run
 /// there, and most never do; what `hud` names is read all the time.
 pub fn convert(game: &Game, request: &MapRequest) -> Result<Whole> {
+    request
+        .journal
+        .asked
+        .set((pictures_asked(&request.picture), request.battle_animation));
     let done = convert_keeping_hud(game, request)?;
     let with_theirs = |w: &Whole| {
         w.objects
@@ -2125,6 +2229,7 @@ fn four_bits(game: &Game, request: &MapRequest, mut done: Whole) -> Result<Whole
     let id = request.map;
     let listed = request.four_bits_asked;
     let left = |mut done: Whole, why: &str| {
+        request.journal.skip(Strategy::FourBits, why);
         if listed {
             done.notes.push(note(format!(
                 "  map {id}: WARNING, the project asks for its ground at 4 bits, and it stays at \
@@ -2211,6 +2316,8 @@ fn convert_at_its_depth(game: &Game, request: &MapRequest) -> Result<Whole> {
     let id = request.map;
     let mut big = convert_whole(game, request)?;
     if big.tile_events.is_empty() {
+        let why = "no event that takes a slot is drawn with a ChipSet tile";
+        request.journal.skip(Strategy::SmallTiles, why);
         return Ok(big);
     }
     let count = big.tile_events.len();
@@ -2875,6 +2982,14 @@ fn convert_as_they_fit(game: &Game, request: &MapRequest) -> Result<Whole> {
         return first_if_unreached(game, request, plain, Mode::Plain, fitting);
     }
     let looks = plain.moves.looks;
+    let journal = &request.journal;
+    if request.picture.is_none() {
+        let why = "it draws no small picture";
+        journal.skip(Strategy::WithoutPictures, why);
+        journal.skip(Strategy::FewerPictures, why);
+        let why = "a map gives its masks up only to keep its small pictures, and it draws none";
+        journal.skip(Strategy::WithoutMasks, why);
+    }
     // A map that fits no layout **with its pictures** is converted again
     // without them, before anything else: the pictures are what came last,
     // and they are the one thing whose absence the map survives —their
@@ -2895,6 +3010,14 @@ fn convert_as_they_fit(game: &Game, request: &MapRequest) -> Result<Whole> {
             ..request.clone()
         };
         let mut dropped = None;
+        if request.picture_title.is_none() {
+            let why = "none of its small pictures can go without the others: none is a title";
+            journal.skip(Strategy::FewerPictures, why);
+        }
+        if plain.masks.is_empty() {
+            let why = "no event painted above the hero is kept as a mask";
+            journal.skip(Strategy::WithoutMasks, why);
+        }
         if let Some(done) = slots_with_pictures(game, request)? {
             let alone = convert_fitting(game, &without)?;
             if no_bigger(&done, &alone) {
@@ -3091,6 +3214,9 @@ fn convert_as_they_fit(game: &Game, request: &MapRequest) -> Result<Whole> {
             ));
             return Ok(done);
         }
+    } else {
+        let why = "no page of it shows a battle animation";
+        journal.skip(Strategy::WithoutAnimations, why);
     }
     let worst = if shares { shared } else { plain };
     // The very last: the background has more distinct tiles than any layout
@@ -3121,6 +3247,8 @@ fn convert_as_they_fit(game: &Game, request: &MapRequest) -> Result<Whole> {
             if let Some(done) = fused_to_fit(game, request, room, veiled)? {
                 return Ok(done);
             }
+        } else {
+            journal.skip(Strategy::Fused, not_fusable(&cached, request));
         }
     }
     Ok(worst)
@@ -3272,6 +3400,8 @@ fn fewer_still_animations(
     looks: usize,
 ) -> Result<Option<Whole>> {
     if looks == 0 {
+        let why = "no still event animates";
+        request.journal.skip(Strategy::FewerAnimated, why);
         return Ok(None);
     }
     let fitting = |k: usize| -> Result<Option<Whole>> {
@@ -3329,6 +3459,23 @@ fn fusable(done: &Whole, request: &MapRequest) -> Option<usize> {
         .max()
 }
 
+/// Why [`fusable`] has nothing for `done`, the conversion with the fewest
+/// sprites.
+fn not_fusable(done: &Whole, request: &MapRequest) -> String {
+    let above = done.layers.converted.above.tiles.len() / 32;
+    let room = layouts_for(&done.layers.converted, request);
+    let most = room.iter().map(|l| l.2).max().unwrap_or(0);
+    if above > most {
+        format!(
+            "its layer above the hero is {above} tiles and no layout has more than {most} for it, \
+             however few the ground's"
+        )
+    } else {
+        "no layout holds its sprites and its layer above the hero, however few the ground's tiles"
+            .to_string()
+    }
+}
+
 /// Bytes of a tile of the map's ground: at 4 bits two go in a layout's unit.
 fn tile_bytes(converted: &Converted) -> usize {
     converted.background.bpp * 8
@@ -3375,30 +3522,60 @@ fn fits(done: &Whole, layouts: &[(usize, usize, usize)]) -> bool {
 /// gets one of the panorama's for its mode that hold its panorama's tiles;
 /// any other, the request's.
 fn layouts_for(converted: &Converted, request: &MapRequest) -> Vec<(usize, usize, usize)> {
+    let (behind, rooms) = rooms_for(converted, request);
+    let behind = behind.map_or(0, |(_, tiles, _)| tiles);
+    rooms
+        .into_iter()
+        .filter(|room| behind <= room.behind)
+        .map(|room| (room.ground, room.sprites, room.above))
+        .collect()
+}
+
+/// The layouts of [`layouts_for`], the ones too small for its third layer
+/// too; and that layer, if it has one: what it is, its tiles, and the bytes
+/// of one.
+#[allow(clippy::type_complexity)]
+fn rooms_for(
+    converted: &Converted,
+    request: &MapRequest,
+) -> (Option<(&'static str, usize, usize)>, Vec<Tiles>) {
     if let Some(shade) = &converted.shade {
-        return request
-            .shade
-            .iter()
-            .filter(|l| shade.tiles.len() / 16 <= l.shade)
-            .map(|l| (l.background, l.sprites, l.above))
-            .collect();
+        let rooms = request.shade.iter().map(|l| Tiles {
+            ground: l.background,
+            sprites: l.sprites,
+            above: l.above,
+            behind: l.shade,
+        });
+        let behind = (report::SHADES, shade.tiles.len() / 16, 16);
+        return (Some(behind), rooms.collect());
     }
+    let plain = |&(ground, sprites, above): &(usize, usize, usize)| Tiles {
+        ground,
+        sprites,
+        above,
+        behind: 0,
+    };
     match (&converted.panorama, &request.panorama) {
         (Some(p), Some(budget)) => {
             let bytes = if p.mode.number() == 1 { 16 } else { 32 };
-            budget
-                .of_mode(p.mode.number())
-                .filter(|l| p.tiles.len() / bytes <= l.panorama)
-                .map(|l| (l.background, l.sprites, l.above))
-                .collect()
+            let rooms = budget.of_mode(p.mode.number()).map(|l| Tiles {
+                ground: l.background,
+                sprites: l.sprites,
+                above: l.above,
+                behind: l.panorama,
+            });
+            let behind = (report::PANORAMA, p.tiles.len() / bytes, bytes);
+            (Some(behind), rooms.collect())
         }
         // A tilemap entry names 1024 tiles, 512 units of two at 4 bits.
-        _ if ground_at_four_bits(converted) => request
-            .four_bit_layouts
-            .iter()
-            .map(|&(b, s, a)| (b.min(MAX_TILES / 2), s, a))
-            .collect(),
-        _ => request.layouts.clone(),
+        _ if ground_at_four_bits(converted) => {
+            let rooms = request.four_bit_layouts.iter().map(|l| Tiles {
+                ground: l.0.min(MAX_TILES / 2),
+                ..plain(l)
+            });
+            (None, rooms.collect())
+        }
+        _ => (None, request.layouts.iter().map(plain).collect()),
     }
 }
 
@@ -3577,7 +3754,248 @@ fn over_the_table(
 
 /// The map converted in `mode`, animating the first `looks` looks of its
 /// still events that animate —all of them with `None`—: see [`Animate`].
+///
+/// **The one place a map is converted**, so what it was asked and what it
+/// took is written down here, for the report of a map that does not fit.
 fn convert_with(
+    game: &Game,
+    request: &MapRequest,
+    mode: Mode,
+    looks: Option<usize>,
+) -> Result<Whole> {
+    let mut done = convert_unsaid(game, request, mode, looks);
+    // One with more pictures than the map was asked with is no way of making
+    // room, and one that stopped —what it says is the stop— took nothing.
+    let stopped = done.as_ref().is_ok_and(|w| w.objects.is_none());
+    // One in a mode that turned out to have nothing to lay out so is the map
+    // without its events' slots, or the plain one again: no conversion to
+    // weigh, but a strategy that says why it is not for this map.
+    let mode_of = match mode {
+        Mode::Plain => None,
+        Mode::Share => Some(Strategy::Turns),
+        Mode::Cache => Some(Strategy::Cache),
+    };
+    let idle = done
+        .as_ref()
+        .ok()
+        .zip(mode_of)
+        .and_then(|(done, strategy)| {
+            let why = done.told.said.get(&strategy)?.not_here.clone()?;
+            Some((strategy, why))
+        });
+    if let Some((strategy, why)) = idle {
+        request.journal.skip(strategy, why);
+        return done;
+    }
+    if let Some(on) = strategies_of(request, mode, looks).filter(|_| !stopped) {
+        let (said, result) = match &mut done {
+            Ok(done) => (
+                std::mem::take(&mut done.told.said),
+                Ok(measured(done, request)),
+            ),
+            Err(e) => (
+                Said::new(),
+                Err(Refusal {
+                    why: e.message().to_string(),
+                    tried: e.tried.clone(),
+                }),
+            ),
+        };
+        let attempts = &request.journal.attempts;
+        attempts.borrow_mut().push(Attempt { on, said, result });
+    }
+    done
+}
+
+/// The strategies `request` is converted with, converted in `mode` with `looks`
+/// of its still events animating; `None` if it carries more pictures than
+/// the map was asked with, which is no way of making room.
+///
+/// **The whole request, field by field**, so that one added does not compile
+/// until whoever adds it says here whether it is a strategy: the report of a
+/// map left out would not have it otherwise. The same for [`Mode`].
+fn strategies_of(
+    request: &MapRequest,
+    mode: Mode,
+    looks: Option<usize>,
+) -> Option<BTreeSet<Strategy>> {
+    let MapRequest {
+        // What the conversion changes to make room.
+        picture,
+        battle_animation,
+        fuse_tiles,
+        four_bits,
+        no_masks,
+        small_tiles,
+        journal,
+        // What it changes for something else: colours, a picture's place, and
+        // room for what the project puts first.
+        hud_kept: _,
+        join_for_pictures: _,
+        pictures_first: _,
+        // What `picture` is taken from.
+        picture_own: _,
+        picture_tries: _,
+        picture_title: _,
+        picture_over_map: _,
+        picture_turns: _,
+        // What draws events into the map says so itself: see `Said`. And
+        // the rest is what the map is.
+        decorative: _,
+        posed: _,
+        posed_over_panoramas: _,
+        posed_undecided: _,
+        posed_over_panoramas_undecided: _,
+        painted_events: _,
+        baked_events_nudge: _,
+        reach: _,
+        lowers: _,
+        boots_here: _,
+        map: _,
+        names: _,
+        test_event: _,
+        test_commands: _,
+        leaders: _,
+        pages: _,
+        route_graphics: _,
+        hero_graphics: _,
+        hero_takes: _,
+        also_walk: _,
+        timer: _,
+        timer_min_colors: _,
+        rain: _,
+        rain_falls: _,
+        sand: _,
+        common_sets: _,
+        hud: _,
+        gold_window: _,
+        singles: _,
+        weights: _,
+        dither: _,
+        substitutions: _,
+        common_substitutions: _,
+        layouts: _,
+        shade: _,
+        window_colors: _,
+        panorama: _,
+        four_bit_layouts: _,
+        four_bits_asked: _,
+    } = request;
+    let (asked_pictures, asked_animation) = journal.asked.get();
+    let pictures = pictures_asked(picture);
+    if pictures > asked_pictures {
+        return None;
+    }
+    let mut on = BTreeSet::new();
+    let mut is = |yes: bool, strategy| {
+        if yes {
+            on.insert(strategy);
+        }
+    };
+    is(
+        pictures == 0 && asked_pictures > 0,
+        Strategy::WithoutPictures,
+    );
+    is(
+        pictures > 0 && pictures < asked_pictures,
+        Strategy::FewerPictures,
+    );
+    is(
+        asked_animation && !battle_animation,
+        Strategy::WithoutAnimations,
+    );
+    is(fuse_tiles.is_some(), Strategy::Fused);
+    is(*four_bits, Strategy::FourBits);
+    is(*no_masks, Strategy::WithoutMasks);
+    is(*small_tiles, Strategy::SmallTiles);
+    is(looks.is_some(), Strategy::FewerAnimated);
+    match mode {
+        Mode::Plain => {}
+        Mode::Share => is(true, Strategy::Turns),
+        Mode::Cache => is(true, Strategy::Cache),
+    }
+    Some(on)
+}
+
+/// The tiles the map's small pictures take in the bank.
+fn pictures_asked(picture: &Option<PictureAsked>) -> usize {
+    picture.as_ref().map_or(0, |p| p.image.tiles)
+}
+
+/// What `done` took and what it could have got, for the [`Journal`].
+fn measured(done: &mut Whole, request: &MapRequest) -> Measured {
+    let told = std::mem::take(&mut done.told);
+    let converted = &done.layers.converted;
+    let (behind, layouts) = rooms_for(converted, request);
+    let sprites = done.objects.as_ref().map_or(0, |o| o.tiles.len() / 32);
+    Measured {
+        takes: Tiles {
+            ground: converted.background.tiles.len() / 64,
+            sprites: told.one_slot.unwrap_or(sprites),
+            above: converted.above.tiles.len() / 32,
+            behind: behind.map_or(0, |(_, tiles, _)| tiles),
+        },
+        layouts,
+        ground_bits: converted.background.bpp,
+        behind: behind.map(|(what, _, bytes)| (what, bytes)),
+        way: converted.way,
+        way_tried: converted.tried.clone(),
+        way_skipped: converted.skipped.clone(),
+        drawings: told.drawings,
+        painted_above: told.above,
+        pictures: told.pictures,
+        animation: told.animation,
+        steps: told.steps,
+        one_slot: told.one_slot.is_some(),
+        objects: done
+            .npcs
+            .iter()
+            .filter(|n| !done.baked.contains_key(&n.event))
+            .count(),
+    }
+}
+
+/// What the two layers take at a step of the conversion.
+fn step(what: &'static str, layers: &Layered) -> Step {
+    Step {
+        what,
+        ground: layers.converted.background.tiles.len() / 64,
+        above: layers.converted.above.tiles.len() / 32,
+    }
+}
+
+/// Why the still events of `done` take no turns.
+fn no_turns<S: Into<String>>(done: &mut Whole, why: S) {
+    let answer = Answer::not_here(why);
+    done.told.said.insert(Strategy::Turns, answer);
+}
+
+/// What each of `slots` draws and for whom.
+fn drawings_of(slots: &[SlotPose], npcs: &[Npc], events: &[Event]) -> Vec<Drawing> {
+    slots
+        .iter()
+        .map(|s| Drawing {
+            sheet: s.charset.clone(),
+            events: npcs
+                .iter()
+                .filter(|n| match &s.slot {
+                    Slot::Event(e) => n.event == *e,
+                    Slot::Still(charset, index, pose) => {
+                        let shown = (charset.clone(), *index, *pose);
+                        (n.charset == shown.0 && n.index == shown.1 && n.pose == shown.2)
+                            || (n.changes && n.graphics.iter().flatten().any(|g| *g == shown))
+                    }
+                    // The hero's, and the one whoever turns toward him takes.
+                    Slot::Hero | Slot::Turn | Slot::Shared(_) | Slot::Cache(_) => false,
+                })
+                .map(|n| events[n.event].id)
+                .collect(),
+        })
+        .collect()
+}
+
+/// [`convert_with`], without a word.
+fn convert_unsaid(
     game: &Game,
     request: &MapRequest,
     mode: Mode,
@@ -3593,6 +4011,8 @@ fn convert_with(
     let mut npcs0 = collect_npcs(&events, &chipset_name, &flags);
     follow_steps(&mut npcs0, &events, walks_by_itself(&request.pages));
     let mut notes = Vec::new();
+    let mut said = Said::new();
+    let mut steps: Vec<Step> = Vec::new();
 
     // The layers, and again with the opaque events baked in. **Both** are
     // converted and compared, because baking adds colours to the
@@ -3607,7 +4027,7 @@ fn convert_with(
         flags: &flags,
         chipset: &chipset_name,
     };
-    let mut baked = bakeable(&mut drawer, &map, &events, &npcs0)?;
+    let (mut baked, not_baked) = bakeable(&mut drawer, &map, &events, &npcs0)?;
     // What is baked later is a part of this, never more.
     baking::hold(&mut drawer, &map, &events, &npcs0, &baked)
         .map_err(|b| Bad::new(format!("map {id}: {b}")))?;
@@ -3728,8 +4148,10 @@ fn convert_with(
             &rows,
             &starts,
             &mut notes,
+            &mut said,
         )?
     } else {
+        said.insert(Strategy::Painted, Answer::not_here(NOT_ASKED));
         None
     };
     let wanted_decor = if pieces.is_some() {
@@ -3768,7 +4190,15 @@ fn convert_with(
         &extra,
     );
     // Lowered only if that loses nothing: see [`lowering_costs`].
-    if !extra.below.is_empty() {
+    if extra.below.is_empty() {
+        let why = match request.reach {
+            Some(_) if request.lowers => {
+                "a character may stand under every cell that draws above the hero, as far as can be told"
+            },
+            _ => NOT_ASKED,
+        };
+        said.insert(Strategy::Lowered, Answer::not_here(why));
+    } else {
         let plain_extra = Extra {
             below: Vec::new(),
             ..extra.clone()
@@ -3788,11 +4218,24 @@ fn convert_with(
             Err(e) => Some(e.to_string()),
         };
         match costs {
-            None => notes.push(note(format!(
-                "  map {id}: {} cells draw their tiles above the hero below: no character can cover them",
-                without.as_ref().map_or(0, |w| w.drawn.lowered.len())
-            ))),
+            None => {
+                let cells = without.as_ref().map_or(0, |w| w.drawn.lowered.len());
+                notes.push(note(format!(
+                    "  map {id}: {cells} cells draw their tiles above the hero below: no character can cover them",
+                )));
+                said.insert(
+                    Strategy::Lowered,
+                    Answer {
+                        did: Some(format!("{cells} cells went to the ground")),
+                        ..Answer::default()
+                    },
+                );
+            }
             Some(why) => {
+                said.insert(
+                    Strategy::Lowered,
+                    Answer::not_here(format!("they would cost the map: {why}")),
+                );
                 notes.push(note(format!(
                     "  map {id}: the tiles above the hero no character can cover stay above: below, {why}"
                 )));
@@ -3802,11 +4245,13 @@ fn convert_with(
         }
     }
     let without = without?;
+    steps.push(step("the map's own tiles", &without));
     // The tiles first, as they always were. Then the decoration, all of it
     // if the split holds, and if not group by group —every CharSet is
     // one—, the most numerous first, keeping what fits: each CharSet brings
     // its own colours into the background's palette, and what costs the
     // ground a colour is not worth an object.
+    let tiles_wanted: Vec<i32> = baked.keys().map(|&e| events[e].id).collect();
     let mut layers = if baked.is_empty() {
         without
     } else {
@@ -3823,8 +4268,23 @@ fn convert_with(
             &mut notes,
         )?;
         baked = kept;
+        steps.push(step("with its opaque tile events in it", &layers));
         layers
     };
+    let mut answer = Answer {
+        took: baked.keys().map(|&e| events[e].id).collect(),
+        ..Answer::default()
+    };
+    if baked.is_empty() {
+        answer.refuse("in the map they move its colours", tiles_wanted);
+    }
+    for (why, who) in not_baked {
+        answer.refuse(why, who);
+    }
+    if answer.took.is_empty() && answer.refused.is_empty() {
+        answer = Answer::not_here("no event is drawn with a ChipSet tile");
+    }
+    said.insert(Strategy::OpaqueTiles, answer);
     let mut kept_decor: Vec<Decoration> = Vec::new();
     let reference = if wanted_decor.is_empty() {
         None
@@ -3907,10 +4367,15 @@ fn convert_with(
     // nowhere —never into the map's tiles—. See [`Decoration::shade`].
     let (shades, wanted_decor): (Vec<Decoration>, Vec<Decoration>) =
         wanted_decor.into_iter().partition(|d| d.shade);
+    // What painting them said no with, for the report.
+    let mut unpainted: BTreeMap<&'static str, Vec<i32>> = BTreeMap::new();
+    let asked_decor: Vec<i32> = wanted_decor.iter().map(|d| d.id).collect();
     if let (false, Some(reference)) = (wanted_decor.is_empty(), reference) {
         // One that does not convert at all —the layer above past what any
         // layout holds, a panorama with no way left— does not fit either.
-        let attempt = |decor: &[Decoration], baked: &Baked| -> Result<Option<Layered>> {
+        let attempt = |decor: &[Decoration],
+                       baked: &Baked|
+         -> Result<std::result::Result<Layered, &'static str>> {
             let with = layered(
                 game,
                 id,
@@ -3921,10 +4386,10 @@ fn convert_with(
                 request.fuse_tiles,
                 &extra,
             );
-            let fits = with
-                .as_ref()
-                .is_ok_and(|w| decor_fits(request, &reference.converted, &w.converted, decor));
-            Ok(if fits { with.ok() } else { None })
+            Ok(match with {
+                Err(_) => Err("painted, the map's layers do not convert"),
+                Ok(w) => decor_fits(request, &reference.converted, &w.converted, decor).map(|()| w),
+            })
         };
         // Translucent ones blended first, and if that does not fit, dithered
         // as the sprites would be: the colours of the ground and the water
@@ -3947,7 +4412,7 @@ fn convert_with(
         };
         let mut done = false;
         for (k, stage) in stages.iter().enumerate() {
-            if let Some(with) = attempt(stage, &baked)? {
+            if let Ok(with) = attempt(stage, &baked)? {
                 if translucent && (k > 0 || four_bits) {
                     notes.push(lost("translucent-dithered", vec![], format!(
                         "  map {id}: the translucent decorative events are dithered: blended against their cells they cost the ground too many colours"
@@ -3973,9 +4438,15 @@ fn convert_with(
                 .cloned()
                 .collect();
             if !dropped.is_empty() && dropped.len() < wanted_decor.len() {
-                if let Some(with) = attempt(&dropped, &baked)? {
-                    kept_decor = dropped;
-                    layers = with;
+                match attempt(&dropped, &baked)? {
+                    Ok(with) => {
+                        kept_decor = dropped;
+                        layers = with;
+                    }
+                    Err(why) => {
+                        let ids = dropped.iter().map(|d| d.id);
+                        unpainted.entry(why).or_default().extend(ids);
+                    }
                 }
             }
             let mut groups: BTreeMap<&str, Vec<&Decoration>> = BTreeMap::new();
@@ -3988,12 +4459,16 @@ fn convert_with(
             let mut order: Vec<(&str, Vec<&Decoration>)> = groups.into_iter().collect();
             order.sort_by_key(|(name, ds)| (std::cmp::Reverse(ds.len()), *name));
             for (_, group) in order {
+                let ids: Vec<i32> = group.iter().map(|d| d.id).collect();
                 let mut trial = kept_decor.clone();
                 trial.extend(group.into_iter().cloned());
                 trial.sort_by_key(|d| (d.layer, d.y, d.x, d.id));
-                if let Some(with) = attempt(&trial, &baked)? {
-                    kept_decor = trial;
-                    layers = with;
+                match attempt(&trial, &baked)? {
+                    Ok(with) => {
+                        kept_decor = trial;
+                        layers = with;
+                    }
+                    Err(why) => unpainted.entry(why).or_default().extend(ids),
                 }
             }
         }
@@ -4005,6 +4480,29 @@ fn convert_with(
             )));
         }
     }
+    if !kept_decor.is_empty() {
+        steps.push(step(report::PAINTED, &layers));
+    }
+    said.insert(
+        Strategy::Decorative,
+        if request.decorative {
+            // One tried again on its own may have gone in after all.
+            let kept: BTreeSet<i32> = kept_decor.iter().map(|d| d.id).collect();
+            let mut answer = Answer {
+                took: asked_decor
+                    .into_iter()
+                    .filter(|id| kept.contains(id))
+                    .collect(),
+                ..Answer::default()
+            };
+            for (why, who) in unpainted {
+                answer.refuse(why, who.into_iter().filter(|id| !kept.contains(id)));
+            }
+            answer
+        } else {
+            Answer::not_here(NOT_ASKED)
+        },
+    );
     // The shades, over what the others left: the map in mode 1 with them in
     // BG3, if it has no panorama or veil of its own —which takes the layer—
     // and fits a layout for them. If not, they are not drawn at all, and
@@ -4144,8 +4642,12 @@ fn convert_with(
         &mut extra,
         &mut layers,
         &mut notes,
+        &mut said,
         &starts,
     )?;
+    if !groups.is_empty() {
+        steps.push(step("with its grouped events in it", &layers));
+    }
     let grouped = Grouped {
         members: groups.iter().flat_map(|g| g.in_table()).collect(),
         cells: groups
@@ -4192,9 +4694,13 @@ fn convert_with(
         &mut extra,
         &mut layers,
         &mut notes,
+        &mut said,
         &starts,
         &grouped,
     )?;
+    if !posed.is_empty() {
+        steps.push(step("with its still events in it", &layers));
+    }
     let posed_set: BTreeSet<usize> = posed.iter().map(|p| p.event).collect();
     let posed_npcs: Vec<Npc> = npcs0
         .iter()
@@ -4887,6 +5393,12 @@ fn convert_with(
     let fused = layers.drawn.fused;
     let mut done = Whole {
         suggested,
+        told: Told {
+            said,
+            steps,
+            above: (kept_decor.iter().filter(|d| d.upper).map(|d| d.id)).collect(),
+            ..Told::default()
+        },
         fused,
         layers: Final {
             panorama: layers.drawn.panorama.clone(),
@@ -5105,6 +5617,10 @@ fn convert_with(
     let plan = if mode == Mode::Share {
         match placed(&events, &game.common_commands()?) {
             None => {
+                no_turns(
+                    &mut done,
+                    "a common event places \"this event\", which can be anyone",
+                );
                 done.notes.push(note(format!(
                     "  map {id}: a common event places \"this event\", so no still event takes turns in a slot"
                 )));
@@ -5116,7 +5632,15 @@ fn convert_with(
                 let mut taken = who.movable.clone();
                 taken.extend(who.follows.keys());
                 taken.extend(&tiled);
-                plan_sharing(&npcs, &taken, &baked, &placed)
+                let plan = plan_sharing(&npcs, &taken, &baked, &placed);
+                if plan.is_none() {
+                    no_turns(
+                        &mut done,
+                        "no two still events that nothing moves are always too far apart to be on \
+                         screen together, with different drawings",
+                    );
+                }
+                plan
             }
         }
     } else {
@@ -5124,6 +5648,13 @@ fn convert_with(
     };
     let plan = match plan {
         Some(p) if p.slots.len() > SHARED_MAX => {
+            let many = p.slots.len();
+            no_turns(
+                &mut done,
+                format!(
+                    "they would take turns in {many} slots, and the console keeps {SHARED_MAX}"
+                ),
+            );
             done.notes.push(note(format!(
                 "  map {id}: still events would take turns in {} slots and the console keeps {SHARED_MAX}",
                 p.slots.len()
@@ -5310,12 +5841,19 @@ fn convert_with(
                 .collect()
         };
         let mut stills = BTreeSet::new();
+        // What they show without the turns, and who is turned, for the report.
+        let mut shown = BTreeSet::new();
+        let mut turned_events = Vec::new();
         for npc in npcs.iter().filter(|n| {
             !who.movable.contains(&n.event)
                 && !who.follows.contains_key(&n.event)
                 && !tiled.contains(&n.event)
         }) {
             stills.extend(can_show(npc));
+            shown.extend(shows(npc));
+            if who.turners.contains(&npc.event) {
+                turned_events.push(events[npc.event].id);
+            }
             // Of those twelve the cartridge carries the four facings of the
             // columns it can turn with: its pages' and the middle one, which
             // is where a route slot starts —`route_for_event`—, unless its
@@ -5335,6 +5873,16 @@ fn convert_with(
                 "  map {id}: its still events show {} poses and a cache names {STILLS_MAX}",
                 stills.len()
             )));
+            request.journal.too_many_for_a_cache(report::PastACache {
+                names: stills.len(),
+                shown: shown.len(),
+                turned: turned_events,
+                most: STILLS_MAX,
+            });
+            let why = "its still events show more drawings than a cache names";
+            done.told
+                .said
+                .insert(Strategy::Cache, Answer::not_here(why));
             None
         } else {
             for g in &stills {
@@ -5385,6 +5933,9 @@ fn convert_with(
     } else {
         None
     };
+    if mode == Mode::Plain {
+        done.told.drawings = drawings_of(&slots, &npcs, &events);
+    }
     let mut characters = animated.clone();
     for s in &slots {
         let key = (s.charset.clone(), s.index);
@@ -5516,7 +6067,7 @@ fn convert_with(
             converted.background.tiles.len() / 64,
             converted.above.tiles.len() / 32,
         );
-        let fit = |slots: usize, past: usize| -> bool {
+        let with = |slots: usize| -> Option<usize> {
             let mut tiles = bank_tiles.clone();
             grow_blocks(&mut tiles, fixed + slots, kept);
             extras(
@@ -5534,11 +6085,15 @@ fn convert_with(
                 &look_tiles,
                 high,
             )
-            .is_ok_and(|e| {
+            .ok()
+            .map(|e| e.tiles.len() / 32)
+        };
+        let fit = |slots: usize, past: usize| -> bool {
+            with(slots).is_some_and(|tiles| {
                 fits_in(
                     background,
                     above,
-                    e.tiles.len() / 32 + past,
+                    tiles + past,
                     &layouts_for(converted, request),
                 )
             })
@@ -5555,6 +6110,14 @@ fn convert_with(
                 .rev()
                 .find(|&n| n > 0 && fit(n, kept.tiles))
         });
+        if asked.wanted == 0 {
+            let why = "no event takes a slot";
+            done.told
+                .said
+                .insert(Strategy::Cache, Answer::not_here(why));
+        } else if whole.is_none() {
+            done.told.one_slot = with(1);
+        }
         if let Some(slots) = fewer.or(whole) {
             grow_blocks(&mut bank_tiles, fixed + slots, kept);
             place.extend((0..slots).map(|k| (Slot::Cache(k), slot_block(fixed + k, kept), 0)));
@@ -5769,6 +6332,8 @@ fn convert_with(
             events: tiled.clone(),
         }
     });
+    done.told.pictures = if image.0 != 0 { image_tiles } else { 0 };
+    done.told.animation = animation.map_or(0, |_| crate::sprites::extras::ANIMATION_TILES);
     done.objects = Some(Objects {
         tiles,
         palettes,
@@ -6426,6 +6991,217 @@ fn drawer_missing(sheets: &crate::sprites::character::Sheets, name: &str) -> boo
 }
 
 /// The file the answer is written to.
+/// Whether `done` fits some VRAM layout `request` offers: a map that does not
+/// has its report, see [`left_out`]. One asked with no layouts is not weighed.
+pub fn has_room(done: &Whole, request: &MapRequest) -> bool {
+    request.layouts.is_empty() || fits(done, &layouts_for(&done.layers.converted, request))
+}
+
+/// The report of map `request.map`, which [`convert`] did not make fit:
+/// [`crate::report`]. `error`, why it converted in no way, if it did not.
+///
+/// What is asked of the map here, beyond what its conversion wrote down, is
+/// asked with the rules the conversion asked it with: each event's way into
+/// the ground, every reason it has against it, and what a key the project
+/// does not have would take.
+pub fn left_out(game: &Game, request: &MapRequest, error: Option<&Bad>) -> Result<report::Report> {
+    let id = request.map;
+    let whole = game.map_untrimmed(id)?;
+    let raw = game.map(id)?;
+    let chipset = game.chipset(raw.chipset_id)?;
+    let flags = passability_table(&chipset.passable_data_lower, &chipset.passable_data_upper);
+    let events: Vec<Event> = events(&raw.events, &request.names, request.test_event);
+    let mut npcs = collect_npcs(&events, &chipset.chipset_name, &flags);
+    follow_steps(&mut npcs, &events, walks_by_itself(&request.pages));
+    let lower: Vec<i32> = raw.lower_layer.iter().map(|&t| t as i32).collect();
+    let upper: Vec<i32> = raw.upper_layer.iter().map(|&t| t as i32).collect();
+    let map = baking::Map {
+        width: raw.width as usize,
+        lower: &lower,
+        upper: &upper,
+        flags: &flags,
+        chipset: &chipset.chipset_name,
+    };
+    let mut drawer = Drawer::new(game, &request.dither);
+    let (baked, _) = bakeable(&mut drawer, &map, &events, &npcs)?;
+    let common = game.common_commands()?;
+    let named = named_in(&events, &common, request);
+    let wants = decor::Wants {
+        named: &named,
+        also_walk: &request.also_walk,
+        baked: &baked,
+        map: &map,
+        dropped: false,
+    };
+    let switches = game.names("switches");
+    let variables = game.names("variables");
+    let items = game.names("items");
+    let mut could = Vec::new();
+    let mut paintable = Vec::new();
+    let mut grouped: BTreeMap<(BTreeSet<Obstacle>, String), Vec<i32>> = BTreeMap::new();
+    for npc in &npcs {
+        let event = &events[npc.event];
+        match decor::considered(&mut drawer, npc.event, event, &wants, true)? {
+            Ok(_) => paintable.push(event.id),
+            Err(obstacles) if obstacles.contains(&Obstacle::Baked) => {}
+            Err(obstacles) => {
+                let with = if obstacles.contains(&Obstacle::Pages) {
+                    let raw = raw.events.iter().find(|e| e.id == event.id);
+                    raw.map_or(String::new(), |e| {
+                        come_and_go(&e.pages, &switches, &variables, &items)
+                    })
+                } else {
+                    String::new()
+                };
+                grouped.entry((obstacles, with)).or_default().push(event.id);
+            }
+        }
+    }
+    let not_decorative = grouped
+        .into_iter()
+        .map(|((obstacles, with), events)| {
+            let texts = obstacles.iter().map(|o| match o {
+                Obstacle::Pages => format!("{}{with}", o.text()),
+                _ => o.text().to_string(),
+            });
+            report::Undecorated {
+                why: texts.collect::<Vec<_>>().join(", and "),
+                edit: decor::edit(&obstacles),
+                events,
+            }
+        })
+        .collect();
+    let loops = raw.scroll_type.to_i32() != 0;
+    if !request.posed && !loops && game.map_pictures.is_empty() {
+        // Not the ones that go into the map already.
+        let painted = |n: &&Npc| request.decorative && paintable.contains(&events[n.event].id);
+        let taken = npcs.iter().filter(painted).map(|n| n.event);
+        let taken = taken.chain(baked.keys().copied()).collect();
+        let stills = read_stills(game, request, taken, &[])?;
+        let nowhere = BTreeSet::new();
+        let (stands, _) = crate::posed::select(
+            &mut drawer,
+            &events,
+            &npcs,
+            &stills.wants(request, &nowhere),
+        )?;
+        if !stands.is_empty() {
+            could.push(report::Could {
+                strategy: Strategy::Still,
+                key: "baked_events",
+                events: stands.iter().map(|p| p.id).collect(),
+            });
+        }
+    }
+    if !request.decorative && !paintable.is_empty() {
+        could.push(report::Could {
+            strategy: Strategy::Decorative,
+            key: "decorative_events",
+            events: paintable,
+        });
+    }
+    if !request.lowers || request.reach.is_none() {
+        could.push(report::Could {
+            strategy: Strategy::Lowered,
+            key: "unreachable_above_below",
+            events: Vec::new(),
+        });
+    }
+    let (names, commons) = (game.names("commonevents"), game.common_events()?);
+    let anyone = crate::posed::commons_that_name_anyone(&commons)
+        .into_iter()
+        .map(|id| {
+            let name = names.get(&id).map_or("", String::as_str);
+            let calls = |e: &usize| crate::pieces::may_call(&events, *e, &commons, id);
+            let callers = match (0..events.len()).filter(calls).count() {
+                0 => "which no event of this map calls".to_string(),
+                n => format!("which {n} event(s) of this map can call"),
+            };
+            format!("Common event {id:04} {name:?}, {callers}")
+        })
+        .collect();
+    let subject = report::Subject {
+        map: id,
+        stats: report::Stats {
+            width: raw.width,
+            height: raw.height,
+            chipset: chipset.chipset_name.clone(),
+            panorama: raw.parallax_flag.then(|| raw.parallax_name.clone()),
+            loops,
+            open_cell: hero_start(
+                &rm2k_rules::passability::map(&flags, &raw.lower_layer, &raw.upper_layer),
+                raw.width as usize,
+                raw.height as usize,
+                &events.iter().map(|e| (e.x, e.y)).collect(),
+            ),
+            events: whole.events.len(),
+            events_left_out_for_ram: whole.events.len() - raw.events.len(),
+            ..report::Stats::default()
+        },
+        events: whole
+            .events
+            .iter()
+            .map(|e| {
+                (
+                    e.id,
+                    format!("event {:04} {:?} at ({}, {})", e.id, e.name, e.x, e.y),
+                )
+            })
+            .collect(),
+        not_decorative,
+        could,
+        anyone,
+    };
+    Ok(report::report(
+        subject,
+        &request.journal,
+        error.map(Bad::message),
+    ))
+}
+
+/// What `pages` come and go with, named as the game does: ` with switch 0003
+/// "night"`.
+fn come_and_go(
+    pages: &[ditto::schema::EventPage],
+    switches: &BTreeMap<i32, String>,
+    variables: &BTreeMap<i32, String>,
+    items: &BTreeMap<i32, String>,
+) -> String {
+    let mut with: BTreeSet<String> = BTreeSet::new();
+    let named = |what: &str, id: i32, names: &BTreeMap<i32, String>| {
+        let name = names.get(&id).map_or("", String::as_str);
+        format!("{what} {id:04} {name:?}")
+    };
+    for page in pages {
+        let (c, f) = (&page.condition, &page.condition.flags);
+        if f.switch_a {
+            with.insert(named("switch", c.switch_a_id, switches));
+        }
+        if f.switch_b {
+            with.insert(named("switch", c.switch_b_id, switches));
+        }
+        if f.variable {
+            with.insert(named("variable", c.variable_id, variables));
+        }
+        if f.item {
+            with.insert(named("item", c.item_id, items));
+        }
+        if f.actor {
+            with.insert(format!("actor {:04} in the party", c.actor_id));
+        }
+        if f.timer || f.timer2 {
+            with.insert("the timer".to_string());
+        }
+    }
+    if with.is_empty() {
+        return String::new();
+    }
+    format!(
+        " with {}",
+        with.into_iter().collect::<Vec<_>>().join(" and ")
+    )
+}
+
 pub const ANSWER_FILE: &str = "map.json";
 /// The sprite bank's tiles.
 pub const SPRITE_TILES: &str = "sprites.bin";

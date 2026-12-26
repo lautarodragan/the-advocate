@@ -61,6 +61,9 @@ fn tile_alphas(drawer: &mut Drawer, chipset: &str, index: i32) -> Result<Option<
     Ok(Some(alphas))
 }
 
+/// The events a rule says no to, by why: their RM2k ids.
+pub type Refused = BTreeMap<&'static str, Vec<i32>>;
+
 /// What of the map the decision reads.
 pub struct Map<'a> {
     pub width: usize,
@@ -84,18 +87,29 @@ pub struct Map<'a> {
 ///
 /// A ChipSet whose tile 0 draws anything bakes nothing: that is what makes
 /// putting the tile in the cell cover nothing, and it is checked.
+///
+/// And why each other event drawn with a tile is not, by RM2k id: what a map
+/// that does not fit says of them, see [`crate::report`].
 pub fn bakeable(
     drawer: &mut Drawer,
     map: &Map,
     events: &[Event],
     npcs: &[Npc],
-) -> Result<BTreeMap<usize, (usize, i32)>> {
+) -> Result<(BTreeMap<usize, (usize, i32)>, Refused)> {
     let mut out = BTreeMap::new();
-    let Some(zero) = tile_alphas(drawer, map.chipset, 0)? else {
-        return Ok(out);
+    let mut not = Refused::new();
+    let drawn = |npc: &&Npc| unbaked(&npc.charset).starts_with(TILE_PREFIX) && npc.visible;
+    let whole = match tile_alphas(drawer, map.chipset, 0)? {
+        None => Some("its ChipSet is missing"),
+        Some(zero) if zero.iter().any(|&a| a != 0) => {
+            Some("the ChipSet's empty tile draws something")
+        }
+        Some(_) => None,
     };
-    if zero.iter().any(|&a| a != 0) {
-        return Ok(out);
+    if let Some(why) = whole {
+        let ids = npcs.iter().filter(drawn).map(|n| events[n.event].id);
+        not.insert(why, ids.collect());
+        return Ok((out, not));
     }
     let mut touched = HashSet::new();
     for (number, event) in events.iter().enumerate() {
@@ -134,24 +148,30 @@ pub fn bakeable(
     for npc in npcs {
         let number = npc.event;
         let base = unbaked(&npc.charset);
-        if !base.starts_with(TILE_PREFIX) || !npc.visible {
+        if !drawn(&npc) {
             continue;
         }
+        let mut refuse = |why| not.entry(why).or_default().push(events[number].id);
         if npc.changes || walking.contains(&number) || touched.contains(&number) {
+            refuse("it moves, or a command changes it");
             continue;
         }
         let pages = &events[number].pages;
         if !pages[0].conditions.is_empty() {
+            refuse("its page comes and goes");
             continue;
         }
         let first = &npc.graphics[0];
         if first.is_none() || npc.graphics.iter().any(|g| g != first) {
+            refuse("its pages do not draw the same");
             continue;
         }
         if npc.layers.iter().any(|&l| l != LAYER_BELOW) {
+            refuse("it is not on the layer below the hero");
             continue;
         }
         if pages.iter().any(|p| matches!(p.animation, 1 | 3)) {
+            refuse("it animates standing still");
             continue;
         }
         let Some(index) = base.rsplit(':').next().and_then(|i| i.parse::<i32>().ok()) else {
@@ -162,17 +182,20 @@ pub fn bakeable(
         }
         let tile = UPPER_BASE + index;
         if map.flags[tile as usize] & ABOVE != 0 {
-            continue; // it would go above the hero
+            refuse("its tile goes above the hero");
+            continue;
         }
         let at = npc.y as usize * map.width + npc.x as usize;
         if map.upper[at] != UPPER_BASE {
-            continue; // the cell's upper layer is taken
+            refuse("the map draws a tile of its upper layer there");
+            continue;
         }
         // And baking cannot open the cell: a walkable tile over a cell the
         // map closes is a hole that until now only existed while the row
         // was visible.
         let imposed = npc.tile_pass.unwrap_or(0);
         if imposed & !cell(map.flags, map.lower[at], map.upper[at]) != 0 {
+            refuse("its tile would open a cell the map closes");
             continue;
         }
         if let Entry::Vacant(slot) = opaque.entry(index) {
@@ -180,11 +203,12 @@ pub fn bakeable(
             slot.insert(alphas.is_some_and(|a| a.iter().all(|&v| v == 255)));
         }
         if !opaque[&index] {
+            refuse("its tile has transparent pixels");
             continue;
         }
         out.insert(number, (at, tile));
     }
-    Ok(out)
+    Ok((out, not))
 }
 
 /// Checks what [`bakeable`] decided against the two invariants that make
