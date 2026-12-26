@@ -5319,7 +5319,10 @@ impl Rest<'_> {
             "TI_COMMAND_POS0",
             pos(t.n("TI_MAIN_MSG_ROW") + 2, t.n("TI_COMMAND_COL")),
         );
-        out.constant("TI_GOLD_POS", pos(t.n("TI_GOLD_ROW"), t.n("TI_GOLD_COL")));
+        // The money's last digit; the currency goes in the next cell. The
+        // screens place both by the term's width: `ti_currency_col`.
+        let last_digit = t.n("TI_CURRENCY_COL") - 1;
+        out.constant("TI_GOLD_POS", pos(t.n("TI_GOLD_ROW"), last_digit));
         out.constant(
             "TI_HAVE_POS",
             pos(t.n("TI_OWNED_ROW"), t.n("TI_STATUS_COL")),
@@ -5349,7 +5352,7 @@ impl Rest<'_> {
             "TI_COUNT_NUM_POS",
             pos(t.n("TI_COUNT_ROW"), t.n("TI_COUNT_COL")),
         );
-        out.constant("TI_TOTAL_POS", pos(t.n("TI_TOTAL_ROW"), t.n("TI_GOLD_COL")));
+        out.constant("TI_TOTAL_POS", pos(t.n("TI_TOTAL_ROW"), last_digit));
         out.constant("TI_RED", t.n("ITEM_RED"));
         // `eq_bar` counts the slots' rows and the list's from the same one.
         if t.n("EQ_LIST_ROW0") != t.n("EQ_SLOT_ROW0") {

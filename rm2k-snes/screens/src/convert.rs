@@ -638,7 +638,8 @@ fn shop_crowding(game: &Game) -> Result<Vec<String>> {
     let font = &game.font;
     let mut out = Vec::new();
     let gold = font.width("999999");
-    let gold_from = (TI_GOLD_COL + 1) * CELL - gold;
+    let term = font.width(&game.term("gold")?);
+    let gold_from = (ti_currency_col(term) * CELL).saturating_sub(gold);
     for set in 0..TI_TERM_SETS {
         for (k, term) in TI_TERMS.iter().enumerate() {
             let mode = match k {
@@ -1283,7 +1284,7 @@ pub fn convert(game: &Game, request: &Request) -> Result<answer::Answer> {
             carried: game.term(TI_TERM_CARRIED)?,
             currency: game.term("gold")?,
         },
-        layout: layout::publish(game.cost_digits),
+        layout: layout::publish(game.cost_digits, game.font.width(&game.term("gold")?)),
         says,
         losses,
     })

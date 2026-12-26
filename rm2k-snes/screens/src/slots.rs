@@ -578,14 +578,10 @@ pub fn slots_screen_with(
         );
         layers.push((Kind::Glyph(letter), image));
     }
+    let term = game.term("gold")?;
+    let (currency_col, currency_cols) = menu_currency(game.font.width(&term));
     let mut image = cells::layer();
-    write(
-        &mut image,
-        MENU_CURRENCY_COL * CELL,
-        MENU_GOLD_Y + 2,
-        &game.term("gold")?,
-        1,
-    );
+    write(&mut image, currency_col * CELL, MENU_GOLD_Y + 2, &term, 1);
     layers.push((Kind::Currency, image));
     // The text of a party row that **does not depend on the actor**: the
     // level term, the status and the HP term. The name, the level number,
@@ -717,8 +713,8 @@ pub fn slots_screen_with(
                     MENU_GOLD_Y / CELL,
                     2,
                     &index,
-                    MENU_CURRENCY_COL,
-                    MENU_CURRENCY_COLS,
+                    currency_col,
+                    currency_cols,
                     0,
                 )?
             }

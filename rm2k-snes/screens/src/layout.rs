@@ -205,12 +205,11 @@ pub const MENU_END: usize = 4;
 pub const MENU_DONE: [usize; 5] = [MENU_ITEMS, MENU_SKILL, MENU_EQUIPMENT, MENU_SAVE, MENU_END];
 /// The gold, at the bottom left: up to six digits **one cell each**, so the
 /// cartridge writes them one at a time without rebuilding tiles, and the
-/// currency term after them, in colour 1.
+/// currency term after them, in colour 1. The term's place is
+/// [`menu_currency`]'s.
 pub const MENU_GOLD_Y: usize = 200;
 pub const MENU_GOLD_COL: usize = 3;
 pub const MENU_GOLD_DIGITS: usize = 6;
-pub const MENU_CURRENCY_COL: usize = MENU_GOLD_COL + MENU_GOLD_DIGITS;
-pub const MENU_CURRENCY_COLS: usize = 3;
 /// The party: a row per actor, with the face on the left and the text
 /// beside it. The row's fixed block —the face, and the name, the level and
 /// the HP in three lines of two cells— is **six cells**, a face's height,
@@ -219,6 +218,22 @@ pub const MENU_CURRENCY_COLS: usize = 3;
 /// 2026-11-02, when the actor choice's rows were seven cells.
 pub const MENU_ACTOR_COL: usize = 12;
 pub const MENU_ACTOR_COLS: usize = COLS - MENU_ACTOR_COL;
+/// The column the currency term starts at, and the columns it has, up to
+/// the party, for a term of `width` pixels: after a gold that starts at
+/// `MENU_GOLD_COL`, and one the party would cut starts as many cells before
+/// as it needs. The gold ends where it starts, as in RM2k's
+/// `DrawCurrencyValue`. Until 2026-12-26 it had three columns whatever its
+/// length, and the last letter of a longer one was cut.
+///
+/// The six digits always fit before it: a term that takes more than the
+/// party's column less six cells does not convert, because it does not fit
+/// the inn's gold window either —`message_window::gold`—.
+pub fn menu_currency(width: usize) -> (usize, usize) {
+    let col = (MENU_GOLD_COL + MENU_GOLD_DIGITS)
+        .min((MENU_ACTOR_COL * CELL).saturating_sub(width) / CELL)
+        .max(MENU_GOLD_DIGITS);
+    (col, MENU_ACTOR_COL - col)
+}
 pub const MENU_ACTOR_ROWS: usize = FACE_CELLS;
 /// On the pause menu a row is **nine cells**: the name, the level, the HP
 /// and the SP in four lines of cells, and the experience in sprites under
@@ -774,8 +789,22 @@ pub const TI_STATUS_COL: usize = 1;
 pub const TI_STATUS_NUM: usize = TI_PARTY_X / CELL - 3;
 /// On the message's line.
 pub const TI_GOLD_ROW: usize = TI_MSG_ROW;
-/// The gold's last digit; the currency after it.
-pub const TI_GOLD_COL: usize = 28;
+/// The column the currency term starts at, for a term of `width` pixels:
+/// the last one from which it ends inside the window. The gold's last digit,
+/// and the total's, is in the column before.
+///
+/// It is RM2k's `DrawCurrencyValue` —the term against the window's right
+/// edge, and the number ending where the term starts— to the cell: a cell of
+/// the text layer has one palette, so the white number and the red term
+/// cannot share one, and what the term does not fill of its cells, less than
+/// one, is left at the edge and not between the two. With no term, the
+/// number ends at the edge itself. Until 2026-12-26 the number's place was
+/// fixed, with room for some two letters after it, and `Taler` went over the
+/// frame.
+pub fn ti_currency_col(width: usize) -> usize {
+    let taken = if width > 0 { SCR_TEXT_X + width } else { 0 };
+    (WIDTH - CELL).saturating_sub(taken) / CELL
+}
 /// The party, as `Window_ShopParty` draws it —measured against the
 /// original on 2026-10-15—: each member's CharSet facing down, 24x32, from
 /// four pixels in and 32 apart, and the arrow from the System 20 to the
@@ -1115,14 +1144,22 @@ fn rects(rects: &[Rect]) -> Value {
 }
 
 /// The geometry the cartridge's emission writes, by name: numbers, lists
-/// of numbers, and texts. `cost_digits` are the places a skill's cost has.
-pub fn publish(cost_digits: usize) -> Value {
+/// of numbers, and texts. `cost_digits` are the places a skill's cost has,
+/// and `currency` the pixels the currency term takes.
+pub fn publish(cost_digits: usize, currency: usize) -> Value {
     let mut m = Map::new();
     let list = list_columns(cost_digits);
     m.insert("SK_NAME_CELLS".to_string(), json!(list.name_cells));
     m.insert("SK_DASH_DX".to_string(), json!(list.mark_col));
     m.insert("SK_COST_DIGITS".to_string(), json!(list.digits));
     m.insert("TARGET_COST_DIGITS".to_string(), json!(cost_digits));
+    let (col, cols) = menu_currency(currency);
+    m.insert("MENU_CURRENCY_COL".to_string(), json!(col));
+    m.insert("MENU_CURRENCY_COLS".to_string(), json!(cols));
+    m.insert(
+        "TI_CURRENCY_COL".to_string(),
+        json!(ti_currency_col(currency)),
+    );
     macro_rules! put {
         ($($name:ident),* $(,)?) => {
             $( m.insert(stringify!($name).to_string(), json!($name)); )*
@@ -1175,8 +1212,6 @@ pub fn publish(cost_digits: usize) -> Value {
         MENU_GOLD_Y,
         MENU_GOLD_COL,
         MENU_GOLD_DIGITS,
-        MENU_CURRENCY_COL,
-        MENU_CURRENCY_COLS,
         MENU_ACTOR_COL,
         MENU_ACTOR_COLS,
         MENU_ACTOR_ROWS,
@@ -1320,7 +1355,6 @@ pub fn publish(cost_digits: usize) -> Value {
         TI_STATUS_COL,
         TI_STATUS_NUM,
         TI_GOLD_ROW,
-        TI_GOLD_COL,
         TI_LIST_ROW0,
         TI_LIST_COL,
         TI_LIST_ROWS_BUY,
@@ -1413,4 +1447,29 @@ pub fn publish(cost_digits: usize) -> Value {
     m.insert("TI_TERMS".into(), json!(TI_TERMS));
     m.insert("END_RAMP".into(), json!(end_ramp()));
     Value::Object(m)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The money of every term there may be, from none to the widest that
+    /// converts: the shop's ends inside the window and less than a cell
+    /// short of its edge, and the menu's is whole before the party, with
+    /// room for its six digits.
+    #[test]
+    fn the_currency_ends_inside_whatever_its_width() {
+        assert_eq!(ti_currency_col(0) * CELL, WIDTH - CELL, "with no term");
+        for width in 1..=WIDTH - 2 * CELL - SCR_TEXT_X {
+            let end = ti_currency_col(width) * CELL + SCR_TEXT_X + width;
+            assert!(end <= WIDTH - CELL, "{width} px end at {end}");
+            assert!(end + CELL > WIDTH - CELL, "{width} px end at {end}");
+        }
+        for width in 0..=(MENU_ACTOR_COL - MENU_GOLD_DIGITS) * CELL {
+            let (col, cols) = menu_currency(width);
+            assert!(col >= MENU_GOLD_DIGITS, "{width} px start at {col}");
+            assert!(width <= cols * CELL, "{width} px in {cols} columns");
+            assert_eq!(col + cols, MENU_ACTOR_COL);
+        }
+    }
 }
