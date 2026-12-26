@@ -258,8 +258,7 @@ fn stats(s: &Stats) -> String {
 }
 
 /// `value` as serde writes it indented, from `indent` on, but for a list of
-/// numbers, which goes on one line: a town's events by the hundred, one a
-/// line, bury what is said of them.
+/// numbers, which goes on one line.
 pub fn pretty(value: &Value, indent: usize) -> String {
     let inner = " ".repeat(indent + 2);
     let end = " ".repeat(indent);
@@ -293,21 +292,22 @@ mod tests {
     /// A report read back is the one written: its events are under a
     /// `flatten`, where serde does not read a number for a key on its own.
     #[test]
-    fn a_report_reads_back_and_its_lists_of_events_are_a_line() {
+    fn a_report_reads_back_and_its_events_are_written_by_their_ends() {
         let report = Report {
             events: [(3, "event 0003 \"tree\" at (9, 5)".to_string())].into(),
             sprites_asked_by: vec![wally::report::Asks {
                 what: "CharSet Folk".to_string(),
                 sprite_tiles: 16,
                 drawings: 1,
-                events: vec![3, 4],
+                events: vec![3, 4, 5, 9],
             }],
             ..Report::default()
         };
         let told = LeftOut::new(9, "Attic", report);
         assert_eq!(told.name, "Map 0009 \"Attic\"");
         let text = pretty(&json!(told), 0);
-        assert!(text.contains("\"events\": [3, 4]"), "{text}");
+        assert!(text.contains("\"events\": \"3-5, 9\""), "{text}");
+        assert!(text.contains("\"open_cell\": [0, 0]"), "{text}");
         assert_eq!(serde_json::from_str::<LeftOut>(&text).unwrap(), told);
         // With no list of numbers it is serde's own.
         let plain = json!({"a": [], "b": {}, "c": [{"d": "e"}], "f": null});
