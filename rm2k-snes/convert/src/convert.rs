@@ -2658,6 +2658,7 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
             sram_signature: settings.ascii(&["rom", "sram_signature"], Some(4), None)?,
             msu: msu_data,
             poses_in_msu,
+            msu_past_16_mb: options.msu_past_16_mb,
             build: options.build.clone(),
         },
         screens: screens_answer,

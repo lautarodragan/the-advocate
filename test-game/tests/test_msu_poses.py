@@ -16,8 +16,11 @@ The concourse is the fair's crowd on the plain's grid, which leaves less than th
 crowd takes: there some poses are in WRAM and some in the ROM, besides the
 leaders', which always are.
 
-What it does not cover: how long a seek takes, which is nothing in both cores,
-and a region past 16 MB, `MSU_SPILL_SHIFT`, which no cartridge here comes near.
+Its pieces are past 16 MB of the `.msu`, `--msu-past-16-mb`, where the region
+counts in 512s, as in the games that need this; the twin's are not, nor
+`test-msu`'s, so both are read.
+
+What it does not cover: how long a seek takes, which is nothing in both cores.
 """
 
 import re
@@ -148,6 +151,7 @@ def fight_the_wisp(sess):
 @pytest.mark.parametrize("number", sorted(PLACES), ids=PLACES.get)
 def test_a_map_loads_its_poses(core, expected, number):
     sess = start(core)
+    assert sess.symbol("MSU_SPILL_SHIFT") == 1
     check(sess, expected, "after booting")
     arrive(sess, number)
     check(sess, expected, "after the teleport")

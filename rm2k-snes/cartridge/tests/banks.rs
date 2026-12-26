@@ -705,6 +705,37 @@ fn everything_goes_when_asked_and_each_from_its_unit() {
     assert_eq!(region.len(), 4 * 256);
 }
 
+/// A region past 16 MB, by the zeros `MSU_SPILL_PAST_16_MB` puts first: it
+/// counts in 512s because it is that long, and every unit is one whose place
+/// in 256s takes more than sixteen bits.
+#[test]
+fn past_16_mb_the_region_counts_in_units_twice_as_large() {
+    let text = "MSU_SPILL_PAST_16_MB = 1\nMSU_REQUIRED = 1\nMSU_SPILL_EVERYTHING = 1\n".to_string()
+        + &rodata()
+        + ".msu_last\n.block 5\nlast:\n"
+        + &bytes(5)
+        + &may_go("a", 600, 1)
+        + &may_go("b", 10, 2)
+        + ".block 4\nstays:\n"
+        + &bytes(4);
+    let (out, packing, region) = with_msu(&text, &[whole(0xC2)], 512).unwrap();
+    assert_eq!((packing.spilled, packing.spilled_bytes), (3, 615));
+    for line in [
+        "MSU_SPILL_SHIFT = 1",
+        "a = $3D8001",
+        "b = $3D8003",
+        "last = $3D8004",
+        "MSU_SPILL_TAIL = $8004",
+    ] {
+        assert!(out.lines().any(|l| l == line), "{line}: {out}");
+    }
+    let region = region.unwrap();
+    let at = |unit: usize| unit * 512;
+    assert_eq!((region[at(0x8001)], region[at(0x8003)]), (1, 2));
+    assert!(region[512..at(0x8001)].iter().all(|&b| b == 0));
+    assert_eq!(region.len(), at(0x8005));
+}
+
 #[test]
 fn what_does_not_fit_even_without_them_says_so() {
     let text = "MSU_REQUIRED = 1\n".to_string()

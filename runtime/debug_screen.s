@@ -196,8 +196,9 @@ DBG_ALL_PAGES = DBG_PAGES + 1
 .define DBG_B0 +(DBG_VARS + 20)      ; `block_take`: the slot a block goes
                                      ; from, times two,
 .define DBG_BADDR +(DBG_VARS + 22)   ; and its address in bank $7F
-.define DBG_MAP_AT +(DBG_VARS + 24)  ; `dbg_map_load`: the map's record, its
-                                     ; unit and its byte in `dbg_maps`,
+.define DBG_WITHIN +(DBG_VARS + 24)  ; `dbg_read::within`: where in its piece what
+                                     ; is read starts, in 256s; and for the
+                                     ; map's record, `dbg_map_load`, a byte,
 .define DBG_MAP_NAME +(DBG_VARS + 28) ; and its name: a length and the
                                      ; letters, `DBG_MAP_NAME_BYTES`
 DBG_VARS_BYTES = 28 + DBG_MAP_NAME_BYTES
@@ -227,7 +228,8 @@ DBG_RING = 32
 .define DBG_RING_AT +(DBG_CSLOTS + DBG_BSLOTS * FONT_PRE_CHAR)
 .assert DBG_SLOTS >= DBG_RING + 32, error, "the debug screen's font cache holds fewer than 32 letters of a range"
 .assert DBG_BSLOTS > 0 && DBG_BSLOTS < 256, error, "block_load counts a block's letters in a byte"
-; A page's names, `DBG_PAGE_N` of them, and then its ranges' blocks' units:
+.assert .loword(ANIM_DRAWINGS_END) + 2 * DBG_BLOCK_MAX < $10000, error, "block_take's sum of where a block's letters end goes past sixteen bits"
+; A page's names, `DBG_PAGE_N` of them, and then where its ranges' blocks are:
 ; see `pages` in debug_screen.rs.
 DBG_PAGE_N = DBG_ROWS * DBG_ROWS
 .assert DBG_CSLOTS + DBG_BORDER_TILES * 16 + DBG_BORDER_COLORS * 2 <= ANIM_DRAWINGS_END, error, "the debug screen's windows do not fit where its cache goes"
@@ -1915,6 +1917,7 @@ row:
 .a16
     lda #0
     tax                         ; unit 0: the region's signature
+    tay
     jsr dbg_seek
 .a8
     bcs no
@@ -1947,13 +1950,17 @@ no:
     rts
 .endproc
 
-; Seeks the `.msu` to byte A16 of the piece at unit X of the region
-; —`MSU_SPILL_AT` plus the unit, times 256, plus A; the unit doubled
-; `MSU_SPILL_SHIFT` times, as in `msu_spill_seek`— and waits for the port.
+; Seeks the `.msu` to byte A16 of the piece at unit X of the region, past Y
+; times 256 more, and waits for the port. **The two do not count alike**: the
+; region's unit is 256 bytes doubled `MSU_SPILL_SHIFT` times, which only the
+; packing knows, and what is inside a piece the converter wrote before it, in
+; 256s. So a place inside a piece is never added to the piece's unit: until
+; 2026-12-25 it was, and Unterwegs in Düsterburg, the first past 16 MB, read
+; another place of the file.
 ; Returns with A8, the carry set if the wait ran out: unlike
 ; `msu_spill_seek`'s, it has the cap `msu_data_seek` has, because what is
-; read here can go without. Clobbers X. It keeps nothing in RAM: the pause
-; menu asks with it too, and the screen's is not its own then.
+; read here can go without. Clobbers X. It keeps nothing in RAM:
+; `dbg_available` asks with it too, and the screen's is not its own then.
 .proc dbg_seek
 .a16
 .i16
@@ -1962,14 +1969,11 @@ no:
 .a8
     jsr port_moved
     sta f:MSU_SEEK              ; byte 0: the offset's low one
+    ; The unit in 256s, more than sixteen bits: its high word at 3,s and its
+    ; low one at 1,s.
     rep #$20
 .a16
     pla
-    xba
-    and #$00FF                  ; the offset's high byte, in 256s
-.if ::MSU_SPILL_SHIFT > 0
-    ; The unit in 256s, more than sixteen bits: its high word at 3,s and its
-    ; low one at 1,s.
     pea 0
     phx
 .repeat ::MSU_SPILL_SHIFT
@@ -1982,6 +1986,15 @@ no:
     sta 5, s
     pla
 .endrepeat
+    xba
+    and #$00FF                  ; the offset's high byte, in 256s
+    clc
+    adc 1, s
+    sta 1, s
+    lda 3, s
+    adc #0
+    sta 3, s
+    tya                         ; and what is before it in the piece
     clc
     adc 1, s
     plx                         ; the pulls keep the carry
@@ -1989,16 +2002,6 @@ no:
     pla
     adc #0
     pha
-.else
-    phx
-    clc
-    adc 1, s                    ; and the unit
-    plx                         ; the pulls keep the carry
-    tax
-    lda #0
-    rol a
-    pha                         ; that sum's carry
-.endif
     txa
     clc
     adc #.loword(MSU_SPILL_AT)
@@ -2024,12 +2027,21 @@ ready:
 
 ; `DBG_RD_LEN` bytes from byte A16 of the piece at unit X, into
 ; bank $7F from Y, by DMA from the port through the WRAM's: channel 0, with
-; the source fixed. Returns with A8, the carry set if the seek ran out, and
-; then nothing was read. Clobbers X.
+; the source fixed. By `within`, past `DBG_WITHIN` times 256 more. Returns with
+; A8, the carry set if the seek ran out, and then nothing was read. Clobbers X.
 .proc dbg_read
 .a16
 .i16
     phy
+    ldy #0
+    bra seek
+within:
+    phy
+    pha
+    lda f:DBG_WITHIN
+    tay
+    pla
+seek:
     jsr dbg_seek
 .a8
     ply
@@ -2146,6 +2158,8 @@ other:
     jsr dbg_map_load
     rep #$20
 .a16
+    lda #0                      ; each from its piece's start
+    sta f:DBG_WITHIN
     ldx #.loword(dbg_state_block) ; the state's page: a piece of its own
     jsr block_read
     rep #$20
@@ -2153,8 +2167,8 @@ other:
     ldx #.loword(dbg_id_block)  ; and the id's letters
     bra unit
 game:
-    ; Where it is: the page's piece's unit, and the range's in it, in the
-    ; table after the page's names.
+    ; Where it is: the page's piece's unit, and where in it, in 256s, in
+    ; the table after the page's names.
     cmp #DBG_KIND_SWITCHES
     beq switches
     lda #(4 * DBG_PAGE_N)
@@ -2178,21 +2192,19 @@ table:
     rts
 .a16
 listed:
-    sta f:DBG_T0
+    sta f:DBG_WITHIN
     lda f:DBG_PAGE
     and #$00FF
     asl a
     tax
     lda f:dbg_pages, x
-    clc
-    adc f:DBG_T0
-    tax                         ; the block's unit
+    tax
 unit:
     jmp block_read
 .endproc
 
-; The block that starts unit X of the `.msu` into the cache, from slot
-; `DBG_B0`: its count, and `block_take` the rest. A16; returns with A8.
+; The block `DBG_WITHIN` times 256 into the piece at unit X of the `.msu`,
+; into the cache from slot `DBG_B0`: its count, and `block_take` the rest. A16; returns with A8.
 .proc block_read
 .a16
 .i16
@@ -2200,7 +2212,7 @@ unit:
     sta f:DBG_RD_LEN
     ldy #.loword(DBG_BN)
     lda #0
-    jsr dbg_read
+    jsr dbg_read::within
 .a8
     bcc read
     rts                         ; the `.msu` did not answer in time
@@ -2227,9 +2239,26 @@ read:
     lda f:DBG_BN
 fits:
     sta f:DBG_BK
-    bne some
+    cmp #0                      ; with none left, Z is of the `cmp` with the count,
+    bne some                    ; and a DMA of 0 bytes is 64 KB
+nothing:
     jmp none
 some:
+    ; The count comes from the `.msu`: more than the converter's longest is no
+    ; block of its, and the letter-phases that do not fit, which are read past
+    ; into the slots, below, have to end where those do. If not, none of it is
+    ; read: a DMA with nothing to stop it went round the WRAM and over the
+    ; stack.
+    lda f:DBG_BN
+    cmp #(DBG_BLOCK_MAX + 1)
+    bcs nothing
+    sec
+    sbc f:DBG_BK
+    asl a                       ; no carry: see the `.assert`
+    adc f:DBG_BADDR
+    cmp #(.loword(ANIM_DRAWINGS_END) + 1)
+    bcs nothing
+    lda f:DBG_BK
     ; What the slots it takes held goes out of the index first —unless the
     ; index points to another copy—. The port waits where it is.
     asl a

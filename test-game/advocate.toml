@@ -190,12 +190,17 @@ cases = []
 # crowd fits whole, with a cache of slots; the concourse, the same crowd on a
 # grid that leaves no room for all of it, and a wisp to fight; the mural, a
 # painted map, which keeps its queue in the same WRAM; the costumes, whose routes
-# dress; and the camp, with a save point. With its title, for "Continue". See
-# `tests/test_msu_poses.py`.
+# dress; and the camp, with a save point. With its title, for "Continue".
+#
+# What goes to its `.msu` starts past 16 MB of zeros, `--msu-past-16-mb`: a
+# game with the poses there is one with more than that to carry, whose region
+# counts in 512s —`MSU_SPILL_SHIFT`—, and the test game has not so much. The
+# file is that long for real, in the build and nowhere else, and the packing
+# and the ROM do with it what they do with any. See `tests/test_msu_poses.py`.
 [cartridges.test-msu-poses]
 start_map = 1
 maps = [1, 33, 49, 230, 501, 920]
-flags = ["--msu-everything", "--poses-in-msu"]
+flags = ["--msu-everything", "--poses-in-msu", "--msu-past-16-mb"]
 cases = []
 
 # Its twin, with the poses in the ROM and the rest as it: only where a pose
@@ -386,11 +391,14 @@ cases = []
 # fights. The debug screen does not assemble without a switch or a variable
 # with a name, so the database names switch 1 and variable 1, which nothing
 # uses. `--msu-everything` as `lint` had them together, for the screen's font
-# and names read by a cartridge that needs its `.msu`.
+# and names read by a cartridge that needs its `.msu`; and past 16 MB of it, as
+# `test-msu-poses`: the screen's walk goes over this one and `debug`, whose
+# are not.
 [cartridges.lint-debug]
 start_map = 1
 maps = [1, 37]
-flags = ["--debug-screen", "--phasing", "--msu-everything"]
+flags = ["--debug-screen", "--phasing", "--msu-everything",
+         "--msu-past-16-mb"]
 cases = []
 
 [graphics]
