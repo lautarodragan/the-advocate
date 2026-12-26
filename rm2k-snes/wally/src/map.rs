@@ -7701,4 +7701,40 @@ mod tests {
             BTreeSet::from([("pose-not-drawn", Some(4)), ("timer-colors-lent", None)])
         );
     }
+
+    /// A common event that places "this event" places who calls it: here 1,
+    /// which so takes no turns, and not 2, which a common event places by its
+    /// id only in the second.
+    #[test]
+    fn a_common_event_places_only_who_calls_it() {
+        let calls = |id: i32, common: i32| still_event(id, &[(12330, vec![0, common, 0])]);
+        let events = [calls(1, 5), calls(2, 7), calls(3, 7)];
+        let places = |who: i32| vec![(SET_EVENT_LOCATION, vec![who, 0, 5, 1])];
+        let commons = crate::pieces::Commons::from([(5, places(THIS_EVENT)), (7, Vec::new())]);
+        assert_eq!(placed(&events, &commons), BTreeSet::from([0]));
+        let commons = crate::pieces::Commons::from([(5, places(THIS_EVENT)), (8, places(2))]);
+        assert_eq!(placed(&events, &commons), BTreeSet::from([0, 1]));
+    }
+
+    fn still_event(id: i32, commands: &[(i32, Vec<i32>)]) -> Event {
+        Event {
+            id,
+            x: 0,
+            y: 0,
+            pages: vec![crate::events::Page {
+                name: "Folk".to_string(),
+                index: 0,
+                pose: 0,
+                layer: 0,
+                speed: 3,
+                animation: 0,
+                move_type: 0,
+                own_route: false,
+                hidden: None,
+                translucent: false,
+                conditions: Vec::new(),
+                commands: commands.to_vec(),
+            }],
+        }
+    }
 }
