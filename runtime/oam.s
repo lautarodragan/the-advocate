@@ -74,10 +74,10 @@ walk:
     rep #$20
 .a16
 walk_x:
-    ; At sixteen bits and with the cheapest question that leaves most rows out
-    ; first, the X: on a map with sixty rows and twenty on screen, the forty
-    ; outside pay for this and the step to the next one. The order of the
-    ; questions does not change which rows are drawn.
+    ; At sixteen bits and with the questions that leave most rows out first,
+    ; whether it draws anything and the X: on a map with sixty rows and twenty on
+    ; screen, the forty outside pay for this and the step to the next one. The
+    ; order of the questions does not change which rows are drawn.
     cpx npc_total
     beq last16
 
@@ -96,6 +96,11 @@ touches_npc:
     cmp #$3000
     beq posed
 .endif
+    ; One whose active page draws nothing goes first: some maps have dozens,
+    ; standing where they would be seen.
+    lda npc_buf + 14, x
+    and #$00FF
+    beq hidden
     ; What `emit_object` was going to discard is discarded **here**, with the
     ; same comparison and before building the rest of the row. It discards the
     ; same as before, object by object, so the OAM comes out identical; what
@@ -119,13 +124,12 @@ touches_npc:
     ; Carry clear: thirty-two off, and one more the carry takes.
     sbc #31
     sta obj_x
-    ; +14 is 0 if its active page draws nothing, and else one plus twice
-    ; its transparency: 1, 3, 5 and 7 are drawn, and from 9 on —level 4, a
-    ; route faded it past half— it is hidden. See `ev_transparency`.
+    ; +14 is, if not 0, one plus twice its transparency: 1, 3, 5 and 7 are
+    ; drawn, and from 9 on —level 4, a route faded it past half— it is
+    ; hidden. See `ev_transparency`.
     lda npc_buf + 14, x
     and #$00FF
-    dec a                       ; 0 goes to $FFFF, hidden too
-    cmp #(TRANSP_HIDDEN * 2)
+    cmp #(TRANSP_HIDDEN * 2 + 1)
     bcs next16
     stx npc_ofs
     jsr place_npc               ; with A at sixteen bits and X on its row
@@ -1076,7 +1080,7 @@ cached:
     ; It asks the cache for a slot: it may get one with its pose already up,
     ; get one whose pose goes up now and be drawn from the next frame, or
     ; wait because the cache is full.
-    jsl f:cache_want + FAST
+    jsl f:cache_quick           ; `cache_want`, at once for who has its slot
     bcc draw
     cmp #0
     beq waits                   ; the cache is full: it asks again next frame
