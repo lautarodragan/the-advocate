@@ -74,6 +74,15 @@ impl Grid {
         self.run(row, x, text, variant);
     }
 
+    /// The shop's gold or total: the currency term against the window's
+    /// right edge and the number ending where it starts. See
+    /// [`ti_currency_col`].
+    fn write_money(&mut self, font: &Font, row: usize, digits: &str, term: &str) {
+        let col = ti_currency_col(font.width(term));
+        self.write_right(font, row, col - 1, digits, ITEM_WHITE);
+        self.write(row, col, term, ITEM_RED);
+    }
+
     /// The pairs of tiles the cartridge's text layer takes for these runs:
     /// see `rm2k_snes_text::cells`.
     pub fn pairs(&self, font: &Font) -> usize {
@@ -272,8 +281,7 @@ pub fn shop_text(game: &Game, skin: &Skin, shop: &Shop) -> Result<(Grid, Picture
         // The gold, and how many of the one the cursor marks the party owns
         // and has equipped.
         let digits = shop.gold.min(999_999).to_string();
-        t.write_right(&game.font, TI_GOLD_ROW, TI_GOLD_COL, &digits, ITEM_WHITE);
-        t.write(TI_GOLD_ROW, TI_GOLD_COL + 1, &gold_term, ITEM_RED);
+        t.write_money(&game.font, TI_GOLD_ROW, &digits, &gold_term);
         if !choices.is_empty() {
             let number = choices[shop.chosen];
             t.write(
@@ -319,8 +327,7 @@ pub fn shop_text(game: &Game, skin: &Skin, shop: &Shop) -> Result<(Grid, Picture
         t.write(TI_COUNT_ROW, TI_COUNT_X_COL, "x", ITEM_WHITE);
         t.write_number(TI_COUNT_ROW, TI_COUNT_COL, shop.count, 2, ITEM_WHITE);
         let total = (price * shop.count).to_string();
-        t.write_right(&game.font, TI_TOTAL_ROW, TI_GOLD_COL, &total, ITEM_WHITE);
-        t.write(TI_TOTAL_ROW, TI_GOLD_COL + 1, &gold_term, ITEM_RED);
+        t.write_money(&game.font, TI_TOTAL_ROW, &total, &gold_term);
         return Ok((t, windows));
     }
     if matches!(shop.mode, TI_BOUGHT | TI_SOLD) {

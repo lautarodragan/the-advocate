@@ -6363,7 +6363,7 @@
       "TI_COUNT_ROW": 9,
       "TI_COUNT_SALE": 5,
       "TI_COUNT_X_COL": 24,
-      "TI_GOLD_COL": 28,
+      "TI_CURRENCY_COL": 29,
       "TI_GOLD_ROW": 20,
       "TI_GOLD_X": 152,
       "TI_LAYER_BUY": 1,
