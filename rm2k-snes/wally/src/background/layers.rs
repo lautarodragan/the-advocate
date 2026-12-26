@@ -178,6 +178,9 @@ pub struct Converted {
     pub way: Option<crate::background::panorama::Way>,
     /// The ways tried before it that did not fit, and why.
     pub tried: Vec<String>,
+    /// And the ones not tried, and why: what the report of a map that does
+    /// not fit says of them.
+    pub skipped: Vec<(crate::background::panorama::Way, String)>,
     /// In a flattened map, the pixels that went to the wrong side of the
     /// hero: see `raise_above` in `layers.rs`, at the crate's top.
     pub above_lost: usize,
@@ -417,6 +420,7 @@ pub fn convert_with(
         panorama: pano,
         way: None,
         tried: Vec::new(),
+        skipped: Vec::new(),
         above_lost: 0,
         fused: 0,
         texts_over: Vec::new(),

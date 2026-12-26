@@ -721,6 +721,7 @@ impl Asked {
         }
         let picture = |p: &Option<Picture>| p.as_ref().map(|p| p.asked(whose)).transpose();
         Ok(MapRequest {
+            journal: Default::default(),
             map: self.map,
             names: self
                 .names

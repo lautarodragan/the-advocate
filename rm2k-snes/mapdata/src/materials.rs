@@ -136,17 +136,74 @@ pub const NARROW_BLOCKS: usize = 0x100;
 /// —see `code_in_rom` in record.rs—, and a grid that fits neither way
 /// stays in the cartridge —see `Map::grid_in_rom` in request.rs—.
 pub fn cell_bytes(cells: usize, blocks: usize, ram: usize) -> Option<usize> {
-    let fits = |bytes: usize| {
-        let grid = cells * bytes;
-        grid <= GRID_ROOM && grid_high_used(grid) + ram <= BEHIND_ROOM
-    };
-    if blocks <= NARROW_BLOCKS && fits(1) {
+    if blocks <= NARROW_BLOCKS && grid_over(cells, ram) == 0 {
         Some(1)
-    } else if fits(2) {
+    } else if grid_over(cells * 2, ram) == 0 {
         Some(2)
     } else {
         None
     }
+}
+
+/// By how many bytes a grid of `grid` with `ram` behind it passes the WRAM.
+fn grid_over(grid: usize, ram: usize) -> usize {
+    let behind = (grid_high_used(grid) + ram).saturating_sub(BEHIND_ROOM);
+    behind.max(grid.saturating_sub(GRID_ROOM))
+}
+
+/// Whether what lives behind a map's grid, `ram` bytes, fits in WRAM with the
+/// grid somewhere else: in the cartridge, see `Map::grid_in_rom`.
+pub fn fits_without_its_grid(ram: usize) -> bool {
+    ram <= BEHIND_ROOM
+}
+
+/// Where a map's grid could go, and why it was not enough: what the
+/// converter's report says of a map left out for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GridWay {
+    pub name: &'static str,
+    pub what: &'static str,
+    /// Whether it was weighed, or is not for this map.
+    pub tried: bool,
+    pub why: String,
+}
+
+/// What each of the ways of [`cell_bytes`] and [`fits_without_its_grid`]
+/// lacks for a map neither has room for.
+pub fn grid_ways(cells: usize, blocks: usize, ram: usize) -> [GridWay; 3] {
+    let lacks = |over: usize| {
+        format!(
+            "with its {blocks} blocks behind it, {ram} bytes, it passes the console's WRAM by {over} bytes"
+        )
+    };
+    let narrow = blocks <= NARROW_BLOCKS;
+    [
+        GridWay {
+            name: "grid-of-one-byte-a-cell",
+            what: "the map's grid in WRAM, a byte for each cell",
+            tried: narrow,
+            why: if narrow {
+                lacks(grid_over(cells, ram))
+            } else {
+                format!("a byte names {NARROW_BLOCKS} blocks, and the map has {blocks}")
+            },
+        },
+        GridWay {
+            name: "grid-of-two-bytes-a-cell",
+            what: "the map's grid in WRAM, two bytes for each cell",
+            tried: true,
+            why: lacks(grid_over(cells * 2, ram)),
+        },
+        GridWay {
+            name: "grid-in-the-cartridge",
+            what: "the map's grid read from the cartridge, and only its blocks in WRAM",
+            tried: true,
+            why: format!(
+                "its {blocks} blocks alone take {ram} bytes, and there are {BEHIND_ROOM}: {} too many",
+                ram.saturating_sub(BEHIND_ROOM)
+            ),
+        },
+    ]
 }
 
 /// A grid of two bytes a cell, little-endian, in one byte a cell: each

@@ -30,6 +30,23 @@ def test_only_that_map_is_left_out():
     assert out == [KALEIDOSCOPE]
 
 
+def test_it_says_what_is_in_the_way_and_what_can_be_done():
+    path = os.path.join(cartridge("release").directory, "degradations.json")
+    with open(path) as file:
+        told, = json.load(file)["maps_left_out"]
+    assert told["map"] == KALEIDOSCOPE
+    assert told["name"].startswith('Map 0561 "')
+    assert (told["stats"]["width"], told["stats"]["height"]) == (66, 66)
+    assert "different cells" in told["problem"][0]
+    # Where the grid could go is what it tried: a byte a cell names 256.
+    assert [t["strategy"] for t in told["strategies_tried"]] == [
+        "grid-of-two-bytes-a-cell", "grid-in-the-cartridge"]
+    assert [t["strategy"] for t in told["strategies_that_do_not_apply"]] == [
+        "grid-of-one-byte-a-cell"]
+    assert "`561` in `excluded`" in told["ways_out"][-1]["how"]
+    assert "--start-map-id 561" in told["see_the_original"]
+
+
 def test_a_jump_to_it_is_the_box_of_a_missing_map(core):
     sess = playing(core, "map-left-out")
     sess.until("a message composed",

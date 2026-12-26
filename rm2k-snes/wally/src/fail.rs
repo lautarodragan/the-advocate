@@ -13,6 +13,9 @@ pub struct Bad {
     /// missing file, a wrong request, a promise of our own broken— stops
     /// the conversion.
     pub does_not_fit: bool,
+    /// What was tried before saying so, and how each went wrong, by its name
+    /// in [`crate::report`]: only of one that does not fit.
+    pub tried: Vec<(String, String)>,
 }
 
 impl Bad {
@@ -20,6 +23,7 @@ impl Bad {
         Bad {
             message: message.into(),
             does_not_fit: false,
+            tried: Vec::new(),
         }
     }
 
@@ -29,6 +33,12 @@ impl Bad {
             does_not_fit: true,
             ..Bad::new(message)
         }
+    }
+
+    /// The same, saying it tried `strategy` too and why it was not enough.
+    pub fn having_tried<S: Into<String>, W: Into<String>>(mut self, strategy: S, why: W) -> Self {
+        self.tried.push((strategy.into(), why.into()));
+        self
     }
 
     pub fn message(&self) -> &str {

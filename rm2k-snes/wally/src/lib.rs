@@ -33,6 +33,7 @@ pub mod map_pictures;
 pub mod moves;
 pub mod pieces;
 pub mod posed;
+pub mod report;
 pub mod request;
 pub mod sheets;
 pub mod sprites;
