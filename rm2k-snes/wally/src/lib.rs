@@ -18,10 +18,12 @@
 //! objects for being drawn with a tile ([`tiled`]), and drawing the sheets its characters are cut from
 //! ([`sheets`]).
 
+pub mod above;
 pub mod answer;
 pub mod background;
 pub mod baking;
 pub mod bands;
+pub mod cache_names;
 pub mod decor;
 pub mod events;
 pub mod fail;

@@ -179,8 +179,8 @@ fn report(dir: &Path, layouts: Value, more: Value) -> Report {
     let report: Report = serde_json::from_slice(text).unwrap();
     for strategy in Strategy::ALL {
         let all = report.strategies_tried.iter();
-        let all = all.chain(&report.strategies_that_do_not_apply);
-        let said: Vec<&Tried> = all.filter(|t| t.strategy == strategy.slug()).collect();
+        let all = all.chain(&report.strategies_not_qualified_for);
+        let said: Vec<&Tried> = all.filter(|t| is(t, strategy.slug())).collect();
         assert_eq!(said.len(), 1, "{}: {said:?}", strategy.slug());
         assert_ne!(said[0].why, UNSAID, "{}", strategy.slug());
         assert!(!said[0].why.is_empty(), "{}", strategy.slug());
@@ -189,17 +189,25 @@ fn report(dir: &Path, layouts: Value, more: Value) -> Report {
     report
 }
 
+/// Whether an entry is `strategy`'s: those a map did not qualify for, for one
+/// same reason, are said once, with all their names.
+fn is(entry: &Tried, strategy: &str) -> bool {
+    entry.strategy.split(", ").any(|s| s == strategy)
+}
+
 fn tried<'a>(report: &'a Report, strategy: &str) -> &'a Tried {
     let mut all = report.strategies_tried.iter();
-    let found = all.find(|t| t.strategy == strategy);
+    let found = all.find(|t| is(t, strategy));
     found.unwrap_or_else(|| panic!("{strategy} was not tried: {report:#?}"))
 }
 
 fn not_tried<'a>(report: &'a Report, strategy: &str) -> &'a Tried {
-    let mut all = report.strategies_that_do_not_apply.iter();
-    let found = all.find(|t| t.strategy == strategy);
+    let mut all = report.strategies_not_qualified_for.iter();
+    let found = all.find(|t| is(t, strategy));
     found.unwrap_or_else(|| panic!("{strategy} was tried: {report:#?}"))
 }
+
+const NEITHER: &str = "the map shows neither small pictures nor a panorama";
 
 #[test]
 fn a_map_that_fits_has_no_report() {
@@ -265,22 +273,37 @@ fn one_whose_sprites_do_not_fit_says_whose_they_are_and_why_they_are_sprites() {
     );
     let ways: Vec<&str> = report.ways_out.iter().map(|w| w.how.as_str()).collect();
     assert!(ways[0].starts_with("`baked_events = true`"), "{ways:?}");
-    assert!(
-        ways[1].contains("for 2 of them, leave a single page without conditions"),
-        "{ways:?}"
+    assert!(ways[1].contains("maps/Map0007.json"), "{ways:?}");
+    assert_eq!(
+        report.ways_out[1].edits,
+        [
+            "events 2, 3: leave a single page without conditions, the one to be seen: 2 drawings fewer. They \
+             no longer change with switch 0003 \"night\""
+        ]
     );
     // And the switches a map of it uses: nothing else is on.
     for (strategy, why) in [
         ("fewer-animated-events", "no still event animates"),
-        ("without-pictures", "it draws no small picture"),
+        ("without-pictures", NEITHER),
         (
             "without-battle-animations",
             "no page of it shows a battle animation",
         ),
-        ("panorama-ways", "the map shows no panorama"),
+        ("panorama-ways", NEITHER),
     ] {
         assert_eq!(not_tried(&report, strategy).why, why);
     }
+    // Said once, for the four of them.
+    let not = &report.strategies_not_qualified_for;
+    assert_eq!(not.iter().filter(|t| t.why == NEITHER).count(), 1);
+    // Every event is counted once: the sign in the map, and the others.
+    let s = &report.stats;
+    assert_eq!(
+        (s.events, s.events_in_the_map, s.events_as_sprites),
+        (4, 1, 3)
+    );
+    assert_eq!(s.events_that_draw_nothing, 0);
+    assert_eq!(s.project_has_on, ["decorative_events"]);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -318,10 +341,19 @@ fn one_whose_layer_above_does_not_fit_says_the_rest_does_not_matter() {
         .ways_out
         .iter()
         .all(|w| !w.what.contains("sprite tiles") && !w.what.contains("baked_events")));
-    let takes = plain.takes.as_ref().unwrap().above;
-    let fewer = format!("at least {}, since the map takes {takes}", takes - 100);
-    let above = |w: &wally::report::WayOut| w.gives.contains(&fewer);
-    assert!(report.ways_out.iter().any(above));
+    let fewer = format!(
+        "at least {}, since no layout has room for more than 100",
+        short.above
+    );
+    let above = |w: &&wally::report::WayOut| w.gives.contains(&fewer);
+    let way = report.ways_out.iter().find(above).expect("the way out");
+    // Which cells, as many as it takes: 99 tiles of the ChipSet, four 8x8
+    // ones each, in four cells.
+    let first =
+        "upper tile 10001, in 4 cells: 4 tiles fewer, 4 in all: (1, 10) (21, 12) (1, 15) (21, 17)";
+    assert_eq!(way.edits[0], first);
+    let last = way.edits.last().unwrap();
+    assert!(!way.edits.is_empty() && last.contains(" in all"), "{last}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -387,7 +419,7 @@ fn one_whose_panorama_takes_the_room_says_which_ways_were_not_tried() {
         json!({"panorama": panorama}),
     );
     tried(&report, "panorama-black");
-    let not = &report.strategies_that_do_not_apply;
+    let not = &report.strategies_not_qualified_for;
     assert!(
         not.iter().all(|t| t.strategy != "panorama-black"),
         "{not:#?}"
@@ -474,12 +506,26 @@ fn one_with_too_many_drawings_for_a_cache_says_how_many_and_whose() {
     assert_eq!(
         why,
         "its still events ask it for 136 names, 96 for the drawings they show and 40 for the other poses \
-         of the characters a route turns, all of whose twelve it names (events 1, 5, 9, 13 and 17), and \
+         of the characters a route turns, all of whose twelve it names (events 1, 5, 9, 13, 17), and \
          there are 128"
     );
-    assert!(report.problem[1].contains("was not tried"), "{report:#?}");
-    let way = |w: &wally::report::WayOut| w.what.contains("at least 8 still drawings fewer");
-    assert!(report.ways_out.iter().any(way), "{:#?}", report.ways_out);
+    assert!(
+        report.problem[1].contains("did not qualify for a cache"),
+        "{report:#?}"
+    );
+    let way = |w: &&wally::report::WayOut| w.what.contains("at least 8 still drawings fewer");
+    let way = report.ways_out.iter().find(way).expect("the way out");
+    // The cheapest, and enough: one event not turned.
+    assert_eq!(
+        way.edits,
+        [
+            "stop turning event 1, and what the pages draw stays: 8 names fewer, of CharSet Folk. What turns \
+             them: event 1, by event 1, page 2"
+        ]
+    );
+    let asked = &report.cache_names_asked_by[0];
+    assert_eq!((asked.names, asked.shown_by_a_page), (12, 4));
+    assert_eq!(asked.events, [1, 2, 3, 4]);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

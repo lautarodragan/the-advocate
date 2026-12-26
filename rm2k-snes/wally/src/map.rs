@@ -1896,10 +1896,14 @@ pub struct Told {
     drawings: Vec<Drawing>,
     /// The events painted into the layer above the hero, by RM2k id.
     above: Vec<i32>,
+    /// What each cell draws above him.
+    above_cells: Vec<crate::above::Cell>,
     pictures: usize,
     animation: usize,
     /// The sprite tiles with a single slot of a cache none fits in.
     one_slot: Option<usize>,
+    /// The events drawn as objects, by RM2k id.
+    objects: Vec<i32>,
 }
 
 /// The final layers and their blocks.
@@ -3943,16 +3947,38 @@ fn measured(done: &mut Whole, request: &MapRequest) -> Measured {
         way_skipped: converted.skipped.clone(),
         drawings: told.drawings,
         painted_above: told.above,
+        above_cells: told.above_cells,
         pictures: told.pictures,
         animation: told.animation,
         steps: told.steps,
         one_slot: told.one_slot.is_some(),
-        objects: done
-            .npcs
-            .iter()
-            .filter(|n| !done.baked.contains_key(&n.event))
-            .count(),
+        objects: told.objects,
     }
+}
+
+/// What each cell of `map` draws above the hero in the layer `above`, with
+/// the `painted` events in it.
+fn above_cells(
+    map: &baking::Map,
+    above: &crate::background::layers::Above,
+    painted: &[Decoration],
+) -> Vec<crate::above::Cell> {
+    // A pose is 24x32 over its cell of 16x16: 4 px each side and 16 up.
+    let reached = painted
+        .iter()
+        .filter(|d| d.upper || d.layer == crate::pieces::LAYER_ABOVE)
+        .flat_map(|d| (-1..=1).flat_map(move |dx| [(d.x + dx, d.y), (d.x + dx, d.y - 1)]))
+        .collect();
+    let tile = |t: u16| above.tiles.get(t as usize * 32..(t as usize + 1) * 32);
+    let blank = |t: u16| tile(t).is_none_or(|bytes| bytes.iter().all(|&b| b == 0));
+    let ids = |at: usize| {
+        let (lower, upper) = (map.lower[at], map.upper[at]);
+        let lower = rm2k_rules::passability::lower_above(map.flags, lower).then_some(lower);
+        let upper = rm2k_rules::passability::upper_above(map.flags, upper).then_some(upper);
+        lower.into_iter().chain(upper).collect()
+    };
+    let size = (map.width, map.lower.len() / map.width.max(1));
+    crate::above::cells(size, &above.tilemap, blank, ids, &reached)
 }
 
 /// What the two layers take at a step of the conversion.
@@ -5397,6 +5423,7 @@ fn convert_unsaid(
             said,
             steps,
             above: (kept_decor.iter().filter(|d| d.upper).map(|d| d.id)).collect(),
+            above_cells: above_cells(&map, &layers.converted.above, &kept_decor),
             ..Told::default()
         },
         fused,
@@ -5841,19 +5868,13 @@ fn convert_unsaid(
                 .collect()
         };
         let mut stills = BTreeSet::new();
-        // What they show without the turns, and who is turned, for the report.
-        let mut shown = BTreeSet::new();
-        let mut turned_events = Vec::new();
-        for npc in npcs.iter().filter(|n| {
+        let still = |n: &Npc| {
             !who.movable.contains(&n.event)
                 && !who.follows.contains_key(&n.event)
                 && !tiled.contains(&n.event)
-        }) {
+        };
+        for npc in npcs.iter().filter(|n| still(n)) {
             stills.extend(can_show(npc));
-            shown.extend(shows(npc));
-            if who.turners.contains(&npc.event) {
-                turned_events.push(events[npc.event].id);
-            }
             // Of those twelve the cartridge carries the four facings of the
             // columns it can turn with: its pages' and the middle one, which
             // is where a route slot starts —`route_for_event`—, unless its
@@ -5873,12 +5894,37 @@ fn convert_unsaid(
                 "  map {id}: its still events show {} poses and a cache names {STILLS_MAX}",
                 stills.len()
             )));
-            request.journal.too_many_for_a_cache(report::PastACache {
-                names: stills.len(),
-                shown: shown.len(),
-                turned: turned_events,
-                most: STILLS_MAX,
+            let mut names: BTreeMap<Graphic, crate::cache_names::AskedBy> = BTreeMap::new();
+            for npc in npcs.iter().filter(|n| still(n)) {
+                let id = events[npc.event].id;
+                for g in can_show(npc) {
+                    names.entry(g).or_default().asked.insert(id);
+                }
+                for g in shows(npc) {
+                    names.entry(g).or_default().shown.insert(id);
+                }
+            }
+            let turners = who.turners.iter().map(|&e| {
+                // By the event whose pages turn it; none, another map's.
+                let mut by: BTreeMap<Option<i32>, Vec<i32>> = BTreeMap::new();
+                let turns = |p: &&ScannedPage| p.compiles && p.route_turns.contains(&e);
+                for p in request.pages.iter().filter(turns) {
+                    let of = events.get(p.event).map(|by| by.id);
+                    by.entry(of).or_default().push(p.page as i32 + 1);
+                }
+                let by = by.into_iter().map(|(of, pages)| match of {
+                    Some(id) => format!("event {id}, page {}", report::ids(pages)),
+                    None => "another map, on the way here".to_string(),
+                });
+                (events[e].id, by.collect())
             });
+            request
+                .journal
+                .too_many_for_a_cache(crate::cache_names::PastACache {
+                    names,
+                    turners: turners.collect(),
+                    most: STILLS_MAX,
+                });
             let why = "its still events show more drawings than a cache names";
             done.told
                 .said
@@ -5933,6 +5979,8 @@ fn convert_unsaid(
     } else {
         None
     };
+    let objects = npcs.iter().filter(|n| !done.baked.contains_key(&n.event));
+    done.told.objects = objects.map(|n| events[n.event].id).collect();
     if mode == Mode::Plain {
         done.told.drawings = drawings_of(&slots, &npcs, &events);
     }
@@ -7068,6 +7116,7 @@ pub fn left_out(game: &Game, request: &MapRequest, error: Option<&Bad>) -> Resul
                 why: texts.collect::<Vec<_>>().join(", and "),
                 edit: decor::edit(&obstacles),
                 events,
+                with,
             }
         })
         .collect();
@@ -7136,6 +7185,7 @@ pub fn left_out(game: &Game, request: &MapRequest, error: Option<&Bad>) -> Resul
             ),
             events: whole.events.len(),
             events_left_out_for_ram: whole.events.len() - raw.events.len(),
+            project_has_on: project_has_on(request),
             ..report::Stats::default()
         },
         events: whole
@@ -7148,6 +7198,13 @@ pub fn left_out(game: &Game, request: &MapRequest, error: Option<&Bad>) -> Resul
                 )
             })
             .collect(),
+        left_out_for_ram: game
+            .dropped
+            .get(&id)
+            .into_iter()
+            .flatten()
+            .copied()
+            .collect(),
         not_decorative,
         could,
         anyone,
@@ -7157,6 +7214,23 @@ pub fn left_out(game: &Game, request: &MapRequest, error: Option<&Bad>) -> Resul
         &request.journal,
         error.map(Bad::message),
     ))
+}
+
+/// The keys of `[graphics]` that make room, of those `request` has on.
+fn project_has_on(request: &MapRequest) -> Vec<String> {
+    [
+        ("decorative_events", request.decorative),
+        ("baked_events", request.posed),
+        ("baked_events_over_panoramas", request.posed_over_panoramas),
+        ("painted_events", request.painted_events),
+        (
+            "unreachable_above_below",
+            request.lowers && request.reach.is_some(),
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(key, on)| on.then(|| key.to_string()))
+    .collect()
 }
 
 /// What `pages` come and go with, named as the game does: ` with switch 0003

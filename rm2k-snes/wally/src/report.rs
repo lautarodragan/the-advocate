@@ -24,7 +24,9 @@
 //! so: the conversion tries its strategies in an order, and not every
 //! combination.
 
+use crate::above;
 use crate::background::panorama::Way;
+use crate::cache_names::{Change, PastACache};
 use serde::de::Error as _;
 use serde::{Deserialize, Serialize};
 use std::cell::{Cell, RefCell};
@@ -202,6 +204,8 @@ pub struct Measured {
     pub drawings: Vec<Drawing>,
     /// The events painted into the layer above the hero.
     pub painted_above: Vec<i32>,
+    /// What each cell draws above him.
+    pub above_cells: Vec<above::Cell>,
     /// The pictures' tiles and the battle animation's box's, past the slots.
     pub pictures: usize,
     pub animation: usize,
@@ -209,18 +213,29 @@ pub struct Measured {
     /// With a cache: `sprites` is what it takes with a single slot, which is
     /// already too much.
     pub one_slot: bool,
-    /// The events drawn as objects.
-    pub objects: usize,
+    /// The events drawn as objects, by RM2k id.
+    pub objects: Vec<i32>,
 }
 
 impl Measured {
     /// The layout that lacks the fewest bytes, and what it lacks.
     fn nearest(&self) -> Option<(Tiles, Tiles)> {
+        self.nearest_of(|_| true)
+    }
+
+    fn nearest_of(&self, which: impl Fn(&Tiles) -> bool) -> Option<(Tiles, Tiles)> {
         let behind = self.behind.map_or(0, |(_, bytes)| bytes);
         self.layouts
             .iter()
+            .filter(|room| which(room))
             .map(|room| (*room, self.takes.over(room)))
             .min_by_key(|(_, over)| over.bytes(behind))
+    }
+
+    /// The one of the layouts with `most` of a kind that lacks the fewest
+    /// bytes, and what it lacks.
+    fn best_with(&self, of: fn(&Tiles) -> usize, most: usize) -> Option<(Tiles, Tiles)> {
+        self.nearest_of(|room| of(room) == most)
     }
 
     fn lacks(&self) -> usize {
@@ -280,36 +295,6 @@ pub struct Journal {
     past_a_cache: RefCell<Option<PastACache>>,
 }
 
-/// The still drawings a conversion would have asked a cache for.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PastACache {
-    /// The names it would take: a drawing each, and for a character a route
-    /// turns all its poses.
-    pub names: usize,
-    /// The drawings its still events show without being turned.
-    pub shown: usize,
-    /// The events a route turns, by RM2k id.
-    pub turned: Vec<i32>,
-    /// The names there are.
-    pub most: usize,
-}
-
-impl PastACache {
-    /// "135 names, 80 for what they show and 55 for the poses of …".
-    fn text(&self) -> String {
-        let more = match self.names - self.shown {
-            0 => String::new(),
-            n => format!(
-                ", {} for the drawings they show and {n} for the other poses of the characters a route \
-                 turns, all of whose twelve it names (events {})",
-                self.shown,
-                listed(self.turned.iter().map(i32::to_string))
-            ),
-        };
-        format!("{} names{more}, and there are {}", self.names, self.most)
-    }
-}
-
 impl Journal {
     /// Why `strategy` was not tried, from whoever skips it. The last one
     /// that says so is heard, and only of one no conversion was made with.
@@ -321,7 +306,10 @@ impl Journal {
     /// more names than it has.
     pub fn too_many_for_a_cache(&self, asked: PastACache) {
         let mut fewest = self.past_a_cache.borrow_mut();
-        if fewest.as_ref().is_none_or(|f| asked.names < f.names) {
+        if fewest
+            .as_ref()
+            .is_none_or(|f| asked.names.len() < f.names.len())
+        {
             *fewest = Some(asked);
         }
     }
@@ -338,10 +326,15 @@ pub struct Report {
     /// What asks for the sprite tiles, the largest first, with a slot for
     /// each drawing.
     pub sprites_asked_by: Vec<Asks>,
+    /// What asks a cache of slots for its names, the most first, when that is
+    /// why it has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cache_names_asked_by: Vec<AsksNames>,
     pub strategies_tried: Vec<Tried>,
-    pub strategies_that_do_not_apply: Vec<Tried>,
+    pub strategies_not_qualified_for: Vec<Tried>,
     pub ways_out: Vec<WayOut>,
-    /// Every event the rest names, by id, as RPG Maker's editor would.
+    /// The events that ask for sprite tiles, by id, as RPG Maker's editor
+    /// names them.
     #[serde(deserialize_with = "by_id")]
     pub events: BTreeMap<i32, String>,
 }
@@ -368,10 +361,16 @@ pub struct Stats {
     pub events: usize,
     /// The ones the console's RAM has no room for, left out before anything.
     pub events_left_out_for_ram: usize,
-    /// The ones that go as sprites, with the map as it is first converted.
-    pub events_as_sprites: usize,
-    /// The ones painted into the map or drawn into its ground.
+    /// In the nearest conversion, the ones painted into the map or drawn into
+    /// its ground, some of those among them; the ones that go as sprites; and
+    /// the ones that draw nothing. Without the first's, the four add up.
     pub events_in_the_map: usize,
+    pub events_in_the_map_left_out_for_ram: usize,
+    pub events_as_sprites: usize,
+    pub events_that_draw_nothing: usize,
+    /// The keys of `[graphics]` that make room, and that the project has on
+    /// for this map.
+    pub project_has_on: Vec<String>,
     /// How the nearest conversion was: the console's mode, and the bits of a
     /// ground's tile.
     pub snes_mode: Option<u8>,
@@ -421,7 +420,22 @@ pub struct Asks {
     pub what: String,
     pub sprite_tiles: usize,
     pub drawings: usize,
+    #[serde(with = "ranges")]
     pub events: Vec<i32>,
+}
+
+/// One character's still drawings, for a cache.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AsksNames {
+    pub what: String,
+    pub names: usize,
+    /// The ones a page shows; the rest, for the events a route turns.
+    pub shown_by_a_page: usize,
+    #[serde(with = "ranges")]
+    pub events: Vec<i32>,
+    /// The events a route turns, with the pages that do it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub turned: Vec<String>,
 }
 
 /// A strategy, tried or not.
@@ -454,16 +468,21 @@ pub struct Group {
     pub why: String,
     /// The tiles of the drawings only they show, with a slot for each.
     pub sprite_tiles_only_theirs: usize,
+    #[serde(with = "ranges")]
     pub events: Vec<i32>,
 }
 
 /// Something somebody can do.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct WayOut {
     /// In a few words: what `advocate build` ends with.
     pub what: String,
     /// The key, or the edit and its file.
     pub how: String,
+    /// What to edit, one by one, the cheapest first, when that was worked
+    /// out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub edits: Vec<String>,
     /// What is known it changes, and what was not worked out.
     pub gives: String,
     pub explained_in: String,
@@ -476,12 +495,52 @@ impl WayOut {
         WayOut {
             what: "leave the map out on purpose".to_string(),
             how: format!("`{map}` in `excluded`, under `[maps]` in advocate.toml"),
+            edits: Vec::new(),
             gives:
                 "the build stops trying it, which is slow. The game goes without the map as now: a \
                     teleport there shows a message box instead"
                     .to_string(),
             explained_in: page("divergences/a-teleport-to-a-map-not-carried.html"),
         }
+    }
+}
+
+/// Ids as text, a run of them by its ends: `3, 12-17`. A town has hundreds.
+pub fn ids(of: impl IntoIterator<Item = i32>) -> String {
+    let of: BTreeSet<i32> = of.into_iter().collect();
+    let mut runs: Vec<(i32, i32)> = Vec::new();
+    for id in of {
+        match runs.last_mut() {
+            Some((_, last)) if *last + 1 == id => *last = id,
+            _ => runs.push((id, id)),
+        }
+    }
+    let run = |(first, last): &(i32, i32)| match last - first {
+        0 => first.to_string(),
+        1 => format!("{first}, {last}"),
+        _ => format!("{first}-{last}"),
+    };
+    runs.iter().map(run).collect::<Vec<_>>().join(", ")
+}
+
+/// A list of ids in the file, as [`ids`] writes it.
+mod ranges {
+    use serde::de::Error;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(of: &[i32], s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&super::ids(of.iter().copied()))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<i32>, D::Error> {
+        let text = String::deserialize(d)?;
+        let mut out = Vec::new();
+        for run in text.split(", ").filter(|run| !run.is_empty()) {
+            let (first, last) = run.split_once('-').unwrap_or((run, run));
+            let id = |text: &str| text.parse::<i32>().map_err(D::Error::custom);
+            out.extend(id(first)?..=id(last)?);
+        }
+        Ok(out)
     }
 }
 
@@ -498,6 +557,8 @@ pub struct Subject {
     pub not_decorative: Vec<Undecorated>,
     /// The events a key that is off could take, by the key.
     pub could: Vec<Could>,
+    /// The events the console's RAM left out, by RM2k id.
+    pub left_out_for_ram: BTreeSet<i32>,
     /// The common events that move or flash "this event", as the editor
     /// names them: one is enough for no still event to be drawn into the
     /// ground, since whoever calls it may be any.
@@ -510,8 +571,9 @@ pub struct Undecorated {
     pub why: String,
     pub events: Vec<i32>,
     /// What an edit of the map could do about it, if the one reason they
-    /// have is one an edit takes away.
+    /// have is one an edit takes away; and what their pages come and go with.
     pub edit: Option<String>,
+    pub with: String,
 }
 
 /// Events a strategy that is off could take.
@@ -530,11 +592,6 @@ fn listed(items: impl Iterator<Item = String>) -> String {
         [one] => one.clone(),
         [most @ .., last] => format!("{} and {last}", most.join(", ")),
     }
-}
-
-/// The most tiles any of the layouts of a conversion has above the hero.
-fn most_above(m: &Measured) -> usize {
-    m.layouts.iter().map(|l| l.above).max().unwrap_or(0)
 }
 
 fn events(n: usize) -> String {
@@ -560,6 +617,71 @@ fn sheet_of(name: &str) -> String {
     }
 }
 
+/// Why what is about pictures and panoramas is not for a map without either.
+const NEITHER: &str = "the map shows neither small pictures nor a panorama";
+
+/// "135 names, 80 for what they show and 55 for the poses of …".
+fn names_text(past: &PastACache) -> String {
+    let (names, shown) = (past.names.len(), past.shown());
+    let more = match names - shown {
+        0 => String::new(),
+        n => format!(
+            ", {shown} for the drawings they show and {n} for the other poses of the characters a route turns, \
+             all of whose twelve it names (events {})",
+            ids(past.turners.keys().copied())
+        ),
+    };
+    format!("{names} names{more}, and there are {}", past.most)
+}
+
+/// "CharSet doors, character 3", from 0 as the data has it.
+fn character((sheet, index): &(String, i32)) -> String {
+    format!("{}, character {index}", sheet_of(sheet))
+}
+
+/// Which of `events` a route turns, and from where.
+fn turned(past: &PastACache, events: &BTreeSet<i32>) -> Vec<String> {
+    let turners = past.turners.iter().filter(|(e, _)| events.contains(e));
+    turners
+        .map(|(e, by)| format!("event {e}, by {}", listed(by.iter().cloned())))
+        .collect()
+}
+
+/// The first id of the upper layer's tiles.
+const FIRST_UPPER: i32 = 10000;
+
+/// The strategies whose numbers are those of one before them say only that.
+fn repeated(tried: &mut [Tried]) {
+    for k in 1..tried.len() {
+        let (before, this) = tried.split_at_mut(k);
+        let this = &mut this[0];
+        let same = |t: &&Tried| t.takes == this.takes && t.short_by == this.short_by;
+        if let Some(first) = before.iter().find(same).filter(|_| this.takes.is_some()) {
+            this.why = format!("the same numbers as {}", first.strategy);
+            this.takes = None;
+            this.nearest_layout = None;
+            this.short_by = None;
+        }
+    }
+}
+
+/// The strategies a map did not qualify for, those for one same reason said
+/// once.
+fn together(not: Vec<Tried>) -> Vec<Tried> {
+    let mut out: Vec<Tried> = Vec::new();
+    for t in not {
+        let same = |o: &&mut Tried| o.why == t.why && t.events_not_taken.is_empty();
+        match out.iter_mut().find(same) {
+            Some(first) => {
+                first.strategy = format!("{}, {}", first.strategy, t.strategy);
+                first.what = format!("{}; {}", first.what, t.what);
+            }
+            None => out.push(t),
+        }
+    }
+    out
+}
+
 fn page(of: &str) -> String {
     format!("{BOOK}{of}")
 }
@@ -574,6 +696,7 @@ pub fn report(subject: Subject, journal: &Journal, error: Option<&str>) -> Repor
         attempts: &attempts,
         skipped: &skipped,
         past_a_cache: journal.past_a_cache.borrow().clone(),
+        small_pictures: journal.asked.get().0 > 0,
         error,
     }
     .write()
@@ -584,6 +707,7 @@ struct Writer<'a> {
     attempts: &'a [Attempt],
     skipped: &'a BTreeMap<Strategy, String>,
     past_a_cache: Option<PastACache>,
+    small_pictures: bool,
     error: Option<&'a str>,
 }
 
@@ -662,9 +786,6 @@ impl Writer<'_> {
         }
         self.ways(&mut tried, &mut not);
         let mut stats = self.subject.stats.clone();
-        if let Some((_, m)) = self.plain() {
-            stats.events_as_sprites = m.objects;
-        }
         if let Some((a, m)) = self.nearest() {
             stats.snes_mode = Some(match m.way {
                 Some(Way::Mode1) => 1,
@@ -674,27 +795,26 @@ impl Writer<'_> {
             });
             stats.ground_bits = Some(m.ground_bits);
             let taken: BTreeSet<i32> = a.said.values().flat_map(|s| s.took.clone()).collect();
+            let ram = &self.subject.left_out_for_ram;
             stats.events_in_the_map = taken.len();
+            stats.events_in_the_map_left_out_for_ram = taken.intersection(ram).count();
+            stats.events_as_sprites = m.objects.iter().filter(|e| !taken.contains(e)).count();
+            let said = taken.union(ram).count() + stats.events_as_sprites;
+            stats.events_that_draw_nothing = stats.events.saturating_sub(said);
         }
+        repeated(&mut tried);
         let mut report = Report {
             stats,
             problem: self.problem(),
             sprites_asked_by: self.asks(),
+            cache_names_asked_by: self.names_asked(),
             strategies_tried: tried,
-            strategies_that_do_not_apply: not,
+            strategies_not_qualified_for: together(not),
             ways_out: self.ways_out(),
             events: BTreeMap::new(),
         };
-        let groups = report
-            .strategies_tried
-            .iter()
-            .chain(&report.strategies_that_do_not_apply)
-            .flat_map(|t| &t.events_not_taken)
-            .flat_map(|g| g.events.iter().copied());
         let asks = report.sprites_asked_by.iter();
-        let named: BTreeSet<i32> = groups
-            .chain(asks.flat_map(|a| a.events.iter().copied()))
-            .collect();
+        let named: BTreeSet<i32> = asks.flat_map(|a| a.events.iter().copied()).collect();
         report.events = named
             .into_iter()
             .filter_map(|id| Some((id, self.subject.events.get(&id)?.clone())))
@@ -738,12 +858,20 @@ impl Writer<'_> {
 
     /// Whether `strategy` was tried, and what it says.
     fn strategy(&self, strategy: Strategy) -> (bool, Tried) {
+        let of_pictures = matches!(
+            strategy,
+            Strategy::WithoutPictures | Strategy::FewerPictures | Strategy::WithoutMasks
+        );
         let entry = Tried {
             strategy: strategy.slug().to_string(),
             what: strategy.what().to_string(),
             explained_in: page(strategy.page()),
             ..Tried::default()
         };
+        if of_pictures && self.neither() {
+            let why = NEITHER.to_string();
+            return (false, Tried { why, ..entry });
+        }
         // A conversion made with it: the one it left nearest. One where it
         // turned out to do nothing says why, and is no trial.
         let idle = |a: &&(&Attempt, &Measured)| {
@@ -789,7 +917,7 @@ impl Writer<'_> {
             return self.answered(strategy, said, entry);
         }
         if let (Strategy::Cache, Some(past)) = (strategy, self.no_cache()) {
-            let why = format!("its still events ask it for {}", past.text());
+            let why = format!("its still events ask it for {}", names_text(past));
             return (false, Tried { why, ..entry });
         }
         if let Some(why) = self.skipped.get(&strategy) {
@@ -918,7 +1046,16 @@ impl Writer<'_> {
         let Some(way) = m.way else {
             not.push(Tried {
                 strategy: "panorama-ways".to_string(),
-                ..entry("", "the map shows no panorama".to_string())
+                what: "the panorama another way".to_string(),
+                ..entry(
+                    "",
+                    if self.neither() {
+                        NEITHER
+                    } else {
+                        "the map shows no panorama"
+                    }
+                    .to_string(),
+                )
             });
             return;
         };
@@ -935,6 +1072,11 @@ impl Writer<'_> {
         for (way, why) in &m.way_skipped {
             not.push(entry(way.name(), why.clone()));
         }
+    }
+
+    /// Whether what is about pictures and panoramas is not about this map.
+    fn neither(&self) -> bool {
+        self.subject.stats.panorama.is_none() && !self.small_pictures
     }
 
     fn problem(&self) -> Vec<String> {
@@ -956,6 +1098,7 @@ impl Writer<'_> {
             ("its layer above the hero", |t| t.above),
             ("its panorama or its shades", |t| t.behind),
         ];
+        let mut most_there = None;
         for (name, of) in kinds {
             // Against its own layouts, which are not every conversion's.
             let blocked = all.iter().all(|m| {
@@ -965,19 +1108,23 @@ impl Writer<'_> {
             if !blocked {
                 continue;
             }
-            let least = all.iter().min_by_key(|m| of(&m.takes)).expect("measured");
-            let most = least.layouts.iter().map(of).max().unwrap_or(0);
+            // Said of the nearest, as every other count: others took a few
+            // more or less, and none little enough.
+            let most = m.layouts.iter().map(of).max().unwrap_or(0);
             let units = if name == "its ground" {
-                8 / least.ground_bits.max(1)
+                8 / m.ground_bits.max(1)
             } else {
                 1
             };
+            let n = of(&m.takes);
             out.push(format!(
-                "{name} alone cannot go in: {} tiles at the least, of every way tried, and no layout has \
-                 room for more than {}. Making room elsewhere does not help",
-                of(&least.takes) * units,
-                most * units
+                "{name} alone cannot go in: {} tiles, and no layout has room for more than {}, so {} too many. \
+                 Making room elsewhere does not help",
+                n * units,
+                most * units,
+                (n - most) * units
             ));
+            most_there = m.best_with(of, most);
         }
         let (takes, on) = (m.counted(&m.takes), &nearest.on);
         if out.is_empty() {
@@ -989,9 +1136,9 @@ impl Writer<'_> {
         }
         if let Some(past) = self.no_cache() {
             out.push(format!(
-                "a cache of slots, which gives one only to what is in view, was not tried: its still events \
-                 ask it for {}. Whether the map would fit with one was not worked out",
-                past.text()
+                "it did not qualify for a cache of slots, which gives one only to what is in view: its still \
+                 events ask it for {}. Whether the map would fit with one was not worked out",
+                names_text(past)
             ));
         }
         if let Some((room, over)) = m.nearest() {
@@ -1008,9 +1155,16 @@ impl Writer<'_> {
                 m.counted(&room).text(),
                 m.counted(&over).text_of_some()
             ));
+            if let Some((most, lacks)) = most_there.filter(|(most, _)| *most != room) {
+                out.push(format!(
+                    "a layout with the most room for that has {}, and it is further: short by {}",
+                    m.counted(&most).text(),
+                    m.counted(&lacks).text_of_some()
+                ));
+            }
         }
+        out.extend(self.layers_asked(m));
         if let Some((_, plain)) = self.plain() {
-            out.extend(self.layers_asked(plain));
             let slots = plain.drawings.len();
             out.push(format!(
                 "with a slot for each drawing its sprites are {}: {slots} drawings of {SLOT_TILES} tiles \
@@ -1136,6 +1290,7 @@ impl Writer<'_> {
                             c.strategy.what()
                         ),
                         explained_in: page(c.strategy.page()),
+                        ..WayOut::default()
                     });
                 }
                 continue;
@@ -1153,73 +1308,96 @@ impl Writer<'_> {
                     drawings(n)
                 ),
                 explained_in: page(c.strategy.page()),
+                ..WayOut::default()
             });
         }
         if short.sprites > 0 {
             if let Some(past) = self.no_cache() {
-                let turned = match past.turned.as_slice() {
-                    [] => String::new(),
-                    turned => format!(
-                        "; or take out the routes that turn events {}, for whose characters it names all \
-                         twelve poses: that is {} of the names",
-                        listed(turned.iter().map(i32::to_string)),
-                        past.names - past.shown
-                    ),
-                };
                 out.push(WayOut {
                     what: format!(
                         "ask a cache of slots for at least {} still drawings fewer",
-                        past.names - past.most
+                        past.over()
                     ),
                     how: format!(
                         "in {file}, have some of its still events draw what others do, or nothing: the same \
-                         character, pose and direction is one drawing, whoever shows it{turned}"
+                         character, pose and direction is one drawing, whoever shows it; or take out the \
+                         routes that turn some, for whose characters it names all twelve poses. `edits`, \
+                         the ones that save the most for each event; what each asks for, in \
+                         `cache_names_asked_by`"
                     ),
+                    edits: past.cheapest().iter().map(|c| self.cheaper(past, c)).collect(),
                     gives: format!(
                         "the cache, which has {} names and is asked for {}, is tried then. {unknown}",
-                        past.most, past.names
+                        past.most,
+                        past.names.len()
                     ),
                     explained_in: page(Strategy::Cache.page()),
                 });
             }
-            let editable: Vec<(&String, &Undecorated)> = self
+            let mut editable: Vec<(usize, &String, &Undecorated)> = self
                 .subject
                 .not_decorative
                 .iter()
-                .filter_map(|u| Some((u.edit.as_ref()?, u)))
-                .filter(|(_, u)| self.only_theirs(&u.events).0 > 0)
+                .filter_map(|u| Some((self.only_theirs(&u.events).0, u.edit.as_ref()?, u)))
+                .filter(|(n, ..)| *n > 0)
                 .collect();
+            editable.sort_by_key(|(n, _, u)| (std::cmp::Reverse(*n), u.events.clone()));
             if !editable.is_empty() {
                 let all: Vec<i32> = editable
                     .iter()
-                    .flat_map(|(_, u)| u.events.clone())
+                    .flat_map(|(.., u)| u.events.clone())
                     .collect();
-                let mut edits: BTreeMap<&str, usize> = BTreeMap::new();
-                for (edit, u) in &editable {
-                    *edits.entry(edit.as_str()).or_default() += u.events.len();
-                }
-                let edits = edits
-                    .iter()
-                    .map(|(edit, n)| format!("for {n} of them, {edit}"));
+                let edit = |(n, edit, u): &(usize, &String, &Undecorated)| {
+                    let lost = match u.with.as_str() {
+                        "" => String::new(),
+                        with => format!(". They no longer change{with}"),
+                    };
+                    let which = if u.events.len() == 1 {
+                        "event"
+                    } else {
+                        "events"
+                    };
+                    format!(
+                        "{which} {}: {edit}: {} fewer{lost}",
+                        ids(u.events.iter().copied()),
+                        drawings(*n)
+                    )
+                };
                 let (n, tiles) = self.only_theirs(&all);
+                let names = self.no_cache().map_or(String::new(), |past| {
+                    let fewer = past.without(&all.iter().copied().collect());
+                    format!(
+                        "; a cache is asked for {fewer} names fewer, of the {} too many",
+                        past.over()
+                    )
+                });
+                let key = "`[graphics] decorative_events`";
+                let key = if self
+                    .subject
+                    .stats
+                    .project_has_on
+                    .iter()
+                    .any(|k| k == "decorative_events")
+                {
+                    format!("{key}, which the project has on, can paint")
+                } else {
+                    format!("{key}, once it is on, can paint")
+                };
                 out.push(WayOut {
                     what: format!(
                         "make {} that do nothing a drawing and no more, to be painted into the map",
                         events(all.len())
                     ),
-                    how: format!(
-                        "in {file}, the events are among the ones of `events_not_taken` of `{}`: {}",
-                        Strategy::Decorative.slug(),
-                        edits.collect::<Vec<_>>().join("; ")
-                    ),
+                    how: format!("in {file}, `edits`, the ones that take the most drawings first"),
+                    edits: editable.iter().map(edit).collect(),
                     gives: format!(
-                        "`[graphics] decorative_events` can paint those {} into the map, and with them go \
-                         {} of {tiles} sprite tiles; what they changed with is lost, and the ground takes \
-                         them. {unknown}",
+                        "{key} those {} into the map, and with them go {} of {tiles} sprite tiles{names}; the \
+                         ground takes them, where that costs it no colour. {unknown}",
                         events(all.len()),
                         drawings(n)
                     ),
                     explained_in: page(Strategy::Decorative.page()),
+                    ..WayOut::default()
                 });
             }
             if !self.subject.anyone.is_empty() && self.kept_by_anyone() > 0 {
@@ -1239,6 +1417,7 @@ impl Writer<'_> {
                         self.kept_by_anyone()
                     ),
                     explained_in: page(Strategy::Still.page()),
+                    ..WayOut::default()
                 });
             }
             let most: Vec<String> = self
@@ -1248,11 +1427,12 @@ impl Writer<'_> {
                 .take(3)
                 .map(|a| {
                     format!(
-                        "{}, {} tiles in {} for {}",
+                        "{}, {} tiles in {} for {} ({})",
                         a.what,
                         a.sprite_tiles,
                         drawings(a.drawings),
-                        events(a.events.len())
+                        events(a.events.len()),
+                        ids(a.events.iter().copied())
                     )
                 })
                 .collect();
@@ -1266,6 +1446,7 @@ impl Writer<'_> {
                          {unknown}"
                     ),
                     explained_in: page("internals/vram.html#where-the-ceiling-is"),
+                    ..WayOut::default()
                 });
             }
         }
@@ -1273,32 +1454,22 @@ impl Writer<'_> {
             if let Some(step) = self.painted_above() {
                 out.push(step);
             }
-            let (least, most) = self
-                .measured()
-                .map(|(_, m)| (m.takes.above, most_above(m)))
-                .min()
-                .unwrap_or_default();
-            let cap = if least > most {
-                format!(
-                    "at least {}, since the map takes {least} and no layout has more than {most} there, and \
-                     nothing else helps before; ",
-                    least - most
-                )
-            } else {
-                String::new()
-            };
+            let (cap, edits) = self.above_edits(short.above);
             out.push(WayOut {
                 what: "draw fewer different tiles above the hero".to_string(),
                 how: format!(
-                    "in {cells}, the cells of the upper layer, and of the lower one, whose ChipSet tile goes \
-                     above him"
+                    "in {cells}, give the cells of `edits`, the ones that save the most for each cell first, a tile \
+                     the map already shows above the hero, or one that draws nothing. What a cell lets \
+                     through goes with its tiles"
                 ),
+                edits,
                 gives: format!(
                     "how many 8x8 tiles fewer: {cap}{} for the layout it came nearest to. A tile used \
                      again, or mirrored, costs nothing. {unknown}",
                     short.above
                 ),
                 explained_in: page("internals/maps.html#what-goes-in-the-layer-above"),
+                ..WayOut::default()
             });
         }
         if short.ground > 0 {
@@ -1307,6 +1478,7 @@ impl Writer<'_> {
                 how: format!("in {cells}"),
                 gives: format!("a tile used again, or mirrored, costs nothing. {unknown}"),
                 explained_in: page(Strategy::Fused.page()),
+                ..WayOut::default()
             });
         }
         if let Some((way, skipped)) = self.other_ways() {
@@ -1322,6 +1494,7 @@ impl Writer<'_> {
                     way.name()
                 ),
                 explained_in: page(WAYS_PAGE),
+                ..WayOut::default()
             });
             out.push(WayOut {
                 what: "take the panorama out of the map".to_string(),
@@ -1330,10 +1503,84 @@ impl Writer<'_> {
                     "the panorama's tiles, and the layouts of a map without one. {unknown}"
                 ),
                 explained_in: page(WAYS_PAGE),
+                ..WayOut::default()
             });
         }
         out.push(WayOut::excluded(self.subject.map));
         out
+    }
+
+    /// The names each character asks a cache for, when they are too many.
+    fn names_asked(&self) -> Vec<AsksNames> {
+        let Some(past) = self.no_cache() else {
+            return Vec::new();
+        };
+        let asked = past.characters().into_iter();
+        asked
+            .map(|a| AsksNames {
+                what: character(&a.character),
+                names: a.names,
+                shown_by_a_page: a.shown,
+                turned: turned(past, &a.events),
+                events: a.events.into_iter().collect(),
+            })
+            .collect()
+    }
+
+    /// One of the changes that would leave a cache names enough.
+    fn cheaper(&self, past: &PastACache, change: &Change) -> String {
+        let who = ids(change.events.iter().copied());
+        let which = if change.events.len() == 1 {
+            "event"
+        } else {
+            "events"
+        };
+        let of = listed(change.sheets.iter().map(|s| sheet_of(s)));
+        if change.turns {
+            format!(
+                "stop turning {which} {who}, and what the pages draw stays: {} names fewer, of {of}. \
+                 What turns them: {}",
+                change.fewer,
+                turned(past, &change.events).join("; ")
+            )
+        } else {
+            format!(
+                "take out {which} {who}, or have them draw what others do: {} names fewer, of {of}",
+                change.fewer
+            )
+        }
+    }
+
+    /// The cells to draw again so that the layer above takes `short` tiles
+    /// fewer, and how many it has to take whatever the layout.
+    fn above_edits(&self, short: usize) -> (String, Vec<String>) {
+        let Some((_, m)) = self.nearest() else {
+            return (String::new(), Vec::new());
+        };
+        let most = m.layouts.iter().map(|l| l.above).max().unwrap_or(0);
+        let cap = match m.takes.above.saturating_sub(most) {
+            0 => String::new(),
+            n => format!("at least {n}, since no layout has room for more than {most}; "),
+        };
+        let mut so_far = 0;
+        let edits = above::redraws(&m.above_cells, short).into_iter().map(|r| {
+            so_far += r.fewer;
+            let tiles = r.ids.iter().map(|t| {
+                let layer = if *t < FIRST_UPPER { "lower" } else { "upper" };
+                format!("{layer} tile {t}")
+            });
+            let cells: Vec<String> = r.cells.iter().map(|(x, y)| format!("({x}, {y})")).collect();
+            format!(
+                "{}, in {} cell{}: {} tiles fewer, {so_far} in all: {}",
+                listed(tiles),
+                cells.len(),
+                if cells.len() == 1 { "" } else { "s" },
+                r.fewer,
+                cells.join(" ")
+            )
+        });
+        let edits = edits.collect();
+        (cap, edits)
     }
 
     /// How many events a common event that moves "this event" keeps as
@@ -1363,7 +1610,7 @@ impl Writer<'_> {
                  below, or take them out; or list the maps `[graphics] decorative_events` is for, without \
                  this one",
                 events(painted.len()),
-                listed(painted.iter().map(i32::to_string)),
+                ids(painted.iter().copied()),
                 self.subject.map
             ),
             gives: format!(
@@ -1372,6 +1619,7 @@ impl Writer<'_> {
                 m.takes.above
             ),
             explained_in: page(Strategy::Decorative.page()),
+            ..WayOut::default()
         })
     }
 
