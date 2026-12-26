@@ -717,8 +717,6 @@ other:
     lda npc_buf + 14, y         ; whether it is there, and above that what it imposes
     cmp #$FF00
     bcs nothing                 ; $FF: imposes nothing
-    bit #$00FF
-    beq next                    ; hidden: not there
     lda npc_buf + 8, y          ; its event, and with it its cell
     and #$00FF
     asl a
@@ -731,6 +729,9 @@ other:
     lda ev_pos_buf + 2, x
     cmp pass_y
     bne next
+    lda npc_buf + 14, y
+    and #$00FF
+    beq next                    ; hidden: not there
     ; One that walks through walls is not there either: `IsPassableTile`
     ; skips the events with `GetThrough()`. Zounds' map 189 has its two
     ; exits back to map 44 as impassable tiles on the lower layer whose own

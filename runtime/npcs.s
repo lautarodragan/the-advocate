@@ -202,7 +202,7 @@ no_step_npc:
     ; **without** the arc: it is `GetScreenY(false)`, so whoever is in the air
     ; does not move ahead.
     lda route_ev + 13, x
-    beq set
+    beq stands
     sta jump_remain
     lda route_ev + 14, x
     sta jump_dx
@@ -213,6 +213,30 @@ no_step_npc:
     jsr jump_height_of
     plx
     bra set
+stands:
+    ; On its cell. If its row is there already, with no arc left from a jump,
+    ; only its pose can change: its place in the table is the one it has, and
+    ; `slot_dir`, which only a step uses, says so below.
+    ldy npc_row
+    rep #$20
+.a16
+    lda npc_px
+    cmp npc_buf + 0, y
+    bne set
+    lda npc_py
+    cmp npc_buf + 2, y
+    bne set
+    eor npc_buf + 4, y
+    and #$0FFF                  ; and the key it is sorted by
+    bne set
+    lda npc_buf + 11, y
+    and #$00FF
+    bne set
+    sep #$20
+.a8
+    lda #$80
+    sta slot_dir
+    bra has_place
 with_step_npc:
 
     ; The direction of the step, which is separate from which way it faces:
@@ -269,6 +293,7 @@ set:
     sep #$20
 .a8
 
+has_place:
     ; The pose: which way it faces times three, plus the cycle's column.
     ; Column 3 draws the same as column 1, which is how RM2k builds a cycle of
     ; four out of three columns.
@@ -311,7 +336,11 @@ no_adjust:
     xba
     jsr upload_npc_pose
 fit:
+    lda slot_dir
+    bmi settled                 ; it did not move
     jmp fit_npc                 ; and the row, to wherever it belongs now
+settled:
+    rts
 still_row:
     xba
     jsl f:still_turn + FAST
