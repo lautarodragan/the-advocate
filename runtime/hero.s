@@ -716,7 +716,7 @@ none:
 other:
     lda npc_buf + 14, y         ; whether it is there, and above that what it imposes
     cmp #$FF00
-    bcs next                    ; $FF: imposes nothing
+    bcs nothing                 ; $FF: imposes nothing
     bit #$00FF
     beq next                    ; hidden: not there
     lda npc_buf + 8, y          ; its event, and with it its cell
@@ -758,6 +758,19 @@ itself:
     sta walker_blocks
     rep #$20
 .a16
+    bra next
+nothing:
+    ; **Only the lowest layer's rows impose** —the converter gives the bits to
+    ; a tile below the hero and `$FF` to any other—, and the table is sorted by
+    ; layer first, so they are its last rows: the first one from the end that
+    ; is on a layer above ends the walk. A planted row waiting for its place
+    ; —`npc_late_mark`— is out of it by its Y, never by its layer. Until
+    ; 2026-12-25 every row was read: eight lines a call on Unterwegs in
+    ; Düsterburg's map 2, sixty-one rows with sixteen on that layer, and a
+    ; step asks twice.
+    lda npc_buf + 4, y
+    cmp #$1000                  ; the key's layer, in its top four bits
+    bcs none
 next:
     tya
     sec
