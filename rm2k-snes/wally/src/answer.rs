@@ -363,6 +363,11 @@ pub struct Cache {
     pub stills: Vec<(String, i32, i32, usize, usize)>,
     pub slots: Vec<usize>,
     pub turners: BTreeSet<usize>,
+    /// Of the events whose row draws others beside them too, how many pixels
+    /// to the right of its cell it stands: see [`crate::joined`]. Left out
+    /// when none does.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub joined: BTreeMap<usize, i32>,
 }
 
 /// Each substitution the map can run, `(upper, old, new)` with its block

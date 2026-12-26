@@ -423,8 +423,14 @@ pub fn npc_table(map: &Map) -> Result<Vec<NpcRow>> {
         } else {
             None
         };
+        // One that draws others beside it too stands past its cell: see
+        // `wally::joined`. Nothing moves it, so nothing puts it back.
+        let nudge = sprite
+            .and_then(|s| s.cache.as_ref())
+            .and_then(|c| c.joined.get(&(npc.event as usize)))
+            .map_or(0, |&n| n as i64);
         rows.push(NpcRow {
-            x: npc.x * 16,
+            x: npc.x * 16 + nudge,
             y: npc.y * 16,
             tile,
             palette,
@@ -4265,6 +4271,7 @@ mod tests {
             stills: vec![("Folk".into(), 0, 7, 2, 3), ("Folk".into(), 0, 4, 0, 3)],
             slots: vec![5, 6],
             turners: Default::default(),
+            joined: Default::default(),
         });
         let table = written(|out| cache_table(out, &maps));
         let mut starts = vec!["0"; maps.len()];

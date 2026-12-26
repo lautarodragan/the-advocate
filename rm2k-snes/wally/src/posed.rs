@@ -516,7 +516,7 @@ pub(crate) fn covers(
 /// Nightmare, whose still events call the message box's two common events
 /// and none of whose common events erases anything, that kept 194 of them
 /// on 25 maps as objects.
-fn always_there(events: &[Event], npc: &Npc, commons: &Commons) -> bool {
+pub(crate) fn always_there(events: &[Event], npc: &Npc, commons: &Commons) -> bool {
     let event = &events[npc.event];
     npc.visible
         && npc.graphics.iter().all(Option::is_some)

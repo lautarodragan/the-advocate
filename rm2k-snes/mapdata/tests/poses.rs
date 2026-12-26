@@ -122,6 +122,7 @@ fn in_a_cache_only_the_turners_need_their_facings() {
         ],
         slots: vec![],
         turners: [2].into(),
+        joined: Default::default(),
     });
     let asked = requested(&map, &[]).unwrap();
     assert_eq!(asked[&1], BTreeSet::from([1, 4, 6, 7, 10]));

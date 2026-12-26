@@ -361,7 +361,8 @@ And the concourse, map 920: the fair's crowd in the middle of the plain, whose
 grid leaves no room in WRAM for all of their poses, and a wisp to fight. And
 the attic, map 563, whose ground draws more distinct tiles than a tilemap
 entry names, fused until it fits. And the storehouse, map 930, full of chests, red by
-summer and brown by winter, which is a switch: two maps in the cartridge.
+summer and brown by winter, which is a switch: two maps in the cartridge. And the
+arboretum, map 940, whose trees are events, eight each, one per piece.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json
@@ -1514,6 +1515,13 @@ a switch, `[[maps.by_switch]]`:
                         arrives on the one it says, each with its ChipSet and
                         its 162 chests, more than the console's RAM holds,
                         painted into the map and stopping the hero
+
+And the arboretum, map 940:
+
+    test_arboretum.py   still events side by side go in one object, two a
+                        slot: every pixel of every piece of its six trees is
+                        where its event stands, none waits for a slot, and one
+                        drawn by the event beside it blocks all the same
 
 And the concourse, map 920, with the fair, the mural, the costumes and the camp,
 on `test-msu-poses` and on its twin:

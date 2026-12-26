@@ -253,3 +253,50 @@ fn a_dropped_event_is_not_in_the_map() {
     assert_eq!(second["x"], json!(2), "{second}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// In a map with a cache of slots, still events side by side go in one object
+/// and one row: with them the table holds everyone, and fewer wait. See
+/// `joined.rs`.
+#[test]
+fn the_ones_side_by_side_share_a_row_before_any_loses_its_own() {
+    let count = NPC_MAX + 6;
+    let doing = 48;
+    let dir = scratch("joined");
+    let (dump, pictures) = game(&dir, count, doing);
+    // The Water ones thirty-two drawings, so that they fit in no layout but
+    // with a cache.
+    let path = dump.join("maps/Map0007.json");
+    let mut raw: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    for (k, event) in raw["events"].as_array_mut().unwrap()[doing..]
+        .iter_mut()
+        .enumerate()
+    {
+        let page = &mut event["pages"][0];
+        page["character_index"] = json!(k % 8);
+        page["character_direction"] = json!(k / 8 % 4);
+    }
+    std::fs::write(&path, raw.to_string()).unwrap();
+    let map = convert_with(
+        &dir,
+        &dump,
+        &pictures,
+        json!({"layouts": [[1000, 256, 512]]}),
+    );
+    let notes = notes(&map);
+    assert!(
+        !notes.iter().any(|n| n.contains("table holds")),
+        "{notes:?}"
+    );
+    // The Folk ones, as wide as a pose, and the last, which is named, keep
+    // their own; the rest go two by two along each row of the map, from the
+    // fourth, and the odd one of the last row alone.
+    let water: Vec<i64> = (doing as i64..count as i64 - 1).collect();
+    let mut rows: Vec<i64> = (0..doing as i64).collect();
+    rows.extend(water.iter().step_by(2));
+    rows.push(count as i64 - 1);
+    assert_eq!(events(&map), rows);
+    let joined = map["sprite"]["cache"]["joined"].as_object().unwrap();
+    assert_eq!(joined.len(), water.len() / 2);
+    assert!(joined.values().all(|n| *n == json!(8)), "{joined:?}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
