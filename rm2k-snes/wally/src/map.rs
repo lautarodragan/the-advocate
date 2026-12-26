@@ -2295,7 +2295,7 @@ fn four_bits(game: &Game, request: &MapRequest, mut done: Whole) -> Result<Whole
             n => format!(", {n} fused"),
         }
     );
-    let other = loses_more(&with, &done, &BTreeSet::new(), request.rain_falls)
+    let other = loses_more(&with, &done, &BTreeSet::new(), request.rain_falls, &[])
         .map_or(String::new(), |what| format!("; at 4 it also loses {what}"));
     if listed {
         with.notes.push(note(format!(
@@ -2405,7 +2405,7 @@ fn convert_whole(game: &Game, request: &MapRequest) -> Result<Whole> {
         } else if waiting(&with) > waiting(&done) {
             Some("with them more events wait for a slot".to_string())
         } else {
-            loses_more(&with, &done, &BTreeSet::new(), request.rain_falls)
+            loses_more(&with, &done, &BTreeSet::new(), request.rain_falls, &[])
                 .map(|what| format!("with them the map loses {what}"))
         };
         if why.is_none() {
@@ -2472,7 +2472,7 @@ fn with_turns(game: &Game, request: &MapRequest, mut done: Whole) -> Result<Whol
         } else if waiting(&with) > waiting(&done) {
             Some("with them more events wait for a slot".to_string())
         } else {
-            loses_more(&with, &done, &BTreeSet::new(), request.rain_falls)
+            loses_more(&with, &done, &BTreeSet::new(), request.rain_falls, &[])
                 .map(|what| format!("with them the map loses {what}"))
         };
         if why.is_none() {
@@ -2601,7 +2601,9 @@ fn convert_dressed(game: &Game, request: &MapRequest) -> Result<Whole> {
     };
     let mut without = convert_fitting(game, &bare)?;
     let dressing = worn_when_dressed(&with.npcs, request);
-    let Some(what) = loses_more(&with, &without, &dressing, request.rain_falls) else {
+    let weighed_not = [WAITS_FOR_A_SLOT];
+    let Some(what) = loses_more(&with, &without, &dressing, request.rain_falls, &weighed_not)
+    else {
         return Ok(with);
     };
     without.notes.push(lost(
@@ -2669,23 +2671,47 @@ fn worn_when_dressed(npcs: &[Npc], request: &MapRequest) -> BTreeSet<Key> {
 /// for `(6, 6, 7)` drawn `(6, 6, 6)`. taro chose the drops paying over
 /// Kersh missing or the pump's red light, and asked for it as a rule for
 /// every map (2026-11-27).
+///
+/// **Nor the kinds in `unweighed`**, which each comparison chooses: for the
+/// rows a route dresses, [`WAITS_FOR_A_SLOT`]. The furthest from the hero
+/// waits a moment for a slot, and one not drawn is missing from its whole
+/// scene: on map 164 of Unterwegs in Düsterburg, its three heroes.
 fn loses_more(
     with: &Whole,
     without: &Whole,
     dressing: &BTreeSet<Key>,
     rain_falls: bool,
+    unweighed: &[&str],
 ) -> Option<String> {
-    let before = losses(&without.notes, &with.dressed, rain_falls);
-    let mut more: Vec<String> = losses(&with.notes, &with.dressed, rain_falls)
-        .difference(&before)
+    let mut more = more_losses(
+        &with.notes,
+        &without.notes,
+        &with.dressed,
+        rain_falls,
+        unweighed,
+    );
+    more.extend(lent_more(&with.lent, &without.lent, dressing));
+    more.dedup();
+    (!more.is_empty()).then(|| more.join(", "))
+}
+
+/// The losses `with` says that `without` does not, as [`loses_more`] names
+/// them.
+fn more_losses(
+    with: &[Note],
+    without: &[Note],
+    dressed: &[i32],
+    rain_falls: bool,
+    unweighed: &[&str],
+) -> Vec<String> {
+    losses(with, dressed, rain_falls)
+        .difference(&losses(without, dressed, rain_falls))
+        .filter(|(kind, _)| !unweighed.contains(kind))
         .map(|(kind, e)| match e {
             Some(e) => format!("{kind} (event {e})"),
             None => kind.to_string(),
         })
-        .collect();
-    more.extend(lent_more(&with.lent, &without.lent, dressing));
-    more.dedup();
-    (!more.is_empty()).then(|| more.join(", "))
+        .collect()
 }
 
 /// The loss a note says, when two tries of a map are compared by what they
@@ -2700,6 +2726,10 @@ fn weighed(note: &Note) -> Option<&'static str> {
 /// The loss of a timer whose digits are drawn in fewer colours than its
 /// System has: see [`timer_looks`].
 const TIMER_FEWER: &str = "timer-fewer-colors";
+
+/// The loss of a map whose events may be more at once than its cache has
+/// slots.
+const WAITS_FOR_A_SLOT: &str = "events-wait-for-a-slot";
 
 /// The loss of pictures drawn in fewer palettes than they asked for: see
 /// [`picture_way`].
@@ -6175,7 +6205,7 @@ fn convert_unsaid(
                 asked.peak
             )));
             if asked.peak > slots {
-                done.notes.push(lost("events-wait-for-a-slot", vec![], format!(
+                done.notes.push(lost(WAITS_FOR_A_SLOT, vec![], format!(
                     "  map {id}: WARNING, by where they start up to {} events are on screen at once and \
                      the cache has {slots} slots: the furthest from the hero wait for one",
                     asked.peak
@@ -7674,6 +7704,18 @@ mod tests {
     fn what_was_lent_without_them_is_not_theirs() {
         let with = keys(&[("Monster1", 5)]);
         assert!(lent_more(&with, &with, &BTreeSet::new()).is_empty());
+    }
+
+    /// Somebody else waiting for a slot is not paid with the rows a route
+    /// dresses, and is with a picture; an event not drawn is with either.
+    #[test]
+    fn a_wait_for_a_slot_does_not_leave_out_who_a_route_dresses() {
+        let waits = lost(WAITS_FOR_A_SLOT, vec![], String::new());
+        let gone = lost("events-not-drawn", vec![97], String::new());
+        let with = [waits, gone];
+        let more = |unweighed: &[&str]| more_losses(&with, &[], &[78], false, unweighed);
+        assert_eq!(more(&[WAITS_FOR_A_SLOT]), ["events-not-drawn (event 97)"]);
+        assert_eq!(more(&[]), ["events-not-drawn (event 97)", WAITS_FOR_A_SLOT]);
     }
 
     /// A `rain-colors-lent` note whose farthest drop is `distance` away.
