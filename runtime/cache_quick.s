@@ -6,7 +6,9 @@
 ; row, its event and its key in far RAM for whoever has to look for a slot. Any
 ; other —the one facing the hero, who may be in the turn slot; one with no slot, or
 ; whose slot holds another key by now; one whose slot is reserved— goes to
-; `cache_want`, which asks everything again.
+; `cache_want`, which asks everything again. And so does every row in a pass that
+; measures how far the ones drawn are, since that is noted there: see "who
+; waits" in cache_slots.s.
 ;
 ; Row X, as there, and what it leaves is the same: the carry clear, `obj_tile`
 ; and `obj_attr` set, the slot's age at 0, X kept. Clobbers `temp`. Until
@@ -15,6 +17,8 @@
 .proc cache_quick
 .a8
 .i16
+    lda f:CACHE_MEASURE
+    bne long
     lda npc_buf + 8, x
     cmp f:TURN_EV
     beq long
