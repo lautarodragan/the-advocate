@@ -658,15 +658,17 @@ def with_the_msu(s, tmp_path, msu):
     return sfc
 
 
-@pytest.mark.parametrize("count", (0xFFFF, 0x8000, 0x7FFF, 0x2000))
+@pytest.mark.parametrize("count", (0xFFFF, 0x8000, 0x7FFF, None))
 def test_a_block_that_says_too_many_letters_is_not_read(tmp_path, core, count):
     """How many letters a block has comes from the `.msu`, and its DMA has to
     end inside the cache: a block that says more than fit is not read at all,
     its letters go through the ring, a seek each, and the screen shows the
     same. Until 2026-12-25 the DMA went round the WRAM, over the stack and
     the variables, and the game hung: taro's report of Unterwegs in
-    Düsterburg. The counts, one past each place the sum can overflow."""
+    Düsterburg. The counts, at each place twice as many overflows, and
+    `None`, one more than the converter's longest block."""
     one = on_the_map(core=core)
+    count = count or one.symbol("DBG_BLOCK_MAX") + 1
     msu = bytearray(msu_of(one.cartridge.rom))
     at = block_at(one, 0, 1)
     msu[at:at + 2] = count.to_bytes(2, "little")

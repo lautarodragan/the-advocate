@@ -228,6 +228,7 @@ DBG_RING = 32
 .define DBG_RING_AT +(DBG_CSLOTS + DBG_BSLOTS * FONT_PRE_CHAR)
 .assert DBG_SLOTS >= DBG_RING + 32, error, "the debug screen's font cache holds fewer than 32 letters of a range"
 .assert DBG_BSLOTS > 0 && DBG_BSLOTS < 256, error, "block_load counts a block's letters in a byte"
+.assert .loword(ANIM_DRAWINGS_END) + 2 * DBG_BLOCK_MAX < $10000, error, "block_take's sum of where a block's letters end goes past sixteen bits"
 ; A page's names, `DBG_PAGE_N` of them, and then where its ranges' blocks are:
 ; see `pages` in debug_screen.rs.
 DBG_PAGE_N = DBG_ROWS * DBG_ROWS
@@ -2243,17 +2244,18 @@ fits:
 nothing:
     jmp none
 some:
-    ; The letter-phases that do not fit are read past into the slots, below:
-    ; more than those hold is no block of the converter's, and none of it is
-    ; read. The count comes from the `.msu`, and a DMA with nothing to stop it
-    ; went round the WRAM and over the stack.
+    ; The count comes from the `.msu`: more than the converter's longest is no
+    ; block of its, and the letter-phases that do not fit, which are read past
+    ; into the slots, below, have to end where those do. If not, none of it is
+    ; read: a DMA with nothing to stop it went round the WRAM and over the
+    ; stack.
     lda f:DBG_BN
+    cmp #(DBG_BLOCK_MAX + 1)
+    bcs nothing
     sec
     sbc f:DBG_BK
-    asl a
-    bcs nothing
+    asl a                       ; no carry: see the `.assert`
     adc f:DBG_BADDR
-    bcs nothing
     cmp #(.loword(ANIM_DRAWINGS_END) + 1)
     bcs nothing
     lda f:DBG_BK
