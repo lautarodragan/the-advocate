@@ -431,7 +431,10 @@ pub struct Group {
 /// Something somebody can do.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WayOut {
+    /// In a few words: what `advocate build` ends with.
     pub what: String,
+    /// The key, or the edit and its file.
+    pub how: String,
     /// What is known it changes, and what was not worked out.
     pub gives: String,
     pub explained_in: String,
@@ -442,7 +445,8 @@ impl WayOut {
     /// build to try it.
     pub fn excluded(map: i32) -> WayOut {
         WayOut {
-            what: format!("`{map}` in `excluded`, under `[maps]` in advocate.toml"),
+            what: "leave the map out on purpose".to_string(),
+            how: format!("`{map}` in `excluded`, under `[maps]` in advocate.toml"),
             gives:
                 "the build stops trying it, which is slow. The game goes without the map as now: a \
                     teleport there shows a message box instead"
@@ -951,6 +955,13 @@ impl Writer<'_> {
                     .to_string(),
             );
         }
+        if let Some((drawings, most)) = self.no_cache() {
+            out.push(format!(
+                "a cache of slots, which gives one only to what is in view, was not tried: its still events \
+                 show {drawings} different drawings and a cache names {most}. Whether the map would fit \
+                 with one was not worked out"
+            ));
+        }
         if let Some((room, over)) = m.nearest() {
             let with = if on.is_empty() {
                 "as it is".to_string()
@@ -964,13 +975,6 @@ impl Writer<'_> {
                 if m.one_slot { " with a single slot of the cache" } else { "" },
                 m.counted(&room).text(),
                 m.counted(&over).text_of_some()
-            ));
-        }
-        if let Some((drawings, most)) = self.no_cache() {
-            out.push(format!(
-                "a cache of slots, which gives one only to what is in view, was not tried: its still events \
-                 show {drawings} different drawings and a cache names {most}. Whether the map would fit \
-                 with one was not worked out"
             ));
         }
         if let Some((_, plain)) = self.plain() {
@@ -1073,12 +1077,15 @@ impl Writer<'_> {
             .nearest()
             .and_then(|(_, m)| Some(m.nearest()?.1))
             .unwrap_or_default();
+        // Its events, and its cells.
         let file = format!("maps/Map{:04}.json in the game's data/", self.subject.map);
+        let cells = format!("maps/Map{:04}.tiles in the game's data/", self.subject.map);
         let unknown = "Whether the map fits then was not worked out: build it to know";
         for c in &self.subject.could {
             let (n, tiles) = self.only_theirs(&c.events);
             let map = self.subject.map;
-            let what = format!(
+            let what = format!("`[graphics] {}`", c.key);
+            let how = format!(
                 "`{} = true` under `[graphics]` in advocate.toml{}",
                 c.key,
                 if c.strategy == Strategy::Lowered {
@@ -1091,6 +1098,7 @@ impl Writer<'_> {
                 if short.above > 0 {
                     out.push(WayOut {
                         what,
+                        how,
                         gives: format!(
                             "{}, where that costs no colour. {unknown}",
                             c.strategy.what()
@@ -1105,6 +1113,7 @@ impl Writer<'_> {
             }
             out.push(WayOut {
                 what,
+                how,
                 gives: format!(
                     "{} go into the map, and with them {} of {tiles} sprite tiles; the ground takes them. \
                      {unknown}",
@@ -1118,9 +1127,12 @@ impl Writer<'_> {
             if let Some((drawings, most)) = self.no_cache() {
                 out.push(WayOut {
                     what: format!(
-                        "in {file}, have its still events show at least {} different drawings fewer: the same \
-                         character, pose and direction is one drawing, whoever shows it",
+                        "show at least {} different still drawings fewer",
                         drawings - most
+                    ),
+                    how: format!(
+                        "in {file}, have some of its still events draw what others do, or nothing: the same \
+                         character, pose and direction is one drawing, whoever shows it"
                     ),
                     gives: format!(
                         "a cache of slots, which {drawings} drawings do not go in, is tried then. {unknown}"
@@ -1150,8 +1162,11 @@ impl Writer<'_> {
                 let (n, tiles) = self.only_theirs(&all);
                 out.push(WayOut {
                     what: format!(
-                        "in {file}, make a drawing and nothing more of the events that do nothing else, the \
-                         ones of `events_not_taken` of `{}`: {}",
+                        "make {} that do nothing a drawing and no more, to be painted into the map",
+                        events(all.len())
+                    ),
+                    how: format!(
+                        "in {file}, the events are among the ones of `events_not_taken` of `{}`: {}",
                         Strategy::Decorative.slug(),
                         edits.collect::<Vec<_>>().join("; ")
                     ),
@@ -1167,7 +1182,9 @@ impl Writer<'_> {
             }
             if !self.subject.anyone.is_empty() && self.kept_by_anyone() > 0 {
                 out.push(WayOut {
-                    what: format!(
+                    what: "free its still events of the common event that moves \"this event\""
+                        .to_string(),
+                    how: format!(
                         "in db/commonevents.json in the game's data/, take out the commands that move or \
                          flash \"this event\" of the common events nobody calls, and in the others name \
                          the event, or move the command to the pages that call them: {}",
@@ -1199,10 +1216,9 @@ impl Writer<'_> {
                 .collect();
             if !most.is_empty() {
                 out.push(WayOut {
-                    what: format!(
-                        "in {file}, take out or make alike the events that ask for the most sprite tiles: {}",
-                        most.join("; ")
-                    ),
+                    what: "take out, or make alike, the events that ask for the most sprite tiles"
+                        .to_string(),
+                    how: format!("in {file}: {}", most.join("; ")),
                     gives: format!(
                         "{SLOT_TILES} sprite tiles for each different drawing no event shows any more. \
                          {unknown}"
@@ -1216,9 +1232,10 @@ impl Writer<'_> {
                 out.push(step);
             }
             out.push(WayOut {
-                what: format!(
-                    "in {file}, draw fewer different tiles above the hero: the cells of the upper layer, \
-                     and of the lower one, whose ChipSet tile goes above him"
+                what: "draw fewer different tiles above the hero".to_string(),
+                how: format!(
+                    "in {cells}, the cells of the upper layer, and of the lower one, whose ChipSet tile goes \
+                     above him"
                 ),
                 gives: format!(
                     "it is short by {} 8x8 tiles there at the nearest; a tile used again, or mirrored, \
@@ -1230,14 +1247,16 @@ impl Writer<'_> {
         }
         if short.ground > 0 {
             out.push(WayOut {
-                what: format!("in {file}, draw the ground with fewer different tiles"),
+                what: "draw the ground with fewer different tiles".to_string(),
+                how: format!("in {cells}"),
                 gives: format!("a tile used again, or mirrored, costs nothing. {unknown}"),
                 explained_in: page(Strategy::Fused.page()),
             });
         }
         if let Some((way, skipped)) = self.other_ways() {
             out.push(WayOut {
-                what: format!(
+                what: "ask for another way of showing its panorama".to_string(),
+                how: format!(
                     "{} = \"<way>\" under `[maps.panorama_ways]` in advocate.toml: {skipped}",
                     self.subject.map
                 ),
@@ -1249,7 +1268,8 @@ impl Writer<'_> {
                 explained_in: page(WAYS_PAGE),
             });
             out.push(WayOut {
-                what: format!("take the panorama out of the map, in {file} (`parallax_flag`)"),
+                what: "take the panorama out of the map".to_string(),
+                how: format!("in {file}, `parallax_flag`"),
                 gives: format!(
                     "the panorama's tiles, and the layouts of a map without one. {unknown}"
                 ),
@@ -1281,10 +1301,14 @@ impl Writer<'_> {
             return None;
         }
         Some(WayOut {
-            what: format!(
-                "fewer events painted above the hero: {} are, and `decorative_events` takes a list of \
-                 maps, so this one can go without; or move some below him, or out, in its data",
-                painted.len()
+            what: "paint fewer events above the hero".to_string(),
+            how: format!(
+                "{} are painted there: ids {}. In maps/Map{:04}.json in the game's data/, put some on a `layer` \
+                 below, or take them out; or list the maps `[graphics] decorative_events` is for, without \
+                 this one",
+                events(painted.len()),
+                listed(painted.iter().map(i32::to_string)),
+                self.subject.map
             ),
             gives: format!(
                 "they add {more} of the {} tiles above the hero. Without painting them they are sprites \

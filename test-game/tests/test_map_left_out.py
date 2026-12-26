@@ -43,7 +43,7 @@ def test_it_says_what_is_in_the_way_and_what_can_be_done():
         "grid-of-two-bytes-a-cell", "grid-in-the-cartridge"]
     assert [t["strategy"] for t in told["strategies_that_do_not_apply"]] == [
         "grid-of-one-byte-a-cell"]
-    assert "`561` in `excluded`" in told["ways_out"][-1]["what"]
+    assert "`561` in `excluded`" in told["ways_out"][-1]["how"]
     assert "--start-map-id 561" in told["see_the_original"]
 
 

@@ -185,10 +185,7 @@ fn report(dir: &Path, layouts: Value, more: Value) -> Report {
         assert_ne!(said[0].why, UNSAID, "{}", strategy.slug());
         assert!(!said[0].why.is_empty(), "{}", strategy.slug());
     }
-    assert!(report
-        .ways_out
-        .iter()
-        .any(|w| w.what.contains("`excluded`")));
+    assert!(report.ways_out.iter().any(|w| w.how.contains("`excluded`")));
     report
 }
 
@@ -266,7 +263,7 @@ fn one_whose_sprites_do_not_fit_says_whose_they_are_and_why_they_are_sprites() {
         ),
         "{still:?}"
     );
-    let ways: Vec<&str> = report.ways_out.iter().map(|w| w.what.as_str()).collect();
+    let ways: Vec<&str> = report.ways_out.iter().map(|w| w.how.as_str()).collect();
     assert!(ways[0].starts_with("`baked_events = true`"), "{ways:?}");
     assert!(
         ways[1].contains("for 2 of them, leave a single page without conditions"),
@@ -295,7 +292,7 @@ fn with_decorative_events_off_it_says_how_many_it_would_take() {
     let report = report(&dir, json!([[1000, 8, 1000]]), off);
     let why = &not_tried(&report, "decorative-events").why;
     assert!(why.contains("it could take 1 event"), "{why}");
-    let key = |w: &wally::report::WayOut| w.what.starts_with("`decorative_events = true`");
+    let key = |w: &wally::report::WayOut| w.how.starts_with("`decorative_events = true`");
     assert!(report.ways_out.iter().any(key), "{:#?}", report.ways_out);
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -377,7 +374,7 @@ fn one_whose_panorama_takes_the_room_says_which_ways_were_not_tried() {
     assert_eq!(went, ["flattened", "mode1"]);
     let black = not_tried(&report, "panorama-black");
     assert_eq!(black.why, wally::background::panorama::Way::NOT_NEEDED);
-    let ways = |w: &wally::report::WayOut| w.what.contains("[maps.panorama_ways]");
+    let ways = |w: &wally::report::WayOut| w.how.contains("[maps.panorama_ways]");
     assert!(report.ways_out.iter().any(ways), "{:#?}", report.ways_out);
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -417,7 +414,7 @@ fn a_common_event_that_moves_anyone_is_named_with_who_calls_it() {
     let still = not_tried(&report, "baked-events");
     let who = "Common event 0025 \"comes in\", which no event of this map calls";
     assert!(still.events_not_taken[0].why.ends_with(who), "{still:?}");
-    let way = |w: &wally::report::WayOut| w.what.contains("db/commonevents.json");
+    let way = |w: &wally::report::WayOut| w.how.contains("db/commonevents.json");
     assert!(report.ways_out.iter().any(way), "{:#?}", report.ways_out);
     std::fs::remove_dir_all(&dir).unwrap();
 }

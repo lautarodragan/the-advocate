@@ -60,10 +60,8 @@ pub fn of_grid(stats: Stats, map: i32, blocks: usize, most: usize, ways: &[GridW
         strategies_that_do_not_apply: not.into_iter().map(entry).collect(),
         ways_out: vec![
             WayOut {
-                what: format!(
-                    "in maps/Map{map:04}.tiles in the game's data/, draw the map with fewer different \
-                     cells: {most} at the most"
-                ),
+                what: format!("draw the map with {most} different cells at the most"),
+                how: format!("in maps/Map{map:04}.tiles in the game's data/"),
                 gives: "two cells with the same tile below and the same above are one".to_string(),
                 explained_in: format!("{BOOK}{GRID_PAGE}"),
             },
@@ -154,7 +152,7 @@ impl LeftOut {
             "ways out",
             r.ways_out
                 .iter()
-                .map(|w| format!("{}: {} ({})", w.what, w.gives, w.explained_in))
+                .map(|w| format!("{}: {}. {} ({})", w.what, w.how, w.gives, w.explained_in))
                 .collect(),
         );
         part("see the original", vec![self.see_the_original.clone()]);
@@ -180,14 +178,10 @@ impl LeftOut {
                 }
             ));
         }
-        let ways = r.ways_out.iter().take(2).map(|w| w.what.as_str());
-        let more = match r.ways_out.len().saturating_sub(2) {
-            0 => String::new(),
-            n => format!("; and {n} more"),
-        };
+        let ways = r.ways_out.iter().map(|w| w.what.as_str());
         out.push(format!(
-            "  ways out: {}{more}",
-            ways.collect::<Vec<_>>().join("; or ")
+            "  ways out, how and what each gives in the file: {}",
+            ways.collect::<Vec<_>>().join("; ")
         ));
         out
     }
