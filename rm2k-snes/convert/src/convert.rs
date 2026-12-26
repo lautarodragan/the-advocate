@@ -1175,6 +1175,9 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
             };
             crate::stop!("map {id} {what}, and it does not fit: {why}");
         }
+        // What its report says, and not the counts of the conversion that
+        // happened to be the last, which are none of the report's.
+        let why = told.problem.first().unwrap_or(&why);
         let line = format!("  map {id}: WARNING, it is left out: {why}");
         outln!("{line}");
         degradations.map(*id as i64, "map-left-out", &line, &[]);

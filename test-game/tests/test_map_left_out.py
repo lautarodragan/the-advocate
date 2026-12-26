@@ -41,7 +41,7 @@ def test_it_says_what_is_in_the_way_and_what_can_be_done():
     # Where the grid could go is what it tried: a byte a cell names 256.
     assert [t["strategy"] for t in told["strategies_tried"]] == [
         "grid-of-two-bytes-a-cell", "grid-in-the-cartridge"]
-    assert [t["strategy"] for t in told["strategies_that_do_not_apply"]] == [
+    assert [t["strategy"] for t in told["strategies_not_qualified_for"]] == [
         "grid-of-one-byte-a-cell"]
     assert "`561` in `excluded`" in told["ways_out"][-1]["how"]
     assert "--start-map-id 561" in told["see_the_original"]

@@ -276,6 +276,13 @@ pub struct MapRequest {
     /// have their colours back with it, see [`suggest`]. Nothing the map is
     /// drawn with reads them.
     pub posed_undecided: bool,
+    /// Whether its pages swap in a ChipSet that draws it otherwise. Then its
+    /// still events stay objects: drawn into the background they name its
+    /// blocks, which a swap numbers again, and it would be refused —a town
+    /// that never goes dark, to save some sprites—. Not where its panorama
+    /// shows, for there it is refused anyway: see `refused` in the converter's
+    /// `variants.rs`.
+    pub swaps_drawing: bool,
     pub posed_over_panoramas_undecided: bool,
     /// Whether the still pieces are painted into the map's panorama, with
     /// its ChipSet's layers, so the map is one picture: see
@@ -1048,9 +1055,7 @@ fn group_events(
             ids(who)
         )));
     }
-    let mut answer = if crate::posed::named(events, &stills.commands).is_none() {
-        Answer::not_here(crate::posed::NAMES_ANYONE)
-    } else if groups.is_empty() && not.is_empty() {
+    let mut answer = if groups.is_empty() && not.is_empty() {
         Answer::not_here("no two still events drawn past their cells share one condition")
     } else {
         Answer::default()
@@ -1212,7 +1217,6 @@ fn posed_events(
 /// What the still events drawn into the background, one by one or as a
 /// group, read of the map besides its events: see [`stills`].
 struct Stills {
-    commands: Vec<(i32, Vec<i32>)>,
     commons: crate::pieces::Commons,
     taken: BTreeSet<usize>,
     dressed: BTreeSet<usize>,
@@ -1236,7 +1240,7 @@ impl Stills {
             also_walk: &request.also_walk,
             taken: &self.taken,
             dressed: &self.dressed,
-            common: &self.commands,
+            tests: &request.test_commands,
             commons: &self.commons,
             apart: &self.apart,
             width: self.width,
@@ -1281,6 +1285,9 @@ fn stills(
     if !game.map_pictures.is_empty() {
         return Ok(Err("pictures are drawn into the map"));
     }
+    if request.swaps_drawing && !seen {
+        return Ok(Err(SWAPS));
+    }
     if seen && !request.posed_over_panoramas {
         return Ok(Err(
             "its panorama shows, and the project does not ask for it there",
@@ -1293,6 +1300,10 @@ fn stills(
     }
     Ok(Ok((read_stills(game, request, taken, starts)?, seen)))
 }
+
+/// Why no still event is drawn into a map [`MapRequest::swaps_drawing`].
+const SWAPS: &str =
+    "its pages swap its ChipSet, which could not be with events drawn into its cells";
 
 /// What a strategy that is a project's choice says where it is not chosen.
 const NOT_ASKED: &str = "the project does not ask for it here";
@@ -1336,8 +1347,6 @@ fn read_stills(
     taken: BTreeSet<usize>,
     starts: &[(i32, i32)],
 ) -> Result<Stills> {
-    let mut commands = game.common_commands()?;
-    commands.extend(request.test_commands.iter().cloned());
     let dressed: BTreeSet<usize> = request
         .pages
         .iter()
@@ -1355,7 +1364,6 @@ fn read_stills(
         None => None,
     };
     Ok(Stills {
-        commands,
         commons: game.common_events()?,
         taken,
         dressed,
@@ -1401,6 +1409,7 @@ fn suggest(
     } else {
         request.posed_undecided
     };
+    let asked = asked && (seen || !request.swaps_drawing);
     if losing.is_empty() || !asked || !game.map_pictures.is_empty() {
         return Ok(out);
     }
@@ -1896,10 +1905,14 @@ pub struct Told {
     drawings: Vec<Drawing>,
     /// The events painted into the layer above the hero, by RM2k id.
     above: Vec<i32>,
+    /// What each cell draws above him.
+    above_cells: Vec<crate::above::Cell>,
     pictures: usize,
     animation: usize,
     /// The sprite tiles with a single slot of a cache none fits in.
     one_slot: Option<usize>,
+    /// The events drawn as objects, by RM2k id.
+    objects: Vec<i32>,
 }
 
 /// The final layers and their blocks.
@@ -3598,9 +3611,10 @@ const SWAP_EVENT_LOCATIONS: i32 = 10870;
 const THIS_EVENT: i32 = 10005;
 
 /// The events something can place elsewhere: the map's pages' and the
-/// common events' `SetEventLocation` and `SwapEventLocations`. `None` if a
-/// common event places "this event", which can be anyone that calls it.
-fn placed(events: &[Event], common: &[(i32, Vec<i32>)]) -> Option<BTreeSet<usize>> {
+/// common events' `SetEventLocation` and `SwapEventLocations`. "This event" in
+/// a common event is whoever can call it: see `callers_that` in
+/// [`crate::pieces`].
+fn placed(events: &[Event], commons: &crate::pieces::Commons) -> BTreeSet<usize> {
     let targets = |code: i32, params: &[i32]| -> Vec<i32> {
         match code {
             SET_EVENT_LOCATION => params.iter().take(1).copied().collect(),
@@ -3609,7 +3623,9 @@ fn placed(events: &[Event], common: &[(i32, Vec<i32>)]) -> Option<BTreeSet<usize
         }
     };
     let by_id = |id: i32| events.iter().position(|e| e.id == id);
-    let mut out = BTreeSet::new();
+    let mut out = crate::pieces::callers_that(events, commons, |code, params| {
+        targets(code, params).contains(&THIS_EVENT)
+    });
     for (k, event) in events.iter().enumerate() {
         for page in &event.pages {
             for (code, params) in &page.commands {
@@ -3619,15 +3635,10 @@ fn placed(events: &[Event], common: &[(i32, Vec<i32>)]) -> Option<BTreeSet<usize
             }
         }
     }
-    for (code, params) in common {
-        for t in targets(*code, params) {
-            if t == THIS_EVENT {
-                return None;
-            }
-            out.extend(by_id(t));
-        }
+    for (code, params) in commons.values().flatten() {
+        out.extend(targets(*code, params).into_iter().filter_map(by_id));
     }
-    Some(out)
+    out
 }
 
 /// Which still events take turns in shared slots.
@@ -3845,6 +3856,7 @@ fn strategies_of(
         posed: _,
         posed_over_panoramas: _,
         posed_undecided: _,
+        swaps_drawing: _,
         posed_over_panoramas_undecided: _,
         painted_events: _,
         baked_events_nudge: _,
@@ -3943,16 +3955,38 @@ fn measured(done: &mut Whole, request: &MapRequest) -> Measured {
         way_skipped: converted.skipped.clone(),
         drawings: told.drawings,
         painted_above: told.above,
+        above_cells: told.above_cells,
         pictures: told.pictures,
         animation: told.animation,
         steps: told.steps,
         one_slot: told.one_slot.is_some(),
-        objects: done
-            .npcs
-            .iter()
-            .filter(|n| !done.baked.contains_key(&n.event))
-            .count(),
+        objects: told.objects,
     }
+}
+
+/// What each cell of `map` draws above the hero in the layer `above`, with
+/// the `painted` events in it.
+fn above_cells(
+    map: &baking::Map,
+    above: &crate::background::layers::Above,
+    painted: &[Decoration],
+) -> Vec<crate::above::Cell> {
+    // A pose is 24x32 over its cell of 16x16: 4 px each side and 16 up.
+    let reached = painted
+        .iter()
+        .filter(|d| d.upper || d.layer == crate::pieces::LAYER_ABOVE)
+        .flat_map(|d| (-1..=1).flat_map(move |dx| [(d.x + dx, d.y), (d.x + dx, d.y - 1)]))
+        .collect();
+    let tile = |t: u16| above.tiles.get(t as usize * 32..(t as usize + 1) * 32);
+    let blank = |t: u16| tile(t).is_none_or(|bytes| bytes.iter().all(|&b| b == 0));
+    let ids = |at: usize| {
+        let (lower, upper) = (map.lower[at], map.upper[at]);
+        let lower = rm2k_rules::passability::lower_above(map.flags, lower).then_some(lower);
+        let upper = rm2k_rules::passability::upper_above(map.flags, upper).then_some(upper);
+        lower.into_iter().chain(upper).collect()
+    };
+    let size = (map.width, map.lower.len() / map.width.max(1));
+    crate::above::cells(size, &above.tilemap, blank, ids, &reached)
 }
 
 /// What the two layers take at a step of the conversion.
@@ -5397,6 +5431,7 @@ fn convert_unsaid(
             said,
             steps,
             above: (kept_decor.iter().filter(|d| d.upper).map(|d| d.id)).collect(),
+            above_cells: above_cells(&map, &layers.converted.above, &kept_decor),
             ..Told::default()
         },
         fused,
@@ -5615,34 +5650,21 @@ fn convert_unsaid(
     // The still ones that take turns, if this conversion is the one that
     // shares: see `plan_sharing`.
     let plan = if mode == Mode::Share {
-        match placed(&events, &game.common_commands()?) {
-            None => {
-                no_turns(
-                    &mut done,
-                    "a common event places \"this event\", which can be anyone",
-                );
-                done.notes.push(note(format!(
-                    "  map {id}: a common event places \"this event\", so no still event takes turns in a slot"
-                )));
-                None
-            }
-            // The ones animating in another one's slot are not still: they
-            // take no turns.
-            Some(placed) => {
-                let mut taken = who.movable.clone();
-                taken.extend(who.follows.keys());
-                taken.extend(&tiled);
-                let plan = plan_sharing(&npcs, &taken, &baked, &placed);
-                if plan.is_none() {
-                    no_turns(
-                        &mut done,
-                        "no two still events that nothing moves are always too far apart to be on \
-                         screen together, with different drawings",
-                    );
-                }
-                plan
-            }
+        // The ones animating in another one's slot are not still: they take
+        // no turns.
+        let mut taken = who.movable.clone();
+        taken.extend(who.follows.keys());
+        taken.extend(&tiled);
+        let placed = placed(&events, &game.common_events()?);
+        let plan = plan_sharing(&npcs, &taken, &baked, &placed);
+        if plan.is_none() {
+            no_turns(
+                &mut done,
+                "no two still events that nothing moves are always too far apart to be on screen \
+                 together, with different drawings",
+            );
         }
+        plan
     } else {
         None
     };
@@ -5841,19 +5863,13 @@ fn convert_unsaid(
                 .collect()
         };
         let mut stills = BTreeSet::new();
-        // What they show without the turns, and who is turned, for the report.
-        let mut shown = BTreeSet::new();
-        let mut turned_events = Vec::new();
-        for npc in npcs.iter().filter(|n| {
+        let still = |n: &Npc| {
             !who.movable.contains(&n.event)
                 && !who.follows.contains_key(&n.event)
                 && !tiled.contains(&n.event)
-        }) {
+        };
+        for npc in npcs.iter().filter(|n| still(n)) {
             stills.extend(can_show(npc));
-            shown.extend(shows(npc));
-            if who.turners.contains(&npc.event) {
-                turned_events.push(events[npc.event].id);
-            }
             // Of those twelve the cartridge carries the four facings of the
             // columns it can turn with: its pages' and the middle one, which
             // is where a route slot starts —`route_for_event`—, unless its
@@ -5873,12 +5889,40 @@ fn convert_unsaid(
                 "  map {id}: its still events show {} poses and a cache names {STILLS_MAX}",
                 stills.len()
             )));
-            request.journal.too_many_for_a_cache(report::PastACache {
-                names: stills.len(),
-                shown: shown.len(),
-                turned: turned_events,
-                most: STILLS_MAX,
+            let mut names: BTreeMap<Graphic, crate::cache_names::AskedBy> = BTreeMap::new();
+            for npc in npcs.iter().filter(|n| still(n)) {
+                let id = events[npc.event].id;
+                for g in can_show(npc) {
+                    names.entry(g).or_default().asked.insert(id);
+                }
+                for g in shows(npc) {
+                    names.entry(g).or_default().shown.insert(id);
+                }
+            }
+            let turners = who.turners.iter().map(|&e| {
+                // By the event whose pages turn it; none, another map's.
+                let mut by: BTreeMap<Option<i32>, Vec<i32>> = BTreeMap::new();
+                let turns = |p: &&ScannedPage| p.compiles && p.route_turns.contains(&e);
+                for p in request.pages.iter().filter(turns) {
+                    let of = events.get(p.event).map(|by| by.id);
+                    by.entry(of).or_default().push(p.page as i32 + 1);
+                }
+                let by = by.into_iter().map(|(of, pages)| match of {
+                    Some(id) => {
+                        let s = if pages.len() == 1 { "" } else { "s" };
+                        format!("event {id}, page{s} {}", report::ids(pages))
+                    }
+                    None => "another map, on the way here".to_string(),
+                });
+                (events[e].id, by.collect())
             });
+            request
+                .journal
+                .too_many_for_a_cache(crate::cache_names::PastACache {
+                    names,
+                    turners: turners.collect(),
+                    most: STILLS_MAX,
+                });
             let why = "its still events show more drawings than a cache names";
             done.told
                 .said
@@ -5933,6 +5977,8 @@ fn convert_unsaid(
     } else {
         None
     };
+    let objects = npcs.iter().filter(|n| !done.baked.contains_key(&n.event));
+    done.told.objects = objects.map(|n| events[n.event].id).collect();
     if mode == Mode::Plain {
         done.told.drawings = drawings_of(&slots, &npcs, &events);
     }
@@ -7068,11 +7114,12 @@ pub fn left_out(game: &Game, request: &MapRequest, error: Option<&Bad>) -> Resul
                 why: texts.collect::<Vec<_>>().join(", and "),
                 edit: decor::edit(&obstacles),
                 events,
+                with,
             }
         })
         .collect();
     let loops = raw.scroll_type.to_i32() != 0;
-    if !request.posed && !loops && game.map_pictures.is_empty() {
+    if !request.posed && !request.swaps_drawing && !loops && game.map_pictures.is_empty() {
         // Not the ones that go into the map already.
         let painted = |n: &&Npc| request.decorative && paintable.contains(&events[n.event].id);
         let taken = npcs.iter().filter(painted).map(|n| n.event);
@@ -7107,19 +7154,6 @@ pub fn left_out(game: &Game, request: &MapRequest, error: Option<&Bad>) -> Resul
             events: Vec::new(),
         });
     }
-    let (names, commons) = (game.names("commonevents"), game.common_events()?);
-    let anyone = crate::posed::commons_that_name_anyone(&commons)
-        .into_iter()
-        .map(|id| {
-            let name = names.get(&id).map_or("", String::as_str);
-            let calls = |e: &usize| crate::pieces::may_call(&events, *e, &commons, id);
-            let callers = match (0..events.len()).filter(calls).count() {
-                0 => "which no event of this map calls".to_string(),
-                n => format!("which {n} event(s) of this map can call"),
-            };
-            format!("Common event {id:04} {name:?}, {callers}")
-        })
-        .collect();
     let subject = report::Subject {
         map: id,
         stats: report::Stats {
@@ -7136,6 +7170,7 @@ pub fn left_out(game: &Game, request: &MapRequest, error: Option<&Bad>) -> Resul
             ),
             events: whole.events.len(),
             events_left_out_for_ram: whole.events.len() - raw.events.len(),
+            project_has_on: project_has_on(request),
             ..report::Stats::default()
         },
         events: whole
@@ -7148,15 +7183,39 @@ pub fn left_out(game: &Game, request: &MapRequest, error: Option<&Bad>) -> Resul
                 )
             })
             .collect(),
+        left_out_for_ram: game
+            .dropped
+            .get(&id)
+            .into_iter()
+            .flatten()
+            .copied()
+            .collect(),
         not_decorative,
         could,
-        anyone,
     };
     Ok(report::report(
         subject,
         &request.journal,
         error.map(Bad::message),
     ))
+}
+
+/// The keys of `[graphics]` that make room, of those `request` has on.
+fn project_has_on(request: &MapRequest) -> Vec<String> {
+    [
+        ("decorative_events", request.decorative),
+        ("baked_events", request.posed),
+        ("baked_events_over_panoramas", request.posed_over_panoramas),
+        ("painted_events", request.painted_events),
+        (
+            "unreachable_above_below",
+            request.lowers && request.reach.is_some(),
+        ),
+    ]
+    .into_iter()
+    .filter(|(_, on)| *on)
+    .map(|(key, _)| key.to_string())
+    .collect()
 }
 
 /// What `pages` come and go with, named as the game does: ` with switch 0003
@@ -7658,5 +7717,41 @@ mod tests {
             losses(&[timer, theirs, another], &[13], false),
             BTreeSet::from([("pose-not-drawn", Some(4)), ("timer-colors-lent", None)])
         );
+    }
+
+    /// A common event that places "this event" places who calls it: here 1,
+    /// and not the two that call another; and 2 too, where one places it by its
+    /// id.
+    #[test]
+    fn a_common_event_places_only_who_calls_it() {
+        let calls = |id: i32, common: i32| still_event(id, &[(12330, vec![0, common, 0])]);
+        let events = [calls(1, 5), calls(2, 7), calls(3, 7)];
+        let places = |who: i32| vec![(SET_EVENT_LOCATION, vec![who, 0, 5, 1])];
+        let commons = crate::pieces::Commons::from([(5, places(THIS_EVENT)), (7, Vec::new())]);
+        assert_eq!(placed(&events, &commons), BTreeSet::from([0]));
+        let commons = crate::pieces::Commons::from([(5, places(THIS_EVENT)), (8, places(2))]);
+        assert_eq!(placed(&events, &commons), BTreeSet::from([0, 1]));
+    }
+
+    fn still_event(id: i32, commands: &[(i32, Vec<i32>)]) -> Event {
+        Event {
+            id,
+            x: 0,
+            y: 0,
+            pages: vec![crate::events::Page {
+                name: "Folk".to_string(),
+                index: 0,
+                pose: 0,
+                layer: 0,
+                speed: 3,
+                animation: 0,
+                move_type: 0,
+                own_route: false,
+                hidden: None,
+                translucent: false,
+                conditions: Vec::new(),
+                commands: commands.to_vec(),
+            }],
+        }
     }
 }

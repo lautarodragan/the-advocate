@@ -251,9 +251,7 @@ pub fn select(
     forbidden: &BTreeSet<usize>,
 ) -> Result<(Vec<Group>, BTreeMap<&'static str, Vec<i32>>)> {
     let mut not: BTreeMap<&'static str, Vec<i32>> = BTreeMap::new();
-    let Some(named) = crate::posed::named(events, wants.common) else {
-        return Ok((Vec::new(), not));
-    };
+    let named = crate::posed::named(events, wants.commons, wants.tests);
     let mut candidates: Vec<Candidate> = Vec::new();
     for npc in rows {
         let e = npc.event;

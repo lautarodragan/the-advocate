@@ -33,7 +33,7 @@
 use crate::events::{translucent_name, unbaked, Event, LAYER_BELOW, LAYER_SAME, UPPER_BASE};
 use crate::fail::Result;
 use crate::moves::ScannedPage;
-use crate::pieces::{reached, Commons};
+use crate::pieces::{callers_that, reached, Commons};
 use crate::sheets::Drawer;
 use crate::sprites::character::Key;
 use crate::sprites::npc::Npc;
@@ -108,10 +108,11 @@ pub struct Wants<'a> {
     pub taken: &'a BTreeSet<usize>,
     /// The events routes give a graphic —command 34—, by index.
     pub dressed: &'a BTreeSet<usize>,
-    /// The common events' commands, and the test pages': what they name.
-    pub common: &'a [(i32, Vec<i32>)],
-    /// The common events by id: what a `CallEvent` among an event's pages
-    /// reaches, which [`spill`] asks whether it may erase the event.
+    /// The test pages' commands: what they name.
+    pub tests: &'a [(i32, Vec<i32>)],
+    /// The common events by id: what they name, and what a `CallEvent` among
+    /// an event's pages reaches, which [`spill`] asks whether it may erase the
+    /// event.
     pub commons: &'a Commons,
     /// The tile ids a substitution names: a cell with one swaps its block.
     pub apart: &'a BTreeSet<i32>,
@@ -205,11 +206,17 @@ pub fn shifted(frame: &Picture, (dx, dy): (i32, i32)) -> Picture {
 }
 
 /// The events of the map named by a command that moves or flashes them,
-/// by index; `None` if a common event does it to "this event", which can
-/// be anyone that calls it.
-pub(crate) fn named(events: &[Event], common: &[(i32, Vec<i32>)]) -> Option<BTreeSet<usize>> {
+/// by index: "this event" in a common event is whoever can call it, see
+/// [`callers_that`]. In a test page it can be any of them.
+pub(crate) fn named(
+    events: &[Event],
+    commons: &Commons,
+    tests: &[(i32, Vec<i32>)],
+) -> BTreeSet<usize> {
     let by_id = |id: i32| events.iter().position(|e| e.id == id);
-    let mut out = BTreeSet::new();
+    let mut out = callers_that(events, commons, |code, params| {
+        common_targets(code, params).contains(&THIS_EVENT)
+    });
     for (k, event) in events.iter().enumerate() {
         for page in &event.pages {
             for (code, params) in &page.commands {
@@ -219,15 +226,17 @@ pub(crate) fn named(events: &[Event], common: &[(i32, Vec<i32>)]) -> Option<BTre
             }
         }
     }
-    for (code, params) in common {
+    for (code, params) in commons.values().flatten().chain(tests) {
         for t in common_targets(*code, params) {
-            if t == THIS_EVENT {
-                return None;
-            }
             out.extend(by_id(t));
         }
     }
-    Some(out)
+    let anyone =
+        |(code, params): &(i32, Vec<i32>)| common_targets(*code, params).contains(&THIS_EVENT);
+    if tests.iter().any(anyone) {
+        out.extend(0..events.len());
+    }
+    out
 }
 
 /// The events a page's command moves or flashes.
@@ -249,23 +258,6 @@ fn common_targets(code: i32, params: &[i32]) -> Vec<i32> {
     all
 }
 
-/// The common events that move or flash "this event", for which [`named`]
-/// has no answer.
-pub fn commons_that_name_anyone(commons: &Commons) -> Vec<i32> {
-    commons
-        .iter()
-        .filter(|(_, commands)| {
-            commands
-                .iter()
-                .any(|(code, params)| common_targets(*code, params).contains(&THIS_EVENT))
-        })
-        .map(|(id, _)| *id)
-        .collect()
-}
-
-/// Why none is drawn into the background where [`named`] has no answer.
-pub const NAMES_ANYONE: &str = "a common event moves or flashes \"this event\"";
-
 /// The rows that can be drawn into the background, and why each of the
 /// others is not, as `(why, RM2k ids)`.
 pub fn select(
@@ -276,11 +268,7 @@ pub fn select(
 ) -> Result<(Vec<Posed>, BTreeMap<&'static str, Vec<i32>>)> {
     let mut out = Vec::new();
     let mut not: BTreeMap<&'static str, Vec<i32>> = BTreeMap::new();
-    let Some(named) = named(events, wants.common) else {
-        let ids = npcs.iter().map(|n| events[n.event].id).collect();
-        not.insert(NAMES_ANYONE, ids);
-        return Ok((out, not));
-    };
+    let named = named(events, wants.commons, wants.tests);
     let mut past = Vec::new();
     for npc in npcs {
         let e = npc.event;
@@ -1233,12 +1221,38 @@ mod tests {
             still(37, vec![animation(36)]),
             still(38, vec![animation(10001)]),
         ];
-        assert_eq!(named(&events, &[]), Some(BTreeSet::from([0, 1])));
-        // From a common event "this event" is whoever calls it.
-        assert_eq!(named(&events[1..2], &[animation(THIS_EVENT)]), None);
-        assert_eq!(
-            named(&events[1..2], &[animation(36)]),
-            Some(BTreeSet::from([0]))
-        );
+        let commons =
+            |all: &[(i32, Vec<(i32, Vec<i32>)>)]| -> Commons { all.iter().cloned().collect() };
+        assert_eq!(named(&events, &commons(&[]), &[]), BTreeSet::from([0, 1]));
+        let names_it = commons(&[(5, vec![animation(36)])]);
+        assert_eq!(named(&events[1..2], &names_it, &[]), BTreeSet::from([0]));
+    }
+
+    /// "This event" in a common event is whoever calls it, straight or through
+    /// another; nobody, if nobody does; and one that calls by a variable may be.
+    #[test]
+    fn a_common_event_moves_only_the_events_that_can_call_it() {
+        let call = |id: i32| (12330, vec![0, id, 0]);
+        let by_variable = (12330, vec![2, 7, 8]);
+        let moves = (MOVE_EVENT, vec![THIS_EVENT, 3, 0, 0]);
+        let commons = Commons::from([(5, vec![moves]), (6, vec![call(5)]), (7, vec![])]);
+        let events = |calls: &[Vec<(i32, Vec<i32>)>]| -> Vec<Event> {
+            let each = calls.iter().enumerate();
+            each.map(|(k, c)| still(k as i32 + 1, c.clone())).collect()
+        };
+        let nobody = events(&[vec![], vec![call(7)]]);
+        assert_eq!(named(&nobody, &commons, &[]), BTreeSet::new());
+        let some = events(&[
+            vec![call(5)],
+            vec![call(7)],
+            vec![call(6)],
+            vec![by_variable],
+        ]);
+        assert_eq!(named(&some, &commons, &[]), BTreeSet::from([0, 2, 3]));
+        // With none that moves anyone, a call by a variable moves nobody.
+        let harmless = Commons::from([(7, vec![])]);
+        assert_eq!(named(&some, &harmless, &[]), BTreeSet::new());
+        let test = [(FLASH_SPRITE, vec![THIS_EVENT])];
+        assert_eq!(named(&some, &harmless, &test).len(), some.len());
     }
 }

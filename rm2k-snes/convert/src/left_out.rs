@@ -13,7 +13,7 @@ use rm2k_snes_mapdata::materials::GridWay;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 pub use wally::report::Report;
-use wally::report::{Stats, Tried, WayOut, BOOK};
+use wally::report::{ids, Stats, Tried, WayOut, BOOK};
 
 /// The key of `degradations.json`.
 pub const KEY: &str = "maps_left_out";
@@ -57,12 +57,13 @@ pub fn of_grid(stats: Stats, map: i32, blocks: usize, most: usize, ways: &[GridW
              fit in the console's WRAM, wherever the map's grid goes. Its tiles do fit in the VRAM"
         )],
         strategies_tried: tried.into_iter().map(entry).collect(),
-        strategies_that_do_not_apply: not.into_iter().map(entry).collect(),
+        strategies_not_qualified_for: not.into_iter().map(entry).collect(),
         ways_out: vec![
             WayOut {
                 what: format!("draw the map with {most} different cells at the most"),
                 how: format!("in maps/Map{map:04}.tiles in the game's data/"),
                 gives: "two cells with the same tile below and the same above are one".to_string(),
+                edits: Vec::new(),
                 explained_in: format!("{BOOK}{GRID_PAGE}"),
             },
             excluded(map),
@@ -111,7 +112,11 @@ impl LeftOut {
         let mut part = |title: &str, lines: Vec<String>| {
             if !lines.is_empty() {
                 out.push(format!("    {title}:"));
-                out.extend(lines.into_iter().map(|l| format!("      - {l}")));
+                // One under another goes under its dash.
+                out.extend(lines.into_iter().map(|l| match l.strip_prefix("  ") {
+                    Some(under) => format!("          {under}"),
+                    None => format!("      - {l}"),
+                }));
             }
         };
         let r = &self.report;
@@ -124,7 +129,7 @@ impl LeftOut {
                 .map(|a| {
                     let events = match a.events.len() {
                         0 => String::new(),
-                        n => format!(", for {n} event(s)"),
+                        n => format!(", for {n} event(s), {}", ids(a.events.iter().copied())),
                     };
                     format!("{}: {} tiles{events}", a.what, a.sprite_tiles)
                 })
@@ -142,19 +147,13 @@ impl LeftOut {
             r.strategies_tried.iter().map(strategy).collect(),
         );
         part(
-            "strategies that do not apply",
-            r.strategies_that_do_not_apply
+            "strategies the map did not qualify for",
+            r.strategies_not_qualified_for
                 .iter()
                 .map(strategy)
                 .collect(),
         );
-        part(
-            "ways out",
-            r.ways_out
-                .iter()
-                .map(|w| format!("{}: {}. {} ({})", w.what, w.how, w.gives, w.explained_in))
-                .collect(),
-        );
+        part("ways out", r.ways_out.iter().flat_map(way_out).collect());
         part("see the original", vec![self.see_the_original.clone()]);
         out
     }
@@ -170,9 +169,9 @@ impl LeftOut {
         out.extend(r.problem.iter().take(2).map(|p| format!("  problem: {p}")));
         if !r.strategies_tried.is_empty() {
             out.push(format!(
-                "  tried, and not enough: {}; do not apply: {}",
+                "  tried, and not enough: {}; it did not qualify for: {}",
                 names(&r.strategies_tried),
-                match r.strategies_that_do_not_apply.as_slice() {
+                match r.strategies_not_qualified_for.as_slice() {
                     [] => "none".to_string(),
                     not => names(not),
                 }
@@ -186,6 +185,30 @@ impl LeftOut {
         out
     }
 }
+
+/// A way out as lines: the first of its edits, which are the ones that give
+/// the most, and how many more the file has.
+fn way_out(w: &WayOut) -> Vec<String> {
+    let mut out = vec![format!(
+        "{}: {}. {} ({})",
+        w.what, w.how, w.gives, w.explained_in
+    )];
+    out.extend(
+        w.edits
+            .iter()
+            .take(EDITS_SAID)
+            .map(|e| format!("  edit: {e}")),
+    );
+    match w.edits.len().saturating_sub(EDITS_SAID) {
+        0 => {}
+        n => out.push(format!("  and {n} edit(s) more, in the file")),
+    }
+    out
+}
+
+/// How many edits of a way out the log says: a screenful is no use there, and
+/// the file has them all.
+const EDITS_SAID: usize = 5;
 
 /// The map in a line.
 fn stats(s: &Stats) -> String {
@@ -201,7 +224,17 @@ fn stats(s: &Stats) -> String {
     }
     said.push(format!("{} as sprites", s.events_as_sprites));
     if s.events_in_the_map > 0 {
-        said.push(format!("{} drawn into the map", s.events_in_the_map));
+        let of_those = match s.events_in_the_map_left_out_for_ram {
+            0 => String::new(),
+            n => format!(" ({n} of those the RAM left out)"),
+        };
+        said.push(format!(
+            "{} drawn into the map{of_those}",
+            s.events_in_the_map
+        ));
+    }
+    if s.events_that_draw_nothing > 0 {
+        said.push(format!("{} that draw nothing", s.events_that_draw_nothing));
     }
     said.push(format!("ChipSet {:?}", s.chipset));
     if let Some(panorama) = &s.panorama {
@@ -215,12 +248,17 @@ fn stats(s: &Stats) -> String {
             "at the nearest in the console's mode {mode}, its ground at {bits} bits"
         ));
     }
+    if !s.project_has_on.is_empty() {
+        said.push(format!(
+            "the project has on {}",
+            s.project_has_on.join(", ")
+        ));
+    }
     said.join(", ")
 }
 
 /// `value` as serde writes it indented, from `indent` on, but for a list of
-/// numbers, which goes on one line: a town's events by the hundred, one a
-/// line, bury what is said of them.
+/// numbers, which goes on one line.
 pub fn pretty(value: &Value, indent: usize) -> String {
     let inner = " ".repeat(indent + 2);
     let end = " ".repeat(indent);
@@ -254,21 +292,22 @@ mod tests {
     /// A report read back is the one written: its events are under a
     /// `flatten`, where serde does not read a number for a key on its own.
     #[test]
-    fn a_report_reads_back_and_its_lists_of_events_are_a_line() {
+    fn a_report_reads_back_and_its_events_are_written_by_their_ends() {
         let report = Report {
             events: [(3, "event 0003 \"tree\" at (9, 5)".to_string())].into(),
             sprites_asked_by: vec![wally::report::Asks {
                 what: "CharSet Folk".to_string(),
                 sprite_tiles: 16,
                 drawings: 1,
-                events: vec![3, 4],
+                events: vec![3, 4, 5, 9],
             }],
             ..Report::default()
         };
         let told = LeftOut::new(9, "Attic", report);
         assert_eq!(told.name, "Map 0009 \"Attic\"");
         let text = pretty(&json!(told), 0);
-        assert!(text.contains("\"events\": [3, 4]"), "{text}");
+        assert!(text.contains("\"events\": \"3-5, 9\""), "{text}");
+        assert!(text.contains("\"open_cell\": [0, 0]"), "{text}");
         assert_eq!(serde_json::from_str::<LeftOut>(&text).unwrap(), told);
         // With no list of numbers it is serde's own.
         let plain = json!({"a": [], "b": {}, "c": [{"d": "e"}], "f": null});
@@ -290,7 +329,7 @@ mod tests {
         assert_eq!(tried, ["grid-of-two-bytes-a-cell", "grid-in-the-cartridge"]);
         let over = format!("{} too many", ram - BEHIND_ROOM);
         assert!(told.strategies_tried[1].why.ends_with(&over), "{told:#?}");
-        let not = &told.strategies_that_do_not_apply[0];
+        let not = &told.strategies_not_qualified_for[0];
         assert!(not.why.contains("the map has 4000"), "{not:?}");
     }
 }
