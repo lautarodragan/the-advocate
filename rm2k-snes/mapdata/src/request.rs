@@ -800,6 +800,10 @@ pub struct Rom {
     /// [`crate::poses_in_msu`].
     #[serde(default)]
     pub poses_in_msu: bool,
+    /// Whether what goes to the `.msu` starts past 16 MB of zeros, for the
+    /// tests: `MSU_SPILL_PAST_16_MB` in rm2k-snes-cartridge's banks.rs.
+    #[serde(default)]
+    pub msu_past_16_mb: bool,
     /// Which build it is: see [`crate::build_id`]. Absent, `unknown`.
     #[serde(default)]
     pub build: crate::build_id::BuildId,

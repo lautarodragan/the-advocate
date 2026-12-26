@@ -95,6 +95,16 @@ fn command() -> clap::Command {
             ),
     )
     .arg(
+        Arg::new("msu_past_16_mb")
+            .long("msu-past-16-mb")
+            .action(ArgAction::SetTrue)
+            .help(
+                "what goes to the .msu starts past 16 MB of zeros, so that the ROM reads it as in \
+         a game with more than that there, by units of 512 bytes: for the tests of a game \
+         without so much",
+            ),
+    )
+    .arg(
         Arg::new("poses_in_msu")
             .long("poses-in-msu")
             .action(ArgAction::SetTrue)
@@ -295,6 +305,7 @@ pub struct Options {
     pub no_title: bool,
     pub title_4bpp: bool,
     pub msu_everything: bool,
+    pub msu_past_16_mb: bool,
     pub poses_in_msu: bool,
     pub msu_versions: bool,
     pub layer_under_coloured_text: bool,
@@ -390,6 +401,7 @@ pub fn parse(argv: Vec<String>) -> Result<Options> {
         no_title: matches.get_flag("no_title"),
         title_4bpp: matches.get_flag("title_4bpp"),
         msu_everything: matches.get_flag("msu_everything"),
+        msu_past_16_mb: matches.get_flag("msu_past_16_mb"),
         poses_in_msu: matches.get_flag("poses_in_msu"),
         msu_versions: matches.get_flag("msu_versions"),
         layer_under_coloured_text: matches.get_flag("layer_under_coloured_text"),

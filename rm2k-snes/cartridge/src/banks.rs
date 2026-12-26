@@ -697,11 +697,17 @@ pub struct Spill {
 /// * `MSU_SPILL_EVERYTHING = 1`: every piece that may go, goes, even if it
 ///   fitted. It is for the tests: so that the path the ROM reads them by
 ///   runs in a game that fits.
+/// * `MSU_SPILL_PAST_16_MB = 1`: the region starts with
+///   [`crate::msu::REACH`] bytes of zeros, as if as much had gone before
+///   the pieces, whether the cartridge needs the MSU-1 or not. It is for the
+///   tests too: every unit is then past what sixteen bits of 256 bytes
+///   reach, so the region counts in 512s on its own, by [`crate::msu::shift`].
 ///
 /// And `MSU_SPILL_AT`, which this writes: if it is already there, the files
 /// were packed before and nothing is decided again.
 const REQUIRED: &str = "MSU_REQUIRED";
 const EVERYTHING: &str = "MSU_SPILL_EVERYTHING";
+const PAST_16_MB: &str = "MSU_SPILL_PAST_16_MB";
 const SPILL_AT: &str = "MSU_SPILL_AT";
 /// Where the region's tail starts, in units from the region's: what
 /// `.msu_last` marked —see [`pack_with_msu`]—. The region's end if nothing
@@ -784,6 +790,7 @@ pub fn pack_with_msu(
     let mut covers = 0usize;
     let mut crosses = false;
     let (mut required, mut everything, mut packed_before) = (false, false, false);
+    let mut past_16_mb = false;
     for (file, (name, text)) in names.iter().zip(texts).enumerate() {
         let mut own: Vec<String> = Vec::new();
         let mut current: Option<String> = None;
@@ -800,6 +807,7 @@ pub fn pack_with_msu(
             match constant(directive) {
                 Some((REQUIRED, value)) => required = value == "1",
                 Some((EVERYTHING, value)) => everything = value == "1",
+                Some((PAST_16_MB, value)) => past_16_mb = value == "1",
                 Some((SPILL_AT, _)) => packed_before = true,
                 _ => {}
             }
@@ -1026,10 +1034,14 @@ pub fn pack_with_msu(
             labels.push(label);
             datas.push(data);
         }
-        let shift = crate::msu::shift(&datas.iter().map(Vec::len).collect::<Vec<_>>());
+        let before = if past_16_mb { crate::msu::REACH } else { 0 };
+        let lengths: Vec<usize> = (past_16_mb.then_some(before).into_iter())
+            .chain(datas.iter().map(Vec::len))
+            .collect();
+        let shift = crate::msu::shift(&lengths);
         constants.push(format!("{SPILL_SHIFT} = {shift}"));
         let bytes = crate::msu::UNIT << shift;
-        let mut unit = 1;
+        let mut unit = 1 + before / bytes;
         let mut tail = None;
         for (at, (&k, label)) in placed.iter().zip(&labels).enumerate() {
             if unit > crate::msu::LAST_UNIT {
@@ -1052,7 +1064,11 @@ pub fn pack_with_msu(
         if tail.is_none() {
             constants.push(format!("{SPILL_TAIL} = ${unit:04X}"));
         }
-        let tail = tail.unwrap_or(datas.len());
+        let mut tail = tail.unwrap_or(datas.len());
+        if past_16_mb {
+            datas.insert(0, vec![0; before]);
+            tail += 1;
+        }
         let region = crate::msu::region_with_tail(&datas[..tail], &datas[tail..], bytes);
         pieces[signature].lines = signature_lines(&region[..crate::msu::SIGNATURE]);
         spill = Some(Spill { region });
