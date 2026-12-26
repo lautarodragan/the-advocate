@@ -684,6 +684,19 @@ none:
 .endproc
 .popseg
 
+; Whether the event of the row `at` bytes before Y stands on column `pass_x`: Z, with
+; its cell at X.
+.macro pass_column at
+    lda npc_buf + 8 - (at), y   ; its event, and with it its cell
+    and #$00FF
+    asl a
+    asl a                       ; times EV_STRIDE
+.assert EV_STRIDE = 4, error, "the arithmetic above multiplies by four by hand"
+    tax
+    lda ev_pos_buf, x
+    cmp pass_x
+.endmacro
+
 ; The passage bits of cell `pass_x`/`pass_y`: the ones A brings —the
 ; terrain's, from `pass_of_ptr`— unless a tile event on the lower layer
 ; imposes its own. It is `Game_Map::IsPassableTile`: of the events standing
@@ -712,26 +725,60 @@ none:
     jsl f:pass_near             ; and none of those that may stands there
     bcc none
     ldy npc_total
-    bra next
-other:
+rows:
+    ; Y after the rows still to look at. Four at a time, asking each only for its
+    ; event's column, which most do not share.
+    cpy #4 * NPC_STRIDE
+    bcs four
+    cpy #0
+    beq none
+    tya
+    sbc #NPC_STRIDE             ; the carry is set: nothing is under zero
+    tay
+    pass_column 0
+    beq same_x
+    bra rows
+four:
+    .repeat 4, k
+    pass_column (k + 1) * NPC_STRIDE
+    beq .ident(.sprintf("same%d", k + 1))
+    .endrepeat
+    ; **Only the lowest layer's rows impose** —the converter gives the bits to
+    ; a tile below the hero and `$FF` to any other—, and the table is sorted by
+    ; layer first, so they are its last rows: with the fourth on a layer above,
+    ; nothing is left. A planted row waiting for its place —`npc_late_mark`—
+    ; is out of it by its Y, never by its layer. Until 2026-12-25 every row was
+    ; read: eight lines a call on Unterwegs in Düsterburg's map 2, sixty-one
+    ; rows with sixteen on that layer.
+    lda npc_buf + 4 - 4 * NPC_STRIDE, y
+    cmp #$1000                  ; the key's layer, in its top four bits
+    bcs none
+    tya
+    sbc #4 * NPC_STRIDE - 1     ; the carry is clear here too
+    tay
+    bra rows
+none:
+    lda temp + 2                ; none: the terrain's
+    rts
+    .repeat 4, k
+.ident(.sprintf("same%d", k + 1)):
+    tya
+    sbc #(k + 1) * NPC_STRIDE   ; the carry is set: they were equal
+    tay
+.if k < 3
+    bra same_x
+.endif
+    .endrepeat
+same_x:
+    ; Row Y, with its event's cell at X.
     lda npc_buf + 14, y         ; whether it is there, and above that what it imposes
     cmp #$FF00
-    bcs nothing                 ; $FF: imposes nothing
-    lda npc_buf + 8, y          ; its event, and with it its cell
+    bcs other                   ; $FF: imposes nothing
     and #$00FF
-    asl a
-    asl a                       ; times EV_STRIDE
-.assert EV_STRIDE = 4, error, "the arithmetic above multiplies by four by hand"
-    tax
-    lda ev_pos_buf, x
-    cmp pass_x
-    bne next
+    beq other                   ; hidden: not there
     lda ev_pos_buf + 2, x
     cmp pass_y
-    bne next
-    lda npc_buf + 14, y
-    and #$00FF
-    beq next                    ; hidden: not there
+    bne other
     ; One that walks through walls is not there either: `IsPassableTile`
     ; skips the events with `GetThrough()`. Zounds' map 189 has its two
     ; exits back to map 44 as impassable tiles on the lower layer whose own
@@ -747,7 +794,7 @@ other:
     jsr event_crossable
     rep #$20
 .a16
-    bne next
+    bne other
     lda npc_buf + 14, y
     xba
     and #$00FF                  ; the passage bits it imposes
@@ -759,28 +806,8 @@ itself:
     sta walker_blocks
     rep #$20
 .a16
-    bra next
-nothing:
-    ; **Only the lowest layer's rows impose** —the converter gives the bits to
-    ; a tile below the hero and `$FF` to any other—, and the table is sorted by
-    ; layer first, so they are its last rows: the first one from the end that
-    ; is on a layer above ends the walk. A planted row waiting for its place
-    ; —`npc_late_mark`— is out of it by its Y, never by its layer. Until
-    ; 2026-12-25 every row was read: eight lines a call on Unterwegs in
-    ; Düsterburg's map 2, sixty-one rows with sixteen on that layer, and a
-    ; step asks twice.
-    lda npc_buf + 4, y
-    cmp #$1000                  ; the key's layer, in its top four bits
-    bcs none
-next:
-    tya
-    sec
-    sbc #NPC_STRIDE
-    tay
-    bpl other
-none:
-    lda temp + 2                ; none: the terrain's
-    rts
+other:
+    jmp rows
 .endproc
 
 .proc add_a_to_pass_x
