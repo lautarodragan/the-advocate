@@ -43,7 +43,7 @@ use crate::sprites::npc::{
 use crate::sprites::share::{share_slots, Sharer, SHARED_MAX};
 use crate::sprites::split::{
     deal_high, deal_mixed, drawable_with_stains, fit_mixed, join_two, palette_mixed,
-    poses_that_help, Ask, Joined, MIXED_FIRST, TILE_PREFIX,
+    poses_that_help, Ask, Joined, Split, MIXED_FIRST, TILE_PREFIX,
 };
 use crate::stage::Files;
 use crate::substitutions::{substitute, Answer as SubstitutionAnswer, Triple};
@@ -1918,6 +1918,9 @@ pub struct CacheObjects {
     /// How many can be on screen at once by where they start: see
     /// `sprites::cache::peak`.
     pub peak: usize,
+    /// The events whose row draws others beside them too, and how many pixels
+    /// to the right of its cell it stands for it: see [`crate::joined`].
+    pub joined: BTreeMap<usize, i32>,
 }
 
 /// How many events can wait for a slot of the cache, by where they start:
@@ -2884,6 +2887,9 @@ const TIMER_FEWER: &str = "timer-fewer-colors";
 /// slots.
 const WAITS_FOR_A_SLOT: &str = "events-wait-for-a-slot";
 
+/// The loss of a map with more drawn events than the console's table holds.
+const EVENTS_NOT_DRAWN: &str = "events-not-drawn";
+
 /// The loss of pictures drawn in fewer palettes than they asked for: see
 /// [`picture_way`].
 const PICTURES_TOGETHER: &str = "pictures-share-colors";
@@ -3700,6 +3706,8 @@ struct CacheAsked {
     /// More slots than this are never used at once: one per still pose and
     /// one per event of its own.
     wanted: usize,
+    /// See [`CacheObjects::joined`].
+    joined: BTreeMap<usize, i32>,
 }
 
 /// Whether the map fits some layout: what `rm2k-snes-mapdata` will ask
@@ -3822,6 +3830,224 @@ fn placed(events: &[Event], commons: &crate::pieces::Commons) -> BTreeSet<usize>
         out.extend(targets(*code, params).into_iter().filter_map(by_id));
     }
     out
+}
+
+/// The still events that go in one object with the ones beside them.
+#[derive(Default)]
+struct JoinedStills {
+    /// How many.
+    events: usize,
+    /// By event whose row draws several: see [`CacheObjects::joined`].
+    nudge: BTreeMap<usize, i32>,
+    /// What each pose of each character made for them draws.
+    drawn: BTreeMap<Key, Vec<JoinedPose>>,
+}
+
+/// An object of several events: where each one's cell is from its left side,
+/// in pixels, and its graphic, back to front.
+type JoinedPose = Vec<(i32, Graphic)>;
+
+/// The note of the events `out` that lose their row, by index, of the `all` a
+/// map draws.
+fn not_drawn(id: i32, all: usize, out: &[usize], events: &[Event]) -> Note {
+    let ids: Vec<i32> = out.iter().map(|&e| events[e].id).collect();
+    let said: Vec<String> = ids.iter().map(i32::to_string).collect();
+    lost(
+        EVENTS_NOT_DRAWN,
+        ids,
+        format!(
+            "  map {id}: WARNING, {all} drawn events and the console's table holds {NPC_MAX}: events {} \
+             aren't drawn, and still run, block and trigger",
+            said.join(", ")
+        ),
+    )
+}
+
+/// `npcs` with as many of the `cut` ones as `room` rows hold when those that
+/// `can` share an object do, the first placed first, and which.
+fn with_room(
+    npcs: &mut Vec<Npc>,
+    mut cut: Vec<Npc>,
+    can: &BTreeMap<usize, crate::joined::Can>,
+    room: usize,
+) -> BTreeSet<usize> {
+    cut.sort_by_key(|n| n.event);
+    loop {
+        let mut all: Vec<Npc> = npcs.iter().chain(&cut).cloned().collect();
+        let groups = crate::joined::groups(&all, can);
+        let spared: usize = groups.iter().map(|g| g.events.len() - 1).sum();
+        if cut.is_empty() || all.len() - spared <= room {
+            all.sort_by_key(|n| n.event);
+            *npcs = all;
+            return cut.iter().map(|n| n.event).collect();
+        }
+        cut.pop();
+    }
+}
+
+/// The rows of `npcs` that can share an object with the ones beside them, and
+/// what [`crate::joined::groups`] asks of each: those nothing moves, turns,
+/// animates, dresses, flashes, hides nor changes the look of, whatever the
+/// game does; not `others`, which are drawn some other way.
+#[allow(clippy::too_many_arguments)]
+fn can_join(
+    game: &Game,
+    request: &MapRequest,
+    events: &[Event],
+    npcs: &[Npc],
+    who: &Moves,
+    dressing: &BTreeMap<usize, Vec<Key>>,
+    sheets: &crate::sprites::character::Sheets,
+    split: &Split,
+    others: impl Fn(usize) -> bool,
+) -> Result<BTreeMap<usize, crate::joined::Can>> {
+    let commons = game.common_events()?;
+    // Whoever a common event moves by "this event" too, and whoever another
+    // map's page does.
+    let moved = crate::posed::named(events, &commons, &request.test_commands);
+    let named = named_in(events, &game.common_commands()?, request);
+    let leaders: BTreeSet<usize> = who.follows.values().copied().collect();
+    let mut can = BTreeMap::new();
+    for n in npcs {
+        let e = n.event;
+        let still = !n.changes
+            && n.tile_pass.is_none()
+            && n.layers.iter().all(|&l| l == n.layer)
+            && !events[e].pages.iter().any(|p| p.translucent)
+            && !moved.contains(&e)
+            && !named.contains(&events[e].id)
+            && !dressing.contains_key(&e)
+            && !request.also_walk.contains(&e)
+            && !who.movable.contains(&e)
+            && !who.animates_still.contains(&e)
+            && !who.follows.contains_key(&e)
+            && !leaders.contains(&e)
+            && !who.turning.contains_key(&e)
+            && !who.turners.contains(&e)
+            && !others(e);
+        if !still || !crate::posed::always_there(events, n, &commons) {
+            continue;
+        }
+        let key = (n.charset.clone(), n.index);
+        let Some(palette) = split.palette_of.get(&key) else {
+            continue;
+        };
+        let Some(image) = sheets.get(&key.0).and_then(Option::as_ref) else {
+            continue;
+        };
+        let Some(columns) = crate::joined::columns(image, n.index, n.pose) else {
+            continue;
+        };
+        // Not the leaders', whose colours change with who leads, nor from one
+        // the console mixes with what is under it to one it does not.
+        let of_its_kind = |k: usize| {
+            !split.leader_owned.contains(&k)
+                && palette_mixed(split, k) == palette_mixed(split, palette)
+        };
+        let costs = split.palettes.iter().enumerate().map(|(k, colours)| {
+            of_its_kind(k)
+                .then(|| crate::joined::cost(image, n.index, n.pose, colours))
+                .flatten()
+        });
+        let cost = costs.collect();
+        can.insert(
+            e,
+            crate::joined::Can {
+                palette,
+                columns,
+                cost,
+            },
+        );
+    }
+    Ok(can)
+}
+
+/// The rows of `npcs` that `can` share an object, sharing it: the first of
+/// each group is left with a graphic made for it, and the others go.
+fn join_stills(
+    id: i32,
+    npcs: &mut Vec<Npc>,
+    can: &BTreeMap<usize, crate::joined::Can>,
+    split: &mut Split,
+    poses: &mut BTreeMap<Key, BTreeSet<i32>>,
+) -> JoinedStills {
+    let mut out = JoinedStills::default();
+    // The characters made, by palette: each holds the poses of twelve objects.
+    let mut made: BTreeMap<usize, Vec<JoinedPose>> = BTreeMap::new();
+    let mut gone: BTreeSet<usize> = BTreeSet::new();
+    let mut looks: Vec<(usize, usize, usize)> = Vec::new();
+    for group in crate::joined::groups(npcs, can) {
+        // What it draws, from its own left side: the same tree elsewhere is
+        // the same object.
+        let drawn: JoinedPose = group
+            .events
+            .iter()
+            .filter_map(|e| npcs.iter().find(|n| n.event == *e))
+            .map(|n| {
+                let left = n.x * rm2k_rules::chipset::TILE - group.left;
+                (left, (n.charset.clone(), n.index, n.pose))
+            })
+            .collect();
+        let first = group.events[0];
+        let palette = group.palette;
+        let of = made.entry(palette).or_default();
+        let at = of.iter().position(|d| *d == drawn).unwrap_or_else(|| {
+            of.push(drawn);
+            of.len() - 1
+        });
+        looks.push((first, palette, at));
+        out.events += group.events.len();
+        out.nudge.insert(first, group.nudge);
+        gone.extend(&group.events[1..]);
+    }
+    npcs.retain(|n| !gone.contains(&n.event));
+    let twelve = crate::sprites::character::SPRITE_POSES as usize;
+    let key = |palette: usize, at: usize| -> Key {
+        (format!("@joined~{id}~{palette}"), (at / twelve) as i32)
+    };
+    for (event, palette, at) in looks {
+        if let Some(npc) = npcs.iter_mut().find(|n| n.event == event) {
+            (npc.charset, npc.index) = key(palette, at);
+            npc.pose = (at % twelve) as i32;
+        }
+    }
+    for (palette, objects) in made {
+        for (at, drawn) in objects.into_iter().enumerate() {
+            let key = key(palette, at);
+            split.palette_of.set(key.clone(), palette);
+            poses
+                .entry(key.clone())
+                .or_default()
+                .insert((at % twelve) as i32);
+            out.drawn.entry(key).or_default().push(drawn);
+        }
+    }
+    out
+}
+
+/// The twelve poses of `key`, a character made for objects of several events,
+/// as [`pose_bank`] gives any other's: the ones past the last are blank.
+fn joined_poses(
+    sheets: &crate::sprites::character::Sheets,
+    drawn: &[JoinedPose],
+    split: &Split,
+    key: &Key,
+) -> Result<Vec<u8>> {
+    let palette = split.palette_of.get(key).unwrap_or(0);
+    let mut out = Vec::new();
+    for of in drawn {
+        let mut each = Vec::with_capacity(of.len());
+        for (cell, graphic) in of {
+            let image = sheet(sheets, &graphic.0).map_err(|b| Bad::new(b.0))?;
+            each.push((*cell, image, graphic));
+        }
+        out.extend(crate::joined::compose(&each, &split.palettes[palette]).concat());
+    }
+    out.resize(
+        crate::sprites::character::SPRITE_POSES as usize * crate::sprites::character::POSE_BYTES,
+        0,
+    );
+    Ok(out)
 }
 
 /// Which still events take turns in shared slots.
@@ -3957,7 +4183,10 @@ fn convert_with(
     mode: Mode,
     looks: Option<usize>,
 ) -> Result<Whole> {
-    let mut done = convert_unsaid(game, request, mode, looks);
+    let mut done = convert_unsaid(game, request, mode, looks, false);
+    if mode == Mode::Cache {
+        done = done.and_then(|done| joining_stills(game, request, looks, done));
+    }
     // One with more pictures than the map was asked with is no way of making
     // room, and one that stopped —what it says is the stop— took nothing.
     let stopped = done.as_ref().is_ok_and(|w| w.objects.is_none());
@@ -3999,6 +4228,59 @@ fn convert_with(
         attempts.borrow_mut().push(Attempt { on, said, result });
     }
     done
+}
+
+/// `done`, a map in a cache of slots, with **its still events side by side in
+/// one object** —[`crate::joined`]—, if with them so fewer wait for a slot or
+/// have no row, and the map loses nothing for it. As it was where nobody waits
+/// nor is missing: a slot saved is nothing seen.
+fn joining_stills(
+    game: &Game,
+    request: &MapRequest,
+    looks: Option<usize>,
+    mut done: Whole,
+) -> Result<Whole> {
+    let missing = |w: &Whole| -> usize {
+        let of = |n: &&Note| n.loss == Some(EVENTS_NOT_DRAWN);
+        w.notes.iter().filter(of).map(|n| n.events.len()).sum()
+    };
+    let has_cache = |w: &Whole| w.objects.as_ref().is_some_and(|o| o.cache.is_some());
+    let (waits, lost) = (waiting(&done), missing(&done));
+    if !has_cache(&done) || waits + lost == 0 {
+        return Ok(done);
+    }
+    let mut with = convert_unsaid(game, request, Mode::Cache, looks, true)?;
+    let together = |o: &Objects| o.cache.as_ref().is_some_and(|c| !c.joined.is_empty());
+    if with.objects.as_ref().is_some_and(|o| !together(o)) {
+        return Ok(done); // nobody stands beside another
+    }
+    let (still_wait, still_lost) = (waiting(&with), missing(&with));
+    let why = if !has_cache(&with) || !has_room(&with, request) && has_room(&done, request) {
+        Some("it has no room".to_string())
+    } else if still_wait + still_lost >= waits + lost {
+        Some(format!(
+            "{still_wait} events could wait for a slot and {still_lost} have no row"
+        ))
+    } else {
+        // Who waits is counted above: one that had no row and waits somewhere is
+        // more than it was.
+        let counted = [WAITS_FOR_A_SLOT];
+        loses_more(&with, &done, &BTreeSet::new(), request.rain_falls, &counted)
+            .map(|what| format!("it loses {what}"))
+    };
+    let id = request.map;
+    let before = format!("up to {waits} events could wait for a slot and {lost} had no row");
+    if let Some(why) = why {
+        done.notes.push(note(format!(
+            "  map {id}: its still events side by side stay an object each, though {before}: in \
+             one, {why}"
+        )));
+        return Ok(done);
+    }
+    with.notes.push(note(format!(
+        "  map {id}: with each in its own object {before}; now, {still_wait} and {still_lost}"
+    )));
+    Ok(with)
 }
 
 /// The strategies `request` is converted with, converted in `mode` with `looks`
@@ -4219,6 +4501,7 @@ fn convert_unsaid(
     request: &MapRequest,
     mode: Mode,
     looks: Option<usize>,
+    joining: bool,
 ) -> Result<Whole> {
     let id = request.map;
     let raw = game.map(id)?;
@@ -4957,16 +5240,16 @@ fn convert_unsaid(
     // More than the console's table holds: some lose their row. Before
     // anything counts poses, slots or palettes, so what is not drawn costs
     // nothing in the sprite bank either.
+    //
+    // The ones that lose it wait apart: if still events beside each other share
+    // an object, there may be rows for them after all. See [`join_stills`].
+    let mut cut: Vec<Npc> = Vec::new();
     if npcs0.len() > NPC_MAX {
         let named = named_in(&events, &game.common_commands()?, request);
+        let all = npcs0.clone();
         let out = over_the_table(&mut npcs0, &events, &named, &request.also_walk);
-        let ids: Vec<i32> = out.iter().map(|e| events[*e].id).collect();
-        notes.push(lost("events-not-drawn", ids, format!(
-            "  map {id}: WARNING, {} drawn events and the console's table holds {NPC_MAX}: events {} \
-             aren't drawn, and still run, block and trigger",
-            npcs0.len() + out.len(),
-            out.iter().map(|e| events[*e].id.to_string()).collect::<Vec<_>>().join(", ")
-        )));
+        notes.push(not_drawn(id, all.len(), &out, &events));
+        cut.extend(all.into_iter().filter(|n| out.contains(&n.event)));
     }
     // Who [`suggest`] cannot name either, as they are now: one baked into the
     // map that its lent palette takes out of there later is still not one
@@ -5090,7 +5373,7 @@ fn convert_unsaid(
         Some(glyphs) => timer_looks(glyphs, request.timer_min_colors).map_err(|b| Bad::new(b.0))?,
         None => Vec::new(),
     };
-    let poses = map_poses(
+    let mut poses = map_poses(
         &leaders,
         &npcs0,
         &who.movable,
@@ -6098,6 +6381,61 @@ fn convert_unsaid(
     // their characters' twelve poses in the cartridge, which is where the
     // console uploads them from; and how many slots can be wanted at once.
     let mut turned: BTreeMap<Key, BTreeSet<i32>> = BTreeMap::new();
+    // The still ones side by side in one object first, if asked: each is one
+    // more still pose, of a character of its own.
+    let joined = if joining {
+        let others =
+            |e: usize| tiled.contains(&e) || mask_events.contains(&e) || baked.contains_key(&e);
+        let ask = |rows: &[Npc], who: &Moves| {
+            can_join(
+                game, request, &events, rows, who, &dressing, &sheets, &split, others,
+            )
+        };
+        let mut can = ask(&npcs, &who)?;
+        // And those the table left out, as far as they are as still as those
+        // and somebody else already brought their palette: the split is the
+        // one without them.
+        let of_cut = moves(
+            &pages,
+            &events,
+            &cut,
+            &chipset_name,
+            &request.also_walk,
+            animate,
+        );
+        let back = ask(&cut, &of_cut)?;
+        cut.retain(|n| back.contains_key(&n.event) && !n.charset.starts_with(TILE_PREFIX));
+        can.extend(back);
+        let room = NPC_MAX - done.posed.len();
+        let returned = with_room(&mut npcs, cut, &can, room);
+        if !returned.is_empty() {
+            let of = |n: &Note| n.loss == Some(EVENTS_NOT_DRAWN);
+            let before: Vec<Note> = done.notes.extract_if(.., |n| of(n)).collect();
+            let out: Vec<usize> = (before.iter().flat_map(|n| &n.events))
+                .filter_map(|id| events.iter().position(|e| e.id == *id))
+                .filter(|e| !returned.contains(e))
+                .collect();
+            if !out.is_empty() {
+                let all = NPC_MAX + out.len() + returned.len();
+                done.notes.push(not_drawn(id, all, &out, &events));
+            }
+            for n in npcs.iter().filter(|n| returned.contains(&n.event)) {
+                if let Some(shown) = poses.get_mut(&(n.charset.clone(), n.index)) {
+                    shown.insert(n.pose);
+                }
+            }
+        }
+        join_stills(id, &mut npcs, &can, &mut split, &mut poses)
+    } else {
+        JoinedStills::default()
+    };
+    if !joined.nudge.is_empty() {
+        done.notes.push(note(format!(
+            "  map {id}: {} still events side by side go in {} objects, and the others of each have no row",
+            joined.events,
+            joined.nudge.len()
+        )));
+    }
     let cache_asked = if mode == Mode::Cache {
         let shows = |npc: &Npc| -> BTreeSet<Graphic> {
             let mut out = BTreeSet::from([(npc.charset.clone(), npc.index, npc.pose)]);
@@ -6228,6 +6566,7 @@ fn convert_unsaid(
                 wanted: stills.iter().collect::<BTreeSet<_>>().len() + own,
                 stills,
                 events,
+                joined: joined.nudge.clone(),
             })
         }
     } else {
@@ -6238,7 +6577,11 @@ fn convert_unsaid(
     if mode == Mode::Plain {
         done.told.drawings = drawings_of(&slots, &npcs, &events);
     }
-    let mut characters = animated.clone();
+    // Not the ones made for objects of several events, which have no sheet.
+    let mut characters: Vec<Key> = (animated.iter())
+        .filter(|k| !joined.drawn.contains_key(k))
+        .cloned()
+        .collect();
     for s in &slots {
         let key = (s.charset.clone(), s.index);
         if !characters.contains(&key) {
@@ -6297,7 +6640,15 @@ fn convert_unsaid(
         });
         return Ok(done);
     }
-    let banks = pose_bank(&sheets, &animated, &bank.colors).map_err(|b| Bad::new(b.0))?;
+    let mut banks = Vec::with_capacity(animated.len());
+    for key in &animated {
+        if let Some(drawn) = joined.drawn.get(key) {
+            banks.push((key.clone(), joined_poses(&sheets, drawn, &split, key)?));
+        } else {
+            let one = pose_bank(&sheets, std::slice::from_ref(key), &bank.colors);
+            banks.extend(one.map_err(|b| Bad::new(b.0))?);
+        }
+    }
     // Each look's four quarters, with its palette's indices, and which of
     // them draw something.
     let mut look_tiles = Vec::with_capacity(tiled_looks.len());
@@ -6583,6 +6934,7 @@ fn convert_unsaid(
                     .map(|(_, b, _)| *b)
                     .collect(),
                 peak: asked.peak,
+                joined: asked.joined.clone(),
             })
         }
         _ => None,
@@ -7599,6 +7951,7 @@ pub fn files(done: &Whole) -> Result<Files> {
                 // The still ones routes only turn: the cartridge carries
                 // only the facings of their columns, and mapdata checks it.
                 turners: done.moves.turners.clone(),
+                joined: c.joined.clone(),
             }),
         }
     });
