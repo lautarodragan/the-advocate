@@ -2377,37 +2377,27 @@ is_hero:
 free_near:
     jmp free                    ; `free` is too far for a short branch
 walk:
-    ; Back to front and in sixteen bits, with Y on each event's cell: the
-    ; answer is a yes or a no, so the order does not change it, and that way
-    ; the loop is half as long. It runs on every step that starts —three of
-    ; these and of `pass_with_event` per step—, and in the race, with forty
-    ; cars, it was nine lines each: see
-    ; tasks/race-2-at-60-frames.md.
+    ; Back to front, `ev_on_cell`'s way, with Y on each event's cell: the
+    ; answer is a yes or a no, so the order does not change it. It runs on
+    ; every step that starts —three of these and of `pass_with_event` per
+    ; step—: see tasks/race-2-at-60-frames.md.
     rep #$20
 .a16
     lda ev_total
     asl a
     asl a                       ; times EV_STRIDE
     tay
-    bra next
-other:
-    lda ev_pos_buf, y
-    cmp dest_x
-    beq same_x
 next:
-    dey
-    dey
-    dey
-    dey                         ; EV_STRIDE
-    bpl other
+    lda dest_y                  ; every time: asking about the one found may
+    sta cmp_b                   ; have used `cmp_b`
+    lda dest_x
+    jsl f:ev_on_cell            ; see ev_on_cell.s
+    bcs here
     sep #$20
 .a8
     bra events_all_ready
 .a16
-same_x:
-    lda ev_pos_buf + 2, y
-    cmp dest_y
-    bne next
+here:
     tya
     lsr a
     lsr a                       ; the index fits in a byte: EV_MAX is 128

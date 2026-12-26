@@ -177,6 +177,7 @@ TEXT_BUF_BYTES = WINDOW_TEXT_COLS * 2 * 32
 .include "hero_route.s"
 .include "load_graphics.s"
 .include "event_routes.s"
+.include "ev_on_cell.s"
 .include "action_key.s"
 .include "character_flash.s"
 .include "walking_events.s"
