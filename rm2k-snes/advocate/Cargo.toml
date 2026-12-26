@@ -18,6 +18,9 @@ clap = "4"
 # back.
 ditto = { path = "../../rm2k/ditto" }
 rm2k-project = { path = "../project" }
+# What `degradations.json` says of the maps left out, which the build ends
+# with.
+rm2k-snes-convert = { path = "../convert" }
 # The versioned patches, compared on every build and written with
 # `--write-patches`.
 rm2k-snes-patches = { path = "../patches" }

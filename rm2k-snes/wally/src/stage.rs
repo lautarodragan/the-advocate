@@ -12,7 +12,7 @@
 //! under the key of those, and a function that read anything else would
 //! hand back a stale answer.
 
-use crate::fail::Result;
+use crate::fail::{Bad, Result};
 use crate::map;
 use crate::request::Asked;
 use std::collections::BTreeMap;
@@ -21,9 +21,13 @@ use std::path::{Path, PathBuf};
 /// What a command answers: every file it makes, by name.
 pub type Files = BTreeMap<String, Vec<u8>>;
 
-/// The one file of the answer about a map that does not fit the console: why,
-/// as text.
+/// The file of the answer about a map that converts in no way: why, as text.
 pub const DOES_NOT_FIT: &str = "does-not-fit.txt";
+
+/// The file that says why, of a map the console has no room for: a
+/// [`crate::report::Report`], beside [`DOES_NOT_FIT`] or beside the rest of
+/// the answer of a map that converted and fits no VRAM layout.
+pub const LEFT_OUT: &str = "left-out.json";
 
 /// What a request's complaints start with when it comes as a value and not
 /// from a file.
@@ -34,18 +38,30 @@ const WHOSE: &str = "the request";
 /// cartridge `request` describes, in the game in `data` with its pictures
 /// looked up in `search_dirs`. See [`Asked`] and [`map::files`].
 ///
-/// **A map the console has no room for is an answer too**, a single file,
-/// [`DOES_NOT_FIT`], with why: the converter goes on without it, and keeps
+/// **A map the console has no room for is an answer too**, two files,
+/// [`DOES_NOT_FIT`], with why, and [`LEFT_OUT`]: the converter goes on without it, and keeps
 /// the answer in its cache as any other —finding that out is as dear as
 /// converting the map—.
 pub fn map(data: &Path, search_dirs: &[PathBuf], request: &Asked) -> Result<Files> {
     let game = request.game(data, search_dirs);
-    match map::convert(&game, &request.request(WHOSE)?) {
-        Ok(done) => map::files(&done),
-        Err(bad) if bad.does_not_fit => Ok(Files::from([(
-            DOES_NOT_FIT.to_string(),
-            bad.message().as_bytes().to_vec(),
-        )])),
+    let request = request.request(WHOSE)?;
+    let left_out = |why: Option<&Bad>| -> Result<(String, Vec<u8>)> {
+        let report = map::left_out(&game, &request, why)?;
+        let text = serde_json::to_vec(&report).map_err(|e| Bad::new(e.to_string()))?;
+        Ok((LEFT_OUT.to_string(), text))
+    };
+    match map::convert(&game, &request) {
+        Ok(done) => {
+            let mut files = map::files(&done)?;
+            if !map::has_room(&done, &request) {
+                files.extend([left_out(None)?]);
+            }
+            Ok(files)
+        }
+        Err(bad) if bad.does_not_fit => Ok(Files::from([
+            left_out(Some(&bad))?,
+            (DOES_NOT_FIT.to_string(), bad.message().as_bytes().to_vec()),
+        ])),
         Err(bad) => Err(bad),
     }
 }

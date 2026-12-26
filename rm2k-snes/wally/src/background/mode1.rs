@@ -441,6 +441,7 @@ fn whole(layers: &Layers, window_colors: usize, ask: Option<&PanoramaAsk>) -> Re
         shade,
         way: None,
         tried: Vec::new(),
+        skipped: Vec::new(),
         above_lost: 0,
         fused: 0,
         texts_over: Vec::new(),

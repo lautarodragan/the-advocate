@@ -242,6 +242,7 @@ pub fn convert(
         shade: None,
         way: None,
         tried: Vec::new(),
+        skipped: Vec::new(),
         above_lost: 0,
         fused: 0,
         texts_over: Vec::new(),

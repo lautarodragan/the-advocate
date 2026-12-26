@@ -81,7 +81,7 @@ pub fn bakeable_report(game: &Game, request: &MapRequest) -> Result<Value> {
         flags: &flags,
         chipset: &chipset.chipset_name,
     };
-    let baked = bakeable(&mut drawer, &map, &events, &npcs)?;
+    let (baked, _) = bakeable(&mut drawer, &map, &events, &npcs)?;
     let mut rows = Vec::new();
     for (event, (at, tile)) in &baked {
         let imposed = npcs
