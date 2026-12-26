@@ -236,6 +236,23 @@ impl Decoration {
         vec![feet, head]
     }
 
+    /// Its first pose without the pixels that `picture`, the size of the map,
+    /// draws over.
+    fn under(&self, picture: &Picture) -> Picture {
+        let mut pose = self.frames[0].clone();
+        let (left, top) = (
+            self.x * TILE as i64 + OFFSET_X as i64,
+            self.y * TILE as i64 + OFFSET_Y as i64,
+        );
+        for (at, p) in pose.rgba.chunks_exact_mut(4).enumerate() {
+            let (x, y) = ((at % pose.width) as i64, (at / pose.width) as i64);
+            if picture.get(left + x, top + y)[3] != 0 {
+                p.fill(0);
+            }
+        }
+        pose
+    }
+
     /// Whether it closes its cell to the hero and to everybody else: an
     /// event on the hero's layer does.
     pub fn blocks(&self) -> bool {
@@ -687,7 +704,16 @@ pub fn compose(layers: &mut Layers, decor: &[Decoration]) {
     // on a canopy of opaque upper tiles above him, which RM2k draws under
     // the events. Only where they draw, the layer above covers what it
     // covered, and no cell's priority moves.
+    //
+    // What sticks up of one with the hero is over him and under those tiles,
+    // which RM2k draws after his layer: only where they do not draw.
+    let any_head = decor.iter().any(|d| d.head);
+    let tiles = any_head.then(|| layers.upper.clone());
     for d in decor.iter().filter(|d| d.layer == LAYER_ABOVE && !d.shade) {
+        if let Some(tiles) = tiles.as_ref().filter(|_| d.head) {
+            paint(&mut layers.upper, d, &d.under(tiles), false);
+            continue;
+        }
         paint(&mut layers.upper, d, &d.frames[0], !d.upper || d.mask);
     }
 }
@@ -721,6 +747,48 @@ pub fn shades(decor: &[Decoration], width: usize, height: usize) -> Option<Pictu
 mod tests {
     use super::*;
     use crate::events::Page;
+
+    /// RM2k draws a tile that goes above the hero over the events on his layer,
+    /// their heads too.
+    #[test]
+    fn what_sticks_up_of_one_goes_under_the_tiles_above_the_hero() {
+        let full = |width: usize, height: usize, color: [u8; 4]| Picture {
+            width,
+            height,
+            rgba: color.repeat(width * height),
+        };
+        let mut layers = Layers {
+            lower: full(48, 48, [1, 1, 1, 255]),
+            upper: full(48, 48, [0; 4]),
+            variants: Vec::new(),
+        };
+        // A leaf over the cell above the event's, on its left half.
+        for y in 16..32 {
+            for x in 16..24 {
+                layers.upper.rgba[(y * 48 + x) * 4..][..4].copy_from_slice(&[9, 9, 9, 255]);
+            }
+        }
+        let tree = Decoration {
+            event: Some(0),
+            id: 1,
+            x: 1,
+            y: 2,
+            layer: LAYER_SAME,
+            upper: false,
+            frames: vec![full(24, 32, [5, 5, 5, 255])],
+            translucent: false,
+            sheet: "Tree".into(),
+            dithered: None,
+            mask: false,
+            pages: false,
+            shade: false,
+            head: false,
+        };
+        compose(&mut layers, &tree.apart());
+        assert_eq!(layers.upper.get(18, 20), [9, 9, 9, 255], "the leaf");
+        assert_eq!(layers.upper.get(28, 20), [5, 5, 5, 255], "the head");
+        assert_eq!(layers.lower.get(28, 40), [5, 5, 5, 255], "the foot");
+    }
 
     #[test]
     fn a_trap_on_the_floor_is_a_stain_and_a_ghost_is_not() {
