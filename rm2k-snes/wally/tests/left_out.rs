@@ -364,7 +364,7 @@ fn one_whose_panorama_takes_the_room_says_which_ways_were_not_tried() {
     let report = report(
         &dir,
         json!([[1000, 8, 1000]]),
-        json!({"panorama": panorama}),
+        json!({"panorama": panorama.clone()}),
     );
     assert_eq!(report.stats.panorama.as_deref(), Some("sky"));
     let went: Vec<&str> = report
@@ -378,6 +378,20 @@ fn one_whose_panorama_takes_the_room_says_which_ways_were_not_tried() {
     assert_eq!(black.why, wally::background::panorama::Way::NOT_NEEDED);
     let ways = |w: &wally::report::WayOut| w.how.contains("[maps.panorama_ways]");
     assert!(report.ways_out.iter().any(ways), "{:#?}", report.ways_out);
+    // Asked for black, that is the way it went, and not one it did not try.
+    let mut panorama = panorama;
+    panorama["way"] = json!("black");
+    let report = self::report(
+        &dir,
+        json!([[1000, 8, 1000]]),
+        json!({"panorama": panorama}),
+    );
+    tried(&report, "panorama-black");
+    let not = &report.strategies_that_do_not_apply;
+    assert!(
+        not.iter().all(|t| t.strategy != "panorama-black"),
+        "{not:#?}"
+    );
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

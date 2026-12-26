@@ -1725,13 +1725,12 @@ fn convert_ways(drawn: &Drawn, request: &LayersRequest) -> Result<Converted> {
     if let Some(way) = budget.way {
         return attempt(way)
             .map(|done| Converted {
-                skipped: vec![(
-                    Way::Black,
-                    format!(
-                        "the project asks for {}, and nothing else is tried",
-                        way.name()
-                    ),
-                )],
+                skipped: if way == Way::Black {
+                    Vec::new()
+                } else {
+                    let why = format!("the project asks for {}, and no other is tried", way.name());
+                    vec![(Way::Black, why)]
+                },
                 ..done
             })
             .map_err(|why| {
