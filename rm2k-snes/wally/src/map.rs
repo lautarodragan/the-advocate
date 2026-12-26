@@ -5892,7 +5892,10 @@ fn convert_unsaid(
                     by.entry(of).or_default().push(p.page as i32 + 1);
                 }
                 let by = by.into_iter().map(|(of, pages)| match of {
-                    Some(id) => format!("event {id}, page {}", report::ids(pages)),
+                    Some(id) => {
+                        let s = if pages.len() == 1 { "" } else { "s" };
+                        format!("event {id}, page{s} {}", report::ids(pages))
+                    }
                     None => "another map, on the way here".to_string(),
                 });
                 (events[e].id, by.collect())

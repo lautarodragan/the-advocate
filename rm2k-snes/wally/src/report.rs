@@ -1078,10 +1078,14 @@ impl Writer<'_> {
         // A kind no conversion brought under what any layout has is in the
         // way on its own, whatever is done with the others.
         let all: Vec<&Measured> = self.measured().map(|(_, m)| m).collect();
+        let sprites = match self.no_cache() {
+            Some(_) => "its sprites, with a slot for each drawing,",
+            None => "its sprites",
+        };
         type Kind = (&'static str, fn(&Tiles) -> usize);
         let kinds: [Kind; 4] = [
             ("its ground", |t| t.ground),
-            ("its sprites", |t| t.sprites),
+            (sprites, |t| t.sprites),
             ("its layer above the hero", |t| t.above),
             ("its panorama or its shades", |t| t.behind),
         ];
@@ -1182,7 +1186,8 @@ impl Writer<'_> {
 
     /// What the two layers took at each step of a conversion.
     fn layers_asked(&self, m: &Measured) -> Option<String> {
-        if m.steps.len() < 2 {
+        let took = |s: &Step| (s.ground, s.above);
+        if m.steps.iter().all(|s| took(s) == took(&m.steps[0])) {
             return None;
         }
         let units = 8 / m.ground_bits.max(1);
@@ -1337,7 +1342,7 @@ impl Writer<'_> {
                 let edit = |(n, edit, u): &(usize, &String, &Undecorated)| {
                     let lost = match u.with.as_str() {
                         "" => String::new(),
-                        with => format!(". They no longer change{with}"),
+                        with => format!(". Lost: what changes{with}"),
                     };
                     let which = if u.events.len() == 1 {
                         "event"
@@ -1354,7 +1359,7 @@ impl Writer<'_> {
                 let names = self.no_cache().map_or(String::new(), |past| {
                     let fewer = past.without(&all.iter().copied().collect());
                     format!(
-                        "; a cache is asked for {fewer} names fewer, of the {} too many",
+                        "; a cache is asked for {fewer} names fewer, and {} are too many",
                         past.over()
                     )
                 });

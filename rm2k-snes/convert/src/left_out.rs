@@ -112,7 +112,11 @@ impl LeftOut {
         let mut part = |title: &str, lines: Vec<String>| {
             if !lines.is_empty() {
                 out.push(format!("    {title}:"));
-                out.extend(lines.into_iter().map(|l| format!("      - {l}")));
+                // One under another goes under its dash.
+                out.extend(lines.into_iter().map(|l| match l.strip_prefix("  ") {
+                    Some(under) => format!("          {under}"),
+                    None => format!("      - {l}"),
+                }));
             }
         };
         let r = &self.report;

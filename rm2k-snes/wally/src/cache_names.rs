@@ -42,6 +42,16 @@ pub struct Change {
     pub sheets: BTreeSet<String>,
 }
 
+impl Change {
+    /// Whether it is the same change to other events: as many names for each,
+    /// of the same CharSets.
+    fn is_like(&self, other: &Change) -> bool {
+        self.turns == other.turns
+            && self.sheets == other.sheets
+            && self.fewer * other.events.len() == other.fewer * self.events.len()
+    }
+}
+
 /// What a character asks for.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Asked {
@@ -95,7 +105,7 @@ impl PastACache {
     /// out; of each, what saves the most names for each event changed.
     pub fn cheapest(&self) -> Vec<Change> {
         let mut left = self.clone();
-        let mut out = Vec::new();
+        let mut out: Vec<Change> = Vec::new();
         while left.over() > 0 {
             let best = |turns| {
                 let changes = left.changes(turns).into_iter();
@@ -105,7 +115,14 @@ impl PastACache {
                 break;
             };
             left.change(&best);
-            out.push(best);
+            // Alike and one after another, they are one: a scoreboard's faces.
+            match out.last_mut().filter(|last| best.is_like(last)) {
+                Some(last) => {
+                    last.events.extend(&best.events);
+                    last.fewer += best.fewer;
+                }
+                None => out.push(best),
+            }
         }
         out
     }

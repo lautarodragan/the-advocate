@@ -277,8 +277,8 @@ fn one_whose_sprites_do_not_fit_says_whose_they_are_and_why_they_are_sprites() {
     assert_eq!(
         report.ways_out[1].edits,
         [
-            "events 2, 3: leave a single page without conditions, the one to be seen: 2 drawings fewer. They \
-             no longer change with switch 0003 \"night\""
+            "events 2, 3: leave a single page without conditions, the one to be seen: 2 drawings fewer. Lost: \
+             what changes with switch 0003 \"night\""
         ]
     );
     // And the switches a map of it uses: nothing else is on.
