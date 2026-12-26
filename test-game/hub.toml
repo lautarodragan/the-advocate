@@ -777,6 +777,11 @@ off = [3210]
 label = "By winter"
 to = [930, 10, 8, 1]
 on = [3210]
+# At the top of the arboretum, facing down: six trees below, each of eight events,
+# and a door behind them. `tests/test_arboretum.py`.
+[[guide.map]]
+label = "Arboretum"
+to = [940, 10, 2, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
