@@ -186,31 +186,23 @@ go_back:
 ; too —it was large since the hero was written there by hand—: a large one
 ; is 32 tall, and from 248 it would wrap into lines 0 to 23.
 ;
-; Unrolled and in bank 1 —in the fast mirror—, because the one-object-at-a-time
-; loop that was in bank 0 took fifteen lines of every frame, on every map: a
-; quarter of what the race had to spare. This way it is about four. See
-; tasks/race-2-at-60-frames.md.
+; Unrolled whole, a store for each object, because the one-object-at-a-time loop
+; that was in bank 0 took fifteen lines of every frame, on every map: a quarter
+; of what the race had to spare —see tasks/race-2-at-60-frames.md—. By sixteens
+; and in bank 1, until 2026-12-26, it was four and a half; so it is about three,
+; for some three hundred bytes more, wherever there is room for them.
 ;
 ; And object 0 is in front again: who hides them all starts from it.
+.pushseg
+.segment "LOOSE_oam_hide"
 .proc oam_hide
 .a8
 .i16
     stz OAM_FIRST
-    ldx #$0000
-big:
     lda #248
-    .repeat 16, k
-    sta oam + 1 + k * 4, x      ; each object's Y
+    .repeat 128, k
+    sta oam + 1 + k * 4         ; each object's Y
     .endrepeat
-    rep #$21                    ; M at sixteen and carry at zero
-.a16
-    txa
-    adc #16 * 4
-    tax
-    sep #$20
-.a8
-    cpx #512
-    bne big
     ; The small table: two bits per object, the high one says whether it is
     ; large. None is.
     rep #$20
@@ -222,6 +214,7 @@ big:
 .a8
     rtl
 .endproc
+.popseg
 
 ; --- the move route slots -----------------------------------------------------
 

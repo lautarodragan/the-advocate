@@ -668,10 +668,10 @@ DBG_MAP_ROW = DBG_HERO_ROW - 2
     sta f:DBG_MAP_NAME          ; no name until it is read
     lda #4
     sta f:DBG_RD_LEN
-    ldy #.loword(DBG_MAP_AT)
+    ldy #.loword(DBG_WITHIN)
     lda map_current
     asl a
-    asl a                       ; a unit and a byte per map
+    asl a                       ; its 256s and a byte per map
     ldx #.loword(dbg_maps)
     jsr dbg_read
 .a8
@@ -680,13 +680,10 @@ DBG_MAP_ROW = DBG_HERO_ROW - 2
 .a16
     lda #DBG_MAP_NAME_BYTES
     sta f:DBG_RD_LEN
-    lda f:DBG_MAP_AT
-    clc
-    adc #.loword(dbg_maps)
-    tax
-    lda f:DBG_MAP_AT + 2
+    ldx #.loword(dbg_maps)
+    lda f:DBG_WITHIN + 2
     ldy #.loword(DBG_MAP_NAME)
-    jsr dbg_read
+    jsr dbg_read::within
 .a8
     bcs none
     rep #$20

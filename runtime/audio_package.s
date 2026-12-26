@@ -993,12 +993,24 @@ capped:
     bra whole
 vblank:
     ; At the end of a game's tick —3, `package_idle_l`— the vblank is the
-    ; tick that overran, not one that starts: nothing.
+    ; tick that overran, and then nothing; or it is still the one the tick
+    ; began in, on a map with next to nothing to do, and there is a whole frame
+    ; left. What tells them apart is `count_lost`'s count: one vblank since the
+    ; last tick, or more. Until 2026-12-26 both were the first, which no tick
+    ; was short enough to show: thirty-six lines, on A Blurred Line's map 311, and
+    ; with one less its sound effects waited for ever, and the page that
+    ; plays one uploaded it whole, in three frames.
     sep #$20
 .a8
     lda f:PKG_TIMED
     cmp #3
-    beq none
+    bne its_own
+    lda f:boot_frames
+    sec
+    sbc f:nmi_seen
+    dec a
+    bne none
+its_own:
     rep #$20
 .a16
 whole:

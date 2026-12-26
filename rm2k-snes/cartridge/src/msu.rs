@@ -59,6 +59,11 @@ pub const SPILL_BANK: usize = 0x3D;
 /// this doubled [`shift`] times.
 pub const UNIT: usize = 256;
 
+/// What a region has to pass to count in larger units: as many bytes as the
+/// units reach. What `MSU_SPILL_PAST_16_MB` puts before the pieces: see
+/// [`crate::banks::pack_with_msu`].
+pub const REACH: usize = UNIT << 16;
+
 /// The units a piece can start at: from 1 —0 is the signature's— to
 /// `$FFFE`.
 pub const LAST_UNIT: usize = 0xFFFE;

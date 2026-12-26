@@ -750,6 +750,14 @@ pub fn emit(r: &Emit, db: &Db) -> Result<Emitted> {
         }
         out.push('\n');
     }
+    if r.rom.msu_past_16_mb {
+        out.push_str(
+            "; What goes to the `.msu` starts past 16 MB of zeros: a test\n\
+             ; cartridge, for a region that large. See `pack_with_msu` in\n\
+             ; rm2k-snes-cartridge.\n\
+             MSU_SPILL_PAST_16_MB = 1\n\n",
+        );
+    }
     out.push_str(&per_map.offsets);
     out.push_str("\n\n");
     out.line("; Whether L and R change the hero's speed: see `hero_speed_keys.s`.");

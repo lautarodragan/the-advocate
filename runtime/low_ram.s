@@ -411,9 +411,7 @@ npc_py:   .res 2
 ; The two rows being compared or swapped.
 cmp_a:    .res 2
 cmp_b:    .res 2
-slot_frames: .res 1
-slot_facing:  .res 1
-slot_step:    .res 1
+slot_at:  .res 2       ; and its move route slot
 ; The two current directions. They are two bytes with the high one at zero
 ; because they are used as an index, and X and Y are sixteen-bit: a one-byte
 ; `ldx dir` would pick up the next byte along with it. `route_dir` is the one of
@@ -585,8 +583,6 @@ refresh:     .res 1
 ; routes and $FFFE if it has them and no page qualifies.
 pick_by_ev: .res EV_MAX * 2
 rp_ev:       .res 2
-slot_px:     .res 2
-slot_dir:    .res 1
 HERO_WALKER = $FF
 HERO_LAYER_INDEX = 1
 ; The cell it wants to enter, and what `cell_blocked` is looking at.
