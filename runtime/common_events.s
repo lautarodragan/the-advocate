@@ -62,6 +62,25 @@ call_stack: .res CALL_LEVELS * CALL_ENTRY
 FG_SAVED_BYTES = 1 + 3 + 2 + 2 + 2 + 3 + 1 + CALL_LEVELS * CALL_ENTRY
 .assert call_stack + CALL_LEVELS * CALL_ENTRY - FG_ACTIVE = FG_SAVED_BYTES, error, "the saved page and the stack go in the save as one block"
 
+; Whether the last look at the automatic common events' switches found none on
+; and nothing can have changed since: then `common_start` and `common_waiting`,
+; which between them ask on every tick of every map, read none. A game with
+; twenty-eight of them paid a tenth of the frame for it until 2026-12-25.
+;
+; **What makes it look again is the refresh**, and not a mark of its own:
+; whoever writes a switch already asks for one, `sta refresh`, because the
+; pages may change —`set_switch`, the battle's `ba_switch`, the debug screen,
+; and the tests, which write the table from outside—. So with one asked for it
+; looks, on that same tick, and whoever takes it —the three `stz refresh`—
+; clears this with it, for whoever asks next. The third is the map's load,
+; which also changes which maps carry copies —`comauto_copied`— and is how a
+; loaded game comes in. Zero is to look, so a forgotten write costs time and
+; nothing else.
+.pushseg
+.segment "BSS"
+common_none: .res 1
+.popseg
+
 ; Starts the first automatic common event whose switch is on, if the
 ; foreground interpreter is free: `Game_Map::UpdateForegroundEvents`, which
 ; looks at the common events in their order and pushes the first one that
@@ -82,10 +101,19 @@ FG_SAVED_BYTES = 1 + 3 + 2 + 2 + 2 + 3 + 1 + CALL_LEVELS * CALL_ENTRY
 .proc common_start
 .a8
 .i16
+    lda f:common_none
+    beq look
+    lda f:refresh
+    bne look
+    lda #0
+    rtl
+look:
     ldx #0
 other:
     cpx #COMAUTO_N
     bcc has
+    lda #1
+    sta f:common_none
     lda #0
     rtl
 has:
@@ -124,10 +152,19 @@ off:
 .proc common_waiting
 .a8
 .i16
+    lda f:common_none
+    beq look
+    lda f:refresh
+    bne look
+    lda #0
+    rtl
+look:
     ldx #0
 other:
     cpx #COMAUTO_N
     bcc has
+    lda #1
+    sta f:common_none
     lda #0
     rtl
 has:

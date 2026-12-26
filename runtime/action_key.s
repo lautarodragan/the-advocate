@@ -32,13 +32,7 @@
 ;
 ; **What it costs.** It runs on every bump —each frame the pad holds the hero
 ; against something—, on every step that ends and three times for the
-; button. The walk is one compare per row, against `cell_x` held in A, in
-; sixteen bits and back to front: under half of what the old walk paid per
-; row. So the whole walk costs less than the old one did to find nothing,
-; which is what a step onto an empty cell and a bump against a wall always
-; paid, and those are most calls; what costs more than before is a bump into
-; an event early in the table, which the old walk found at once. Measured in
-; the task.
+; button. The walk is `ev_on_cell`'s, one compare per event.
 .proc action_in_cell
 .a8
 .i16
@@ -51,17 +45,20 @@
     asl a                       ; times EV_STRIDE
 .assert EV_STRIDE = 4, error, "the arithmetic above multiplies by four by hand"
     tay
-    lda cell_x                  ; held in A for the whole walk: one compare a row
     bra next
-other:
-    cmp ev_pos_buf, y
-    beq same_x
+here:
+    phy
+    tya
+    lsr a
+    lsr a                       ; the index: EV_MAX is 128
+    jsr queue_one
+    ply
 next:
-    dey
-    dey
-    dey
-    dey                         ; EV_STRIDE
-    bpl other
+    lda cell_y                  ; every time: the page it queued may have used
+    sta cmp_b                   ; `cmp_b`
+    lda cell_x
+    jsl f:ev_on_cell            ; see ev_on_cell.s
+    bcs here
     ; And the twins on the cell: a map whose events fit has none, and its
     ; count is one word.
     jsr twin_table
@@ -103,20 +100,6 @@ done:
 .a8
     lda f:cell_queued
     rts
-.a16
-same_x:
-    lda ev_pos_buf + 2, y
-    cmp cell_y
-    bne not_here
-    phy
-    tya
-    lsr a
-    lsr a                       ; the index: EV_MAX is 128
-    jsr queue_one
-    ply
-not_here:
-    lda cell_x                  ; back in A for the walk
-    bra next
 .endproc
 
 .pushseg

@@ -31,6 +31,31 @@
 TILED_REC: .res 2               ; where the map's looks start in `tiled_data`
 .popseg
 
+; One quarter of `some`: if its bit, the next of `temp + 2`, is on, an object at
+; X with the tile `piece` past `temp` and the corner in `obj_x` moved by `by`.
+; Neither sum carries: the tile stays in its nine bits and the corner on screen.
+.macro some_quarter piece, by
+.local none
+    lsr temp + 2
+    bcc none
+    lda temp
+.if piece
+    adc #piece - 1              ; the carry is set
+.endif
+    sta oam + 2, x
+    lda obj_x
+.if by
+    clc
+    adc #by
+.endif
+    sta oam, x
+    inx
+    inx
+    inx
+    inx
+none:
+.endmacro
+
 ; From `place_npc`, with the row in X and `obj_x`/`obj_y` the corner its
 ; 32x32 object would have, both already discarded if it is not on screen:
 ; its quarters, as 8x8 objects. The tile stands on its cell, which is 8
@@ -70,20 +95,22 @@ TILED_REC: .res 2               ; where the map's looks start in `tiled_data`
     ; `emit_object` checks and packs one by one, and four of them a tile
     ; took Zounds' map 96, ten such events beside its switches, past a tick
     ; per frame.
-    cmp #(224 - 16 + 1)
-    bcs one_by_one
     lda obj_x
     cmp #(256 - 16 + 1)
     bcs one_by_one
     lda oam_slot
     cmp #(128 - 3)
     bcs one_by_one
+    lda obj_y
+    cmp #(224 - 16 + 1)
+    bcs edge
     sep #$20
 .a8
     lda f:tiled_data + 2, x
     cmp #$0F
-    bne quarters
-    jmp whole
+    beq :+
+    jmp some
+:   jmp whole
 one_by_one:
     sep #$20
 .a8
@@ -143,6 +170,85 @@ bottom_right:
 done:
     lda #$02                    ; 32x32 again, the characters'
     sta obj_big
+    rts
+
+    ; Across the top or the bottom edge: the half with no line on screen does not
+    ; draw, by `quarter`'s rule. A row of tiles there asked it twenty times a
+    ; tick on Unterwegs in Düsterburg's map 2.
+.a16
+edge:
+    clc
+    adc #7
+    cmp #(224 + 7)
+    sep #$20
+.a8
+    lda f:tiled_data + 2, x
+    bcc top_seen                ; neither `sep` nor `lda` touch the carry
+    and #$0C
+top_seen:
+    sta temp + 2
+    rep #$20
+.a16
+    lda obj_y
+    clc
+    adc #(8 + 7)
+    cmp #(224 + 7)
+    sep #$20
+.a8
+    lda temp + 2
+    bcc some
+    and #$03
+
+    ; The ones in A, with the tile between the sides of the screen and room for
+    ; four: the same objects, in the same order, that the quarters one by one
+    ; would write, without asking each one where it is.
+some:
+    sta temp + 2
+    stz temp + 3                ; `lsr` below takes both
+    lda f:oam_step              ; as in `whole`
+    beq some_stepped
+    lda temp + 1
+    clc
+    adc #$10
+    sta temp + 1
+some_stepped:
+    rep #$20
+.a16
+    lda oam_slot
+    asl a
+    asl a
+    tax
+    lda obj_y
+    xba
+    and #$FF00                  ; above the screen the Y is negative
+    ora obj_x                   ; the corner, Y over X, as in `whole`
+    sta obj_x
+    some_quarter 0, 0
+    some_quarter 1, 8
+    some_quarter 16, $0800
+    some_quarter 17, $0808
+    ; Their pairs in the small table are zeros, as `whole`'s, but they do not
+    ; always close the byte: a pair at a time.
+    txa
+    lsr a
+    lsr a
+    sta temp                    ; the slot after the last one
+    sep #$20
+.a8
+    lda oam_slot
+some_pair:
+    cmp temp
+    beq some_done
+    lsr high_acc
+    lsr high_acc
+    inc a
+    sta oam_slot
+    bit #$03
+    bne some_pair
+    jsr store_high
+    lda oam_slot
+    bra some_pair
+some_done:
     rts
 
     ; The four at once: the same objects, in the same order, that the

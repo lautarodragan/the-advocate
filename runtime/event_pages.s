@@ -649,6 +649,7 @@ sent_nobody:
     beq no_refresh              ; did the short pass and left this one owed
     stz refresh
     stz refresh_frame
+    stz common_none             ; what changed may be a common event's switch
     jsr page_routes             ; which also rebuilds each event's `FLAG_AUTO`:
                                 ; the active page changed
 .ifdef posed_groups
@@ -871,6 +872,7 @@ no_end_turn:
     lda refresh
     beq no_refresh_here
     stz refresh
+    stz common_none             ; `common`, below, looks again
     lda #1
     sta refresh_frame           ; the full one, at the start of the next frame
     jsr pick_autostart
@@ -2375,37 +2377,27 @@ is_hero:
 free_near:
     jmp free                    ; `free` is too far for a short branch
 walk:
-    ; Back to front and in sixteen bits, with Y on each event's cell: the
-    ; answer is a yes or a no, so the order does not change it, and that way
-    ; the loop is half as long. It runs on every step that starts —three of
-    ; these and of `pass_with_event` per step—, and in the race, with forty
-    ; cars, it was nine lines each: see
-    ; tasks/race-2-at-60-frames.md.
+    ; Back to front, `ev_on_cell`'s way, with Y on each event's cell: the
+    ; answer is a yes or a no, so the order does not change it. It runs on
+    ; every step that starts —three of these and of `pass_with_event` per
+    ; step—: see tasks/race-2-at-60-frames.md.
     rep #$20
 .a16
     lda ev_total
     asl a
     asl a                       ; times EV_STRIDE
     tay
-    bra next
-other:
-    lda ev_pos_buf, y
-    cmp dest_x
-    beq same_x
 next:
-    dey
-    dey
-    dey
-    dey                         ; EV_STRIDE
-    bpl other
+    lda dest_y                  ; every time: asking about the one found may
+    sta cmp_b                   ; have used `cmp_b`
+    lda dest_x
+    jsl f:ev_on_cell            ; see ev_on_cell.s
+    bcs here
     sep #$20
 .a8
     bra events_all_ready
 .a16
-same_x:
-    lda ev_pos_buf + 2, y
-    cmp dest_y
-    bne next
+here:
     tya
     lsr a
     lsr a                       ; the index fits in a byte: EV_MAX is 128

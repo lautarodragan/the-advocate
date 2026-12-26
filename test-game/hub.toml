@@ -813,7 +813,8 @@ cases = ["branch", "branch-switched", "branch-skipped", "labels",
          "saving-by-commons", "saved-mid-page", "saved-after-a-teleport",
          "ids-after-a-jump", "call-by-variable", "nobody", "else-of-a-jump",
          "back-from-a-jump", "case-after-a-jump", "jump-into-a-body",
-         "jump-between-options"]
+         "jump-between-options", "sexton-by-a-page", "sexton-by-a-route",
+         "sexton-by-a-parallel", "sexton-saved"]
 
 [[tester.group]]
 label = "Maps"

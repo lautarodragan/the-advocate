@@ -231,11 +231,11 @@ no_palette:
 .endproc
 
 ; --- OAM -------------------------------------------------------------------
-; All objects start hidden: see `oam_hide`, which lives in bank 1.
+; All objects start hidden: see `oam_hide`, in far_npcs.s.
 .proc clear_oam
 .a8
 .i16
-    jsl f:oam_hide + FAST ; see MEMSEL
+    jsl f:oam_hide
     rts
 .endproc
 

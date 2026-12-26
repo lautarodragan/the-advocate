@@ -314,7 +314,7 @@ no_start:
     ; screen shows. `build_oam` writes them again on the map's next frame.
     lda #$80
     sta INIDISP                 ; the screen goes off anyway, in `dbg_upload`
-    jsl f:oam_hide + FAST
+    jsl f:oam_hide
     CALL0 push_oam
     jsl f:debug_screen
     ; `Save now`: the slot screen, with the screen closed and before the map

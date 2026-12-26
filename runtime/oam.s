@@ -71,88 +71,107 @@ walk:
     ; clobber X, so it is left in `npc_ofs` before them and reloaded from
     ; there; a row that is not drawn steps X on its own.
     ldx npc_ofs
-walk_x:
-    cpx npc_total
-    beq last
-
-    lda hero_drawn
-    bne touches_npc
-    ; Does the hero go before this NPC? Yes if its key is greater or equal,
-    ; because the table goes from greater to smaller.
     rep #$20
 .a16
+walk_x:
+    ; At sixteen bits and with the questions that leave most rows out first,
+    ; whether it draws anything and the X: on a map with sixty rows and twenty on
+    ; screen, the forty outside pay for this and the step to the next one. The
+    ; order of the questions does not change which rows are drawn.
+    cpx npc_total
+    beq last16
+
+    ; Does the hero go before this NPC? Yes if its key is greater or equal,
+    ; because the table goes from greater to smaller. Once he is drawn his key
+    ; is 0, so only a row whose own is 0 asks again.
     lda hero_key
     cmp npc_buf + 4, x
-    sep #$20
-.a8
-    bcc touches_npc
-    stx npc_ofs
-    jsr place_hero
-    bra walk
-
+    bcs the_hero
 touches_npc:
 .ifdef posed_stills
-    ; Drawn into the background, not as an object: its cell follows the row.
-    ; See posed.s.
-    lda npc_buf + 7, x
-    and #$30
-    cmp #$30
-    bne an_object
-    stx npc_ofs
-    jsl f:posed_row
-    ldx npc_ofs
-    bra hidden
-an_object:
+    ; Drawn into the background, not as an object: its cell follows the row,
+    ; on screen or not. See posed.s.
+    lda npc_buf + 6, x
+    and #$3000
+    cmp #$3000
+    beq posed
 .endif
-    ; +14 is 0 if its active page draws nothing, and else one plus twice
-    ; its transparency: 1, 3, 5 and 7 are drawn, and from 9 on —level 4, a
-    ; route faded it past half— it is hidden. See `ev_transparency`.
+    ; One whose active page draws nothing goes first: some maps have dozens,
+    ; standing where they would be seen.
     lda npc_buf + 14, x
-    dec a                       ; 0 goes to $FF, hidden too
-    cmp #(TRANSP_HIDDEN * 2)
-    bcs hidden
+    and #$00FF
+    beq hidden
     ; What `emit_object` was going to discard is discarded **here**, with the
     ; same comparison and before building the rest of the row. It discards the
     ; same as before, object by object, so the OAM comes out identical; what
-    ; changes is how much an NPC that is not visible costs. A map like 11 has
-    ; fifty drawn rows and thirty on screen, and the twenty outside paid for
-    ; the Y, the jump and the two tile bytes for `emit_object` to throw them
-    ; away. The X goes here, in the loop, and not in `place_npc`: half of them
-    ; go out through it, and that way they do not even pay for the `jsr`. In
-    ; the race there are forty cars and ten are visible.
-    rep #$20
-.a16
+    ; changes is how much an NPC that is not visible costs. The X goes here, in
+    ; the loop, and not in `place_npc`: half of them go out through it, and
+    ; that way they do not even pay for the `jsr`. In the race there are forty
+    ; cars and ten are visible.
     lda npc_buf + 0, x          ; its position on the map
     sec
     sbc screen_x
 .ifdef wrap_maps
     ldy wrap_axes               ; only on a map that loops: Y is free here,
-    beq :+                      ; and the `sbc` below sets the flags again
+    beq :+                      ; and the `clc` below sets the carry again
     jsl f:wrap_fold_x           ; on the lap the screen is on: see wrap.s
 :
 .endif
-    sec
-    sbc #SPRITE_OFF_X
-    sta obj_x
     clc
-    adc #32
+    adc #(32 - SPRITE_OFF_X)
     cmp #(256 + 32)
+    bcs next16
+    ; Carry clear: thirty-two off, and one more the carry takes.
+    sbc #31
+    sta obj_x
+    ; +14 is, if not 0, one plus twice its transparency: 1, 3, 5 and 7 are
+    ; drawn, and from 9 on —level 4, a route faded it past half— it is
+    ; hidden. See `ev_transparency`.
+    lda npc_buf + 14, x
+    and #$00FF
+    cmp #(TRANSP_HIDDEN * 2 + 1)
     bcs next16
     stx npc_ofs
     jsr place_npc               ; with A at sixteen bits and X on its row
+.a8
     ldx npc_ofs
-hidden:
     rep #$20
 .a16
+hidden:
     sec
 next16:                         ; with the carry set: the `adc` adds one more
     txa
     adc #(NPC_STRIDE - 1)
     tax
-    sep #$20
-.a8
     bra walk_x
 
+the_hero:
+    lda hero_drawn - 1          ; its byte, on top
+    and #$FF00
+    bne touches_npc
+    stx npc_ofs
+    sep #$20
+.a8
+    jsr place_hero
+    ldx #0
+    stx hero_key
+    bra walk
+.ifdef posed_stills
+posed:
+.a16
+    stx npc_ofs
+    sep #$20
+.a8
+    jsl f:posed_row
+    ldx npc_ofs
+    rep #$20
+.a16
+    bra hidden
+.endif
+
+last16:
+    sep #$20
+.a8
 last:
     lda hero_drawn
     bne close
@@ -1061,7 +1080,7 @@ cached:
     ; It asks the cache for a slot: it may get one with its pose already up,
     ; get one whose pose goes up now and be drawn from the next frame, or
     ; wait because the cache is full.
-    jsl f:cache_want + FAST
+    jsl f:cache_quick           ; `cache_want`, at once for who has its slot
     bcc draw
     cmp #0
     beq waits                   ; the cache is full: it asks again next frame
