@@ -47,6 +47,7 @@ use crate::sprites::split::{
 };
 use crate::stage::Files;
 use crate::substitutions::{substitute, Answer as SubstitutionAnswer, Triple};
+use crate::waits::{self, apart, worth, Over, Seat, Waits, Worth};
 use adeleine::{lab_distance, Color};
 use rm2k_render::picture;
 use rm2k_rules::chipset::passability_table;
@@ -232,6 +233,10 @@ pub struct MapRequest {
     /// is painted only if the map loses nothing for it, as the rest of the
     /// decorations. See [`convert`].
     pub decor_at_no_cost: bool,
+    /// Set by the conversion itself, never by the caller: what the map without
+    /// it does not show of its events, which painting them may cost its
+    /// colours. See [`painting_who_waits`].
+    pub waits: Option<Rc<Waits>>,
     /// Set by the conversion itself, never by the caller: two of the
     /// characters' palettes become one while the map's own pictures have
     /// none left. See [`convert_fitting`].
@@ -401,6 +406,8 @@ thread_local! {
     /// minute.
     static LEFT_OUT_IN: std::cell::Cell<Option<(bool, usize)>> =
         const { std::cell::Cell::new(None) };
+    /// The same of the ones that wait for a slot: how many drawings.
+    static WAITING_IN: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
 }
 
 /// Empties what [`layered`] remembers: what a map's conversion answered is
@@ -411,6 +418,7 @@ fn forget() {
     LAYERED.with_borrow_mut(Vec::clear);
     LAYERED_COUNTS.set((0, 0));
     LEFT_OUT_IN.set(None);
+    WAITING_IN.set(None);
 }
 
 /// How many times the last map converted on this thread asked for its
@@ -591,7 +599,9 @@ fn same_split(without: &Converted, with: &Converted, decor: Option<u64>) -> bool
 /// tops above the hero and its shadows dithered, 56,240 and 33,785 —the
 /// shadows cover some of what it merged—. The sprites only get fewer.
 ///
-/// `more` is what they may cost past that: see [`unseen_pixels`].
+/// `more` is what they may cost past that: see [`unseen_pixels`]. Where it is
+/// known who waits for a slot, it is all they may cost, by how it looks, and
+/// not in pixels: see [`Waits`].
 fn decor_fits(
     request: &MapRequest,
     without: &Converted,
@@ -604,7 +614,7 @@ fn decor_fits(
     let above_the_hero = decor
         .iter()
         .any(|d| d.layer == crate::pieces::LAYER_ABOVE && !d.mask);
-    if !above_the_hero && without.background.merges.is_empty() {
+    if !above_the_hero && without.background.merges.is_empty() && request.waits.is_none() {
         return or(
             same_split(without, with, Some(GROUND_LOST_MAX + more)),
             "painted, they cost the ground its colours",
@@ -614,22 +624,15 @@ fn decor_fits(
     let room = |c: &Converted| {
         let background = c.background.tiles.len() / 64;
         let above = c.above.tiles.len() / 32;
-        match (&c.panorama, &request.panorama) {
-            (Some(shown), Some(budget)) => {
-                let mode = shown.mode.number();
-                budget.layouts.is_empty()
-                    || budget
-                        .layouts
-                        .iter()
-                        .any(|l| l.mode == mode && l.background >= background && l.above >= above)
-            }
-            _ => {
-                request.layouts.is_empty()
-                    || layouts_for(c, request)
-                        .iter()
-                        .any(|&(b, _, a)| b >= background && a >= above)
-            }
-        }
+        // With the panorama's own tiles, if it has a layer: the layouts trade
+        // them for the others.
+        let any = match (&c.panorama, &request.panorama) {
+            (Some(_), Some(budget)) => budget.layouts.is_empty(),
+            _ => request.layouts.is_empty(),
+        };
+        any || layouts_for(c, request)
+            .iter()
+            .any(|&(b, _, a)| b >= background && a >= above)
     };
     // A map that fits no layout without them has its tiles fused into the
     // ones most like them afterwards, as with decorations below the hero,
@@ -649,19 +652,33 @@ fn decor_fits(
         (false, 0) => room(with) || !room(without),
         (false, _) => past_the_ground(with, request).is_some(),
     };
+    // Where painting is let cost something, a panorama in fewer tiles is one
+    // more cost.
+    let behind = match more {
+        0 => 0,
+        _ => panorama_lost(without, with),
+    };
     or(
-        without.way == with.way && pano(without) == pano(with),
+        without.way == with.way && (more > 0 || pano(without) == pano(with)),
         "painted, the panorama goes another way or loses colours",
     )?;
     or(
         room,
         "painted, the ground or the layer above pass every layout",
     )?;
+    // Where it is known who waits for a slot, what is lost and what is seen for
+    // it are weighed by how they look: see [`Waits`].
+    if let Some(waits) = &request.waits {
+        return or(
+            looks_lost(request, waits, without, with) <= more,
+            "painted, they cost the map more than they let be seen",
+        );
+    }
     // One that is a sprite if it is not painted is let what it always was: the
     // ground's tiles are not counted.
     let lost = match more {
         0 => merged(with).saturating_sub(merged(without)),
-        _ => lost_more(request, without, with),
+        _ => lost_more(request, without, with) + behind,
     };
     or(
         lost <= GROUND_LOST_MAX + more,
@@ -747,7 +764,8 @@ fn lost_more(request: &MapRequest, without: &Converted, with: &Converted) -> u64
 /// What a conversion with decorations loses more than [`decor_fits`] lets any
 /// lose: what the ones before were let, which the next ones find spent.
 fn spent(request: &MapRequest, without: &Converted, with: &Converted) -> u64 {
-    lost_more(request, without, with).saturating_sub(GROUND_LOST_MAX)
+    let lost = lost_more(request, without, with) + panorama_lost(without, with);
+    lost.saturating_sub(GROUND_LOST_MAX)
 }
 
 /// The pixels a conversion merges into another colour, in both layers, as
@@ -2015,6 +2033,11 @@ pub struct Whole {
     /// Whether some event the RAM left out was painted where not all the
     /// decorations went in at no cost.
     pub decor_at_a_cost: bool,
+    /// What the map does not show of its events.
+    pub waits: Waits,
+    /// The events of its table that are only a drawing, by RM2k id: the ones
+    /// [`painting_who_waits`] could paint.
+    pub only_drawings: BTreeSet<i32>,
 }
 
 /// What a conversion tells of itself besides what it answers: what
@@ -2085,7 +2108,216 @@ pub struct Final {
 /// something, it is converted painting only what costs it nothing. Vampires
 /// Dawn's 239 lost its battle animation for seventeen pieces of a town. One
 /// whose ground has to be fused, or that loses nothing more, keeps them.
+///
+/// Then, what its events that wait for a slot are worth: see
+/// [`with_more_slots`] and [`painting_who_waits`].
 pub fn convert(game: &Game, request: &MapRequest) -> Result<Whole> {
+    let done = convert_unless_costly(game, request)?;
+    let (request, done) = with_more_slots(game, request, done)?;
+    painting_who_waits(game, &request, done)
+}
+
+/// `done`, with **more of its still events painted into the ground where
+/// events wait for a slot of the cache or have no row**, if the map shows more
+/// so.
+///
+/// One that is an object was taken to be seen, and painting it could cost the
+/// ground no colour. But the credits of Unterwegs in Düsterburg, map 17, have
+/// fifty events on a screen for twenty-two slots: a house and a forest built
+/// out of them, of which a piece is missing wherever one looks. So the map is
+/// converted again knowing who waits, where painting may cost the ground's
+/// colours what it lets be seen —[`Waits`]—, and that one goes if in the end,
+/// with the slots it came to have, what it does not show and what it draws in
+/// another colour are less than what this one does not show, and it loses
+/// nothing else.
+fn painting_who_waits(game: &Game, request: &MapRequest, mut done: Whole) -> Result<Whole> {
+    let could = &done.waits.concerned() & &done.only_drawings;
+    if done.waits.waiting_now() == 0 || could.is_empty() || done.objects.is_none() {
+        return Ok(done);
+    }
+    WAITING_IN.set(None);
+    let request = MapRequest {
+        waits: Some(Rc::new(done.waits.clone())),
+        ..request.clone()
+    };
+    let with = convert_with_theirs(game, &request);
+    let why = shows_no_more(&request, &done, &with);
+    let id = request.map;
+    let said = format!(
+        "still events are painted into it for the {} its events do not show, waiting for a slot or with no row",
+        done.waits.said()
+    );
+    match (with, why) {
+        (Ok(mut with), None) => {
+            let now = with.waits.said();
+            with.notes
+                .push(note(format!("  map {id}: more of its {said}; now, {now}")));
+            Ok(with)
+        }
+        (_, why) => {
+            let why = why.unwrap_or_default();
+            done.notes.push(note(format!(
+                "  map {id}: no more of its {said}: with them, {why}"
+            )));
+            Ok(done)
+        }
+    }
+}
+
+/// `done`, a map with a panorama of its own whose events wait for a slot, with
+/// **the panorama in fewer tiles, if the layout that gives it those has more
+/// for the sprites** and the map shows more so; and the request that asks it.
+///
+/// The layouts of a mode trade one for the other, and a map takes the first its
+/// ground fits in. Map 37 of Unterwegs in Düsterburg, a cliff in the snow with
+/// a strip of sky, kept 768 tiles for the sky and had eight slots for a forest
+/// of events; with 640 for it, sixteen, and by where they stand nobody waits.
+fn with_more_slots(game: &Game, request: &MapRequest, done: Whole) -> Result<(MapRequest, Whole)> {
+    let mode = (done.layers.converted.panorama.as_ref()).map(|p| p.mode.number());
+    let mut roomier = request.clone();
+    let layouts = match (mode, &mut roomier.panorama) {
+        (Some(mode), Some(budget)) if done.waits.waiting_now() > 0 => {
+            budget.layouts.sort_by_key(|l| std::cmp::Reverse(l.sprites));
+            let first = |of: &[crate::request::PanoramaLayout]| -> Option<usize> {
+                of.iter().find(|l| l.mode == mode).map(|l| l.sprites)
+            };
+            let was = request.panorama.as_ref().and_then(|p| first(&p.layouts));
+            first(&budget.layouts) > was
+        }
+        _ => false,
+    };
+    if !layouts || done.objects.is_none() {
+        return Ok((request.clone(), done));
+    }
+    let with = convert_with_theirs(game, &roomier);
+    if shows_no_more(request, &done, &with).is_some() {
+        return Ok((request.clone(), done));
+    }
+    let mut with = with?;
+    with.notes.push(note(format!(
+        "  map {}: its panorama goes in fewer tiles, to leave them to the sprites, for the {} its events do \
+         not show, waiting for a slot or with no row; now, {}",
+        request.map,
+        done.waits.said(),
+        with.waits.said()
+    )));
+    Ok((roomier, with))
+}
+
+/// Why `with` is no better than `done`, which it is another way of converting
+/// for the sake of who waits for a slot, or `None` if it is: what it does not
+/// show of its events and what it draws in another colour, they or the ground,
+/// are less, and it loses nothing else.
+fn shows_no_more(request: &MapRequest, done: &Whole, with: &Result<Whole>) -> Option<String> {
+    let with = match with {
+        Err(e) => return Some(e.to_string()),
+        Ok(with) if with.objects.is_none() => return Some("it does not convert".to_string()),
+        Ok(with) if !has_room(with, request) && has_room(done, request) => {
+            return Some("it has no room".to_string())
+        }
+        Ok(with) => with,
+    };
+    let waits = &done.waits;
+    let (a, b) = (&done.layers.converted, &with.layers.converted);
+    let cost = looks_lost(request, waits, a, b)
+        + waits.fused(64 * with.fused.saturating_sub(done.fused) as u64);
+    if with.waits.now() + cost >= waits.now() {
+        return Some(format!(
+            "{}, and as much as {} goes in the ground's colours",
+            with.waits.said(),
+            waits.share(cost)
+        ));
+    }
+    let counted = [WAITS_FOR_A_SLOT, EVENTS_NOT_DRAWN];
+    loses_more(with, done, &BTreeSet::new(), request.rain_falls, &counted)
+        .map(|what| format!("it loses {what}"))
+}
+
+/// How much further from its own colours `with` draws the map than `without`:
+/// what each merges, by [`waits::apart`], and what it would have fused.
+/// See [`merged`] and [`past_the_ground`].
+fn looks_lost(request: &MapRequest, waits: &Waits, without: &Converted, with: &Converted) -> u64 {
+    let of = |merges: &[crate::background::Merge]| -> u64 {
+        let look = |m: &crate::background::Merge| m.pixels * apart(m.victim, m.target);
+        merges.iter().map(look).sum()
+    };
+    let lost = |c: &Converted| {
+        seen_at_once(of(&c.background.merges), c.background.drawings)
+            + of(&c.above.merges)
+            + waits.fused(past_the_ground(c, request).unwrap_or(0))
+    };
+    let behind = panorama_pixels(without, with);
+    let behind: u64 = behind.into_iter().map(|(a, b)| apart(a, b)).sum();
+    lost(with).saturating_sub(lost(without)) + behind
+}
+
+/// The pixels of the panorama `with` draws in another colour than `without`,
+/// which had more tiles or palettes for it.
+fn panorama_lost(without: &Converted, with: &Converted) -> u64 {
+    panorama_pixels(without, with).len() as u64
+}
+
+/// Those of [`panorama_lost`], each with its two colours.
+fn panorama_pixels(without: &Converted, with: &Converted) -> Vec<(Color, Color)> {
+    let picture = |c: &Converted| {
+        let of = c.pictures.iter().find(|p| p.name == report::PANORAMA);
+        of.map(|p| p.picture.clone())
+    };
+    let (Some(a), Some(b)) = (picture(without), picture(with)) else {
+        return Vec::new();
+    };
+    let pairs = a.pixels.iter().zip(&b.pixels);
+    pairs
+        .map(|(&x, &y)| (color_of(&a, x), color_of(&b, y)))
+        .filter(|(x, y)| x != y)
+        .collect()
+}
+
+/// The colour of entry `i` of a decided picture, black where it draws nothing.
+fn color_of(picture: &voodoo::Picture, i: u8) -> Color {
+    let known = picture.colors.get(i as usize).copied().flatten();
+    known.unwrap_or_default().into()
+}
+
+/// What a map shows where no event is: its ground, or what is behind it.
+struct Shown {
+    ground: Option<Rc<voodoo::Picture>>,
+    behind: Option<Rc<voodoo::Picture>>,
+}
+
+impl Shown {
+    fn of(c: &Converted) -> Shown {
+        let picture = |name: &str| {
+            let of = c.pictures.iter().find(|p| p.name == name);
+            of.map(|p| p.picture.clone())
+        };
+        Shown {
+            ground: picture("background"),
+            behind: picture(report::PANORAMA),
+        }
+    }
+
+    fn at(&self, x: i64, y: i64) -> Color {
+        let (Ok(x), Ok(y)) = (usize::try_from(x), usize::try_from(y)) else {
+            return Color::default();
+        };
+        let entry = |p: &Rc<voodoo::Picture>, x: usize, y: usize| {
+            let inside = x < p.width && y < p.height;
+            let i = inside.then(|| p.pixels[y * p.width + x]);
+            i.filter(|&i| i != 0).map(|i| color_of(p, i))
+        };
+        let ground = self.ground.as_ref().and_then(|p| entry(p, x, y));
+        // The panorama's is as large as the stretch of it that is seen.
+        let behind = || {
+            let p = self.behind.as_ref()?;
+            entry(p, x % p.width.max(1), y % p.height.max(1))
+        };
+        ground.or_else(behind).unwrap_or_default()
+    }
+}
+
+/// [`convert`], but for its events that wait for a slot.
+fn convert_unless_costly(game: &Game, request: &MapRequest) -> Result<Whole> {
     let done = convert_with_theirs(game, request)?;
     let kinds = |w: &Whole| -> BTreeSet<&'static str> {
         let lost = losses(&w.notes, &w.dressed, request.rain_falls);
@@ -3839,6 +4071,8 @@ struct JoinedStills {
     events: usize,
     /// By event whose row draws several: see [`CacheObjects::joined`].
     nudge: BTreeMap<usize, i32>,
+    /// The same, and all the ones it draws.
+    members: BTreeMap<usize, Vec<(usize, Graphic)>>,
     /// What each pose of each character made for them draws.
     drawn: BTreeMap<Key, Vec<JoinedPose>>,
 }
@@ -3996,6 +4230,9 @@ fn join_stills(
             of.len() - 1
         });
         looks.push((first, palette, at));
+        let graphics = of[at].iter().map(|(_, g)| g.clone());
+        let members = group.events.iter().copied().zip(graphics).collect();
+        out.members.insert(first, members);
         out.events += group.events.len();
         out.nudge.insert(first, group.nudge);
         gone.extend(&group.events[1..]);
@@ -4306,6 +4543,7 @@ fn strategies_of(
         journal,
         // What it goes without is said by the decorations' own answer.
         decor_at_no_cost: _,
+        waits: _,
         // What it changes for something else: colours, a picture's place, and
         // room for what the project puts first.
         hud_kept: _,
@@ -4533,6 +4771,11 @@ fn convert_unsaid(
     // What is baked later is a part of this, never more.
     baking::hold(&mut drawer, &map, &events, &npcs0, &baked)
         .map_err(|b| Bad::new(format!("map {id}: {b}")))?;
+    // What something else may not draw: who waits for a slot or has no row, if
+    // it is known.
+    let concerned = request.waits.as_ref().map(|w| w.concerned());
+    let concerned = concerned.unwrap_or_default();
+    let mut only_drawings: Vec<Decoration> = Vec::new();
     let wanted_decor = if request.decorative {
         let common = game.common_commands()?;
         let named = named_in(&events, &common, request);
@@ -4545,9 +4788,21 @@ fn convert_unsaid(
                 baked: &baked,
                 map: &map,
                 dropped: false,
-                apart: false,
+                apart: &concerned,
             },
         )?;
+        if mode == Mode::Cache {
+            let any: BTreeSet<i32> = events.iter().map(|e| e.id).collect();
+            let wants = decor::Wants {
+                named: &named,
+                also_walk: &request.also_walk,
+                baked: &baked,
+                map: &map,
+                dropped: false,
+                apart: &any,
+            };
+            only_drawings = decor::select(&mut drawer, &events, &wants)?;
+        }
         // And the ones the console's RAM left out, which the converter
         // leaves out first when they are decorative —they lose nothing if
         // they are painted—: read from the whole map, with no pages of
@@ -4563,6 +4818,11 @@ fn convert_unsaid(
                 .collect();
             let nobody = BTreeSet::new();
             let none = BTreeMap::new();
+            let apart = if request.decor_at_no_cost {
+                BTreeSet::new()
+            } else {
+                dropped.iter().copied().collect()
+            };
             wanted.extend(decor::select(
                 &mut drawer,
                 &left,
@@ -4572,7 +4832,7 @@ fn convert_unsaid(
                     baked: &none,
                     map: &map,
                     dropped: true,
-                    apart: !request.decor_at_no_cost,
+                    apart: &apart,
                 },
             )?);
             wanted.sort_by_key(Decoration::order);
@@ -4791,6 +5051,9 @@ fn convert_unsaid(
     said.insert(Strategy::OpaqueTiles, answer);
     let mut kept_decor: Vec<Decoration> = Vec::new();
     let mut decor_at_a_cost = false;
+    // What the RAM left out, for the count of what is not seen: see [`Waits`].
+    let mut left_out = wanted_decor.clone();
+    left_out.retain(|d| d.event.is_none());
     let reference = if wanted_decor.is_empty() {
         None
     } else {
@@ -4919,7 +5182,77 @@ fn convert_unsaid(
             (true, true) => vec![&dithered],
         };
         let mut done = false;
+        // Where it is known who waits for a slot, the ones painted already stay
+        // and, of the ones that leave something to be seen, as many go in as
+        // make what is not seen and what the map loses the least.
+        if let Some(waits) = &request.waits {
+            let all = if waits.blended {
+                stages[0]
+            } else {
+                stages[stages.len() - 1]
+            };
+            let ids = |of: &[Decoration]| -> BTreeSet<i32> {
+                of.iter().filter(|d| !d.mask).map(|d| d.id).collect()
+            };
+            let (stay, rest): (Vec<Decoration>, Vec<Decoration>) =
+                (all.iter().cloned()).partition(|d| waits.painted.contains(&d.id));
+            let may = |d: &Decoration| d.event.is_none() || concerned.contains(&d.id);
+            let rest: Vec<Decoration> = rest.into_iter().filter(may).collect();
+            let mut drawings = by_drawing(&rest);
+            drawings.sort_by_key(|of| waits.behind_a_box(&ids(of)));
+            let mut tried: BTreeMap<usize, Option<(u64, Vec<Decoration>, Layered)>> =
+                BTreeMap::new();
+            let mut lost_with = |n: usize| -> Result<u64> {
+                if let Some(known) = tried.get(&n) {
+                    return Ok(known.as_ref().map_or(u64::MAX, |t| t.0));
+                }
+                let mut trial = [stay.clone(), drawings[..n].concat()].concat();
+                trial.sort_by_key(Decoration::order);
+                let answer = attempt(&trial, &baked, u64::MAX)?;
+                let answer = answer.ok().map(|with| {
+                    let lost = looks_lost(request, waits, &reference.converted, &with.converted)
+                        + waits.lost(&ids(&trial));
+                    (lost, trial, with)
+                });
+                let lost = answer.as_ref().map_or(u64::MAX, |t| t.0);
+                tried.insert(n, answer);
+                Ok(lost)
+            };
+            let most = drawings.len();
+            let (mut at, mut step) = match WAITING_IN.get() {
+                Some(n) => (n.min(most), 0),
+                None => (most, most.div_ceil(2)),
+            };
+            let mut least = lost_with(at)?;
+            if least == u64::MAX {
+                step = at.div_ceil(2);
+            }
+            while step > 0 {
+                for to in [at.saturating_sub(step), (at + step).min(most)] {
+                    let lost = lost_with(to)?;
+                    // So many that they do not go in: fewer.
+                    if lost < least || least == u64::MAX && to < at {
+                        (at, least) = (to, lost);
+                    }
+                }
+                step /= 2;
+            }
+            if let Some((_, kept, with)) = tried.remove(&at).flatten() {
+                WAITING_IN.set(Some(at));
+                let kept_ids = ids(&kept);
+                let out = all.iter().map(|d| d.id).filter(|id| !kept_ids.contains(id));
+                let why = "painted, they cost the map more than they let be seen";
+                unpainted.insert(why, out.collect());
+                kept_decor = kept;
+                layers = with;
+                decor_at_a_cost = true;
+                done = true;
+            }
+        }
         for (k, stage) in stages.iter().enumerate() {
+            if done {
+                break;
+            }
             if let Ok(with) = attempt(stage, &baked, 0)? {
                 if translucent && (k > 0 || four_bits) {
                     notes.push(lost("translucent-dithered", vec![], format!(
@@ -4929,7 +5262,6 @@ fn convert_unsaid(
                 kept_decor = (*stage).clone();
                 layers = with;
                 done = true;
-                break;
             }
         }
         let wanted_decor = stages[stages.len() - 1].clone();
@@ -5983,6 +6315,18 @@ fn convert_unsaid(
         },
         fused,
         decor_at_a_cost,
+        waits: Waits {
+            width: raw.width,
+            height: raw.height,
+            painted: (kept_decor.iter().filter(|d| !d.mask).map(|d| d.id)).collect(),
+            blended: kept_decor.iter().any(|d| d.translucent),
+            boxes: request.panorama.as_ref().map_or(vec![], |p| {
+                let panned = p.texts.iter().filter(|t| t.panned);
+                panned.map(crate::text_over::lines).collect()
+            }),
+            ..Waits::default()
+        },
+        only_drawings: only_drawings.iter().map(|d| d.id).collect(),
         layers: Final {
             panorama: layers.drawn.panorama.clone(),
             converted: Rc::unwrap_or_clone(layers.converted),
@@ -6381,6 +6725,43 @@ fn convert_unsaid(
     // their characters' twelve poses in the cartridge, which is where the
     // console uploads them from; and how many slots can be wanted at once.
     let mut turned: BTreeMap<Key, BTreeSet<i32>> = BTreeMap::new();
+    let shown = Shown::of(&done.layers.converted);
+    let behind = |x: i64, y: i64| shown.at(x, y);
+    let cells: Vec<(i32, (i64, i64))> = (events.iter())
+        .map(|e| (e.id, (i64::from(e.x), i64::from(e.y))))
+        .collect();
+    // What event `e` is worth drawn with `g`, and all of them together.
+    let all = std::cell::Cell::new(Worth::default());
+    let counted = |id: i32, w: Worth| -> (i32, u64) {
+        let mut sum = all.get();
+        sum += w;
+        all.set(sum);
+        (id, w.look)
+    };
+    let look = |e: usize, g: &Graphic| -> (i32, u64) {
+        let (id, cell) = cells[e];
+        let sheet = sheets.get(&g.0).and_then(Option::as_ref);
+        let worth = sheet.map(|s| worth(&waits::pose(s, g), cell, behind));
+        counted(id, worth.unwrap_or_default())
+    };
+    let graphic = |n: &Npc| -> Graphic { (n.charset.clone(), n.index, n.pose) };
+    // What goes over the hero is behind a box without its background.
+    for d in only_drawings.iter().chain(&left_out).filter(|d| d.upper) {
+        done.waits.over.push(Over {
+            id: d.id,
+            y: d.y as i32,
+            rows: waits::rows(&d.frames[0], (d.x, d.y), behind),
+        });
+    }
+    for d in &left_out {
+        if let Some(pose) = d.frames.first() {
+            let one = counted(d.id, worth(pose, (d.x, d.y), behind));
+            done.waits.left_out.push(one);
+        }
+    }
+    let mut rowless: Vec<(i32, u64)> = (cut.iter().filter(|n| n.visible))
+        .map(|n| look(n.event, &graphic(n)))
+        .collect();
     // The still ones side by side in one object first, if asked: each is one
     // more still pose, of a character of its own.
     let joined = if joining {
@@ -6429,6 +6810,12 @@ fn convert_unsaid(
     } else {
         JoinedStills::default()
     };
+    let no_row = |n: &&Note| n.loss == Some(EVENTS_NOT_DRAWN);
+    let out: BTreeSet<i32> = (done.notes.iter().filter(no_row))
+        .flat_map(|n| n.events.iter().copied())
+        .collect();
+    rowless.retain(|(id, _)| out.contains(id));
+    done.waits.rowless = rowless;
     if !joined.nudge.is_empty() {
         done.notes.push(note(format!(
             "  map {id}: {} still events side by side go in {} objects, and the others of each have no row",
@@ -6553,6 +6940,32 @@ fn convert_unsaid(
                     _ => Wants::Own(leader.unwrap_or(npc.event)),
                 };
                 events.push((npc.event, start));
+                if npc.visible {
+                    let palette = split.palette_of.get(&(npc.charset.clone(), npc.index));
+                    let palette = palette.map(|p| &split.palettes[p][..]);
+                    let mut far = |e: usize, g: &Graphic| {
+                        let sheet = sheets.get(&g.0).and_then(Option::as_ref);
+                        if let (Some(sheet), Some(palette)) = (sheet, palette) {
+                            let far = waits::astray(&waits::pose(sheet, g), palette);
+                            done.waits.astray.push((cells[e].0, far));
+                        }
+                    };
+                    match joined.members.get(&npc.event) {
+                        Some(all) => all.iter().for_each(|(e, g)| far(*e, g)),
+                        None => far(npc.event, &graphic(npc)),
+                    }
+                    let drawn = match joined.members.get(&npc.event) {
+                        Some(all) => all.iter().map(|(e, g)| look(*e, g)).collect(),
+                        None => vec![look(npc.event, &graphic(npc))],
+                    };
+                    done.waits.seats.push(Seat {
+                        x: npc.x,
+                        y: npc.y,
+                        want: want.clone(),
+                        event: npc.event,
+                        drawn,
+                    });
+                }
                 wants.push((npc.x, npc.y, want));
             }
             let own: BTreeSet<&Wants> = wants
@@ -6572,6 +6985,7 @@ fn convert_unsaid(
     } else {
         None
     };
+    done.waits.all = all.get();
     let objects = npcs.iter().filter(|n| !done.baked.contains_key(&n.event));
     done.told.objects = objects.map(|n| events[n.event].id).collect();
     if mode == Mode::Plain {
@@ -6789,6 +7203,7 @@ fn convert_unsaid(
                 )));
             }
             cache = Some(slots);
+            done.waits.slots = Some(slots);
         }
     }
     let Extras {
@@ -7686,7 +8101,7 @@ pub fn left_out(game: &Game, request: &MapRequest, error: Option<&Bad>) -> Resul
         baked: &baked,
         map: &map,
         dropped: false,
-        apart: false,
+        apart: &BTreeSet::new(),
     };
     let switches = game.names("switches");
     let variables = game.names("variables");

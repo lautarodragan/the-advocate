@@ -44,6 +44,7 @@ pub mod stage;
 pub mod substitutions;
 pub mod text_over;
 pub mod tiled;
+pub mod waits;
 
 pub use fail::{Bad, Result};
 pub use game::Game;

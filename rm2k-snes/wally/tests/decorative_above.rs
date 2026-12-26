@@ -371,6 +371,69 @@ fn one_on_the_hero_s_layer_past_its_cell_goes_in_two_if_nothing_else_draws_it() 
 }
 
 #[test]
+fn the_ones_that_wait_for_a_slot_are_painted_as_those_nobody_draws() {
+    // Three trees on the hero's layer, all on one screen. With a slot for each
+    // they are seen, and they stay objects; with one slot for the three, two
+    // are not seen, and what lets the map show more is to paint them.
+    let dir = scratch("waits");
+    let tree =
+        |id: i32, x: i32| json!({"id": id, "x": x, "y": 2, "pages": [page("Tree", id, 1, 0)]});
+    let (dump, pictures) = game(&dir, json!([tree(1, 1), tree(2, 4), tree(3, 6)]));
+    let with = |sprites: usize| {
+        let on = json!({"decorative": true, "layouts": [[1024, sprites, 256]]});
+        convert(&dir, &dump, &pictures, on).0
+    };
+    let seen = with(512);
+    assert_eq!(events(&seen), vec![0, 1, 2]);
+    let map = with(56);
+    let painted = map["decorative"].as_array().unwrap().len();
+    assert!(painted >= 2, "{:?}", notes(&map));
+    assert_eq!(events(&map).len(), 3 - painted);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_panorama_leaves_its_tiles_to_the_sprites_if_events_wait() {
+    // Three characters who talk, whom nobody can paint, over a panorama in mode
+    // 1. The first layout gives the panorama the most tiles and the sprites a
+    // single slot; the second takes some from the one for the others.
+    let dir = scratch("panorama");
+    let talks = |id: i32, x: i32| {
+        let mut page = page("Tree", id, 1, 0);
+        page["event_commands"] =
+            json!([{"code": 10110, "indent": 0, "string": "Hello", "parameters": []}]);
+        json!({"id": id, "x": x, "y": 2, "pages": [page]})
+    };
+    let (dump, pictures) = game(&dir, json!([talks(1, 1), talks(2, 4), talks(3, 6)]));
+    let file = dump.join("maps/Map0007.json");
+    let mut map: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    map["parallax_flag"] = json!(true);
+    map["parallax_name"] = json!("sky");
+    std::fs::write(&file, map.to_string()).unwrap();
+    // A hole on the first cell, where the sky is seen.
+    let tiles = dump.join("maps/Map0007.tiles");
+    let text = std::fs::read_to_string(&tiles).unwrap();
+    std::fs::write(&tiles, text.replacen("  5000", "  5143", 1)).unwrap();
+    write(&pictures.join("Panorama/sky.png"), 320, 240, |x, y| {
+        // Each cell its own: more than 640 of them.
+        let cell = y / 8 * 40 + x / 8;
+        let lit = (cell >> ((x % 8 + y % 8 * 3) % 11)) & 1;
+        [(lit * 160) as u8, 40, 100, 255]
+    });
+    let with = |layouts: Value| {
+        let on = json!({"layouts": [[1024, 512, 256]],
+                        "panorama": {"layouts": layouts, "baked_tiles": 0, "way": "mode1"}});
+        convert(&dir, &dump, &pictures, on).0
+    };
+    let first = json!([1, 256, 56, 256, 1024]);
+    let slots = |map: &Value| map["sprite"]["cache"]["slots"].as_array().map(Vec::len);
+    assert_eq!(slots(&with(json!([first]))), Some(1));
+    let map = with(json!([first, [1, 192, 256, 256, 640]]));
+    assert_ne!(slots(&map), Some(1), "{:?}", notes(&map));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
 fn when_not_all_of_those_fit_the_most_repeated_do() {
     // Three left out, two of them the same roof, and room above for one
     // drawing: the two are painted and the shade is not.

@@ -206,7 +206,7 @@ impl Decoration {
     /// Whoever stands above it goes behind it and whoever stands below, before
     /// it, as in RM2k; what is not the same is somebody beside it, whose head
     /// goes under the few pixels it takes of the next cell. So only one that
-    /// nothing else would draw goes in like that: see [`Wants::dropped`].
+    /// nothing else may draw goes in like that: see [`Wants::apart`].
     fn apart(self) -> Vec<Decoration> {
         let cell = -OFFSET_Y as usize;
         let rows = |rows: std::ops::Range<usize>| -> Vec<Picture> {
@@ -290,9 +290,10 @@ pub struct Wants<'a> {
     /// Whether `events` are the ones the console's RAM left out, whose
     /// indices are the whole map's and not the table's.
     pub dropped: bool,
-    /// Whether one of those on the hero's layer that sticks out of its cell
-    /// goes in two: see [`Decoration::apart`].
-    pub apart: bool,
+    /// Those that go in two if they are on the hero's layer and stick out of
+    /// their cell, by RM2k id: the ones nothing else may draw. See
+    /// [`Decoration::apart`].
+    pub apart: &'a BTreeSet<i32>,
 }
 
 /// Whether every pixel a pose draws is inside the 16x16 of its cell.
@@ -594,10 +595,10 @@ fn look(
     };
     let frames = cut(&sheet);
     let dithered = dither_sheet.as_ref().map(cut);
-    // One nothing else would draw goes in two: see [`Decoration::apart`]. Not
+    // One nothing else may draw goes in two: see [`Decoration::apart`]. Not
     // one that animates, which the layer above does not, nor a translucent
     // one, which it blends with what it has and not with who goes behind.
-    let apart = wants.dropped && wants.apart && !animates && !translucent;
+    let apart = wants.apart.contains(&event.id) && !animates && !translucent;
     if page.layer == LAYER_SAME
         && !apart
         && !frames.iter().all(inside_the_cell)
