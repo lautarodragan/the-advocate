@@ -199,7 +199,7 @@ speaker plays one alone: with MSU-1, the theme from its track and the
 effects from the `.msu`. And the belfry, the same bare room, where a bell
 rings again before its last ring has died out and a messenger sends the
 errand, a parallel common event that turns its own switch off between two
-messages; and the street, 40x30, with fourteen doors that each look at
+messages, and a rope that calls the Sexton, an automatic common event; and the street, 40x30, with fourteen doors that each look at
 the hero every frame from a parallel page, where a drizzle —another
 parallel common event— chimes when the guide turns its switch on on the
 way there.
@@ -1136,6 +1136,11 @@ workshop:
                         come back as the Lever turns their switches; and
                         the street's fourteen parallels keep the frame
                         while the hero walks and the camera scrolls
+    test_automatic_commons.py
+                        an automatic common event starts on the tick its
+                        switch is turned on: by a page, by the hero's
+                        route, by a parallel page, and by a page that
+                        saved the game, after loading it
     test_parallel_commons.py
                         parallel common events that only read switches
                         and write the save permission, one without a
