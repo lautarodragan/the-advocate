@@ -809,7 +809,9 @@ impl Writer<'_> {
                 let mut why = why.clone();
                 if why == crate::posed::NAMES_ANYONE {
                     let who = listed(self.subject.anyone.iter().cloned());
-                    why.push_str(&format!(", so any event may be the one it moves: {who}"));
+                    why.push_str(&format!(
+                        ", and one is enough for no still event of the game to be taken: {who}"
+                    ));
                 }
                 (why, ids.clone())
             })
@@ -1166,8 +1168,9 @@ impl Writer<'_> {
             if !self.subject.anyone.is_empty() && self.kept_by_anyone() > 0 {
                 out.push(WayOut {
                     what: format!(
-                        "in db/commonevents.json in the game's data/, have {} name the event it moves or \
-                         flashes, or do it in the pages that call it",
+                        "in db/commonevents.json in the game's data/, take out the commands that move or \
+                         flash \"this event\" of the common events nobody calls, and in the others name \
+                         the event, or move the command to the pages that call them: {}",
                         listed(self.subject.anyone.iter().cloned())
                     ),
                     gives: format!(

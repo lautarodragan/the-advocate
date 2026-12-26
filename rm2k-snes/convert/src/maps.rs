@@ -1759,12 +1759,12 @@ pub fn panorama_names(panorama: Option<&answer::Panorama>) -> Vec<Carried> {
 pub fn stats(game: &Game, map: &GameMap) -> wally::report::Stats {
     let left_out = game.dropped.get(&map.id).map_or(0, |d| d.len());
     wally::report::Stats {
-        width: map.width as i32,
-        height: map.height as i32,
+        width: map.width,
+        height: map.height,
         loops: map.scroll_type != 0,
         events: map.events.len() + left_out,
         events_left_out_for_ram: left_out,
-        open_cell: (map.width as i32 / 2, map.height as i32 / 2),
+        open_cell: (map.width / 2, map.height / 2),
         ..wally::report::Stats::default()
     }
 }

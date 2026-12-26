@@ -7097,12 +7097,17 @@ pub fn left_out(game: &Game, request: &MapRequest, error: Option<&Bad>) -> Resul
             events: Vec::new(),
         });
     }
-    let commons = game.names("commonevents");
-    let anyone = crate::posed::commons_that_name_anyone(&game.common_events()?)
+    let (names, commons) = (game.names("commonevents"), game.common_events()?);
+    let anyone = crate::posed::commons_that_name_anyone(&commons)
         .into_iter()
         .map(|id| {
-            let name = commons.get(&id).map_or("", String::as_str);
-            format!("Common event {id:04} {name:?}")
+            let name = names.get(&id).map_or("", String::as_str);
+            let calls = |e: &usize| crate::pieces::may_call(&events, *e, &commons, id);
+            let callers = match (0..events.len()).filter(calls).count() {
+                0 => "which no event of this map calls".to_string(),
+                n => format!("which {n} event(s) of this map can call"),
+            };
+            format!("Common event {id:04} {name:?}, {callers}")
         })
         .collect();
     let subject = report::Subject {

@@ -403,6 +403,25 @@ fn one_whose_layers_do_not_convert_says_nothing_else_was_reached() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// One common event that moves "this event" keeps every still event a sprite,
+/// whoever calls it, and even if nobody does: the report says which.
+#[test]
+fn a_common_event_that_moves_anyone_is_named_with_who_calls_it() {
+    let dir = scratch("anyone");
+    let (dump, _) = game(&dir);
+    let moves = json!([{"code": 10860, "indent": 0, "string": "", "parameters": [10005, 0, 5, 1]}]);
+    let commons = json!([{"id": 25, "name": "comes in", "event_commands": moves}]);
+    std::fs::write(dump.join("db/commonevents.json"), commons.to_string()).unwrap();
+    let asked = json!({"posed_stills": true});
+    let report = report(&dir, json!([[1000, 8, 1000]]), asked);
+    let still = not_tried(&report, "baked-events");
+    let who = "Common event 0025 \"comes in\", which no event of this map calls";
+    assert!(still.events_not_taken[0].why.ends_with(who), "{still:?}");
+    let way = |w: &wally::report::WayOut| w.what.contains("db/commonevents.json");
+    assert!(report.ways_out.iter().any(way), "{:#?}", report.ways_out);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// The same map asked twice says the same: what the conversion remembers of
 /// the last one is not in it, and so a cached answer is the one a cold
 /// conversion gives.
