@@ -767,6 +767,16 @@ to = [920, 81, 97, 1]
 [[guide.map]]
 label = "Attic"
 to = [563, 11, 8, 3]
+# A map the cartridge carries once for each side of a switch: by summer, and by
+# winter. `tests/test_map_by_a_switch.py`.
+[[guide.map]]
+label = "Storehouse"
+to = [930, 10, 8, 1]
+off = [3210]
+[[guide.map]]
+label = "By winter"
+to = [930, 10, 8, 1]
+on = [3210]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

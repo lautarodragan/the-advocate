@@ -360,7 +360,8 @@ rings a bell as soon as it is shown: the lobby is the map the project names in
 And the concourse, map 920: the fair's crowd in the middle of the plain, whose
 grid leaves no room in WRAM for all of their poses, and a wisp to fight. And
 the attic, map 563, whose ground draws more distinct tiles than a tilemap
-entry names, fused until it fits.
+entry names, fused until it fits. And the storehouse, map 930, full of chests, red by
+summer and brown by winter, which is a switch: two maps in the cartridge.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json
@@ -1504,6 +1505,15 @@ And the attic, map 563:
                         its ground, past the 1,024 tiles a tilemap entry
                         names, is drawn with the ones most like each other
                         fused, and the build says how many
+
+And the storehouse, map 930, which the cartridge carries once for each side of
+a switch, `[[maps.by_switch]]`:
+
+    test_map_by_a_switch.py
+                        with the switch off and with it on a teleport to it
+                        arrives on the one it says, each with its ChipSet and
+                        its 162 chests, more than the console's RAM holds,
+                        painted into the map and stopping the hero
 
 And the concourse, map 920, with the fair, the mural, the costumes and the camp,
 on `test-msu-poses` and on its twin:

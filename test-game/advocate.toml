@@ -50,8 +50,15 @@ below = 91
 # the canvas and the pier, 880 and 881, and the slides and the side show,
 # 890 and 891, and the quick-change, the flowerbed and the hopscotch, 860 to 862,
 # and the infirmary, 870. And the porch and the lobby, 900 and 901. And the
-# concourse, 920. And the attic, 563.
-added = [110, 131, 132, 133, 146, 147, 149, 150, 160, 161, 162, 163, 170, 190, 191, 210, 230, 231, 240, 380, 381, 382, 383, 384, 420, 421, 440, 450, 451, 470, 471, 480, 500, 501, 510, 520, 521, 522, 530, 531, 540, 550, 551, 552, 560, 561, 562, 563, 570, 571, 590, 591, 592, 593, 600, 601, 610, 611, 612, 620, 621, 630, 631, 640, 641, 660, 720, 761, 762, 780, 781, 800, 810, 815, 816, 820, 825, 830, 831, 840, 841, 850, 860, 861, 862, 870, 880, 881, 890, 891, 900, 901, 920]
+# concourse, 920. And the attic, 563. And the storehouse, 930.
+added = [110, 131, 132, 133, 146, 147, 149, 150, 160, 161, 162, 163, 170, 190, 191, 210, 230, 231, 240, 380, 381, 382, 383, 384, 420, 421, 440, 450, 451, 470, 471, 480, 500, 501, 510, 520, 521, 522, 530, 531, 540, 550, 551, 552, 560, 561, 562, 563, 570, 571, 590, 591, 592, 593, 600, 601, 610, 611, 612, 620, 621, 630, 631, 640, 641, 660, 720, 761, 762, 780, 781, 800, 810, 815, 816, 820, 825, 830, 831, 840, 841, 850, 860, 861, 862, 870, 880, 881, 890, 891, 900, 901, 920, 930]
+
+# The storehouse goes twice, once for each side of its switch, which is winter's:
+# as map 930 and, with it on, as the first number past the game's last map. See
+# `tests/test_map_by_a_switch.py`.
+[[maps.by_switch]]
+switch = 3210
+maps = [930]
 
 # The tools demand a cartridge called `release` with every case: here only
 # `nothing`, the game as it boots. What used to be cases is played, from the
@@ -444,8 +451,9 @@ hud = [870]
 # events: on the shadows, map 71, whose translucent ones above the hero are
 # its shades, in BG3 and blended by the colour math —`tests/test_shades.py`—.
 # A list, since on every map it would move the goldens of every map with
-# such an event. And on the quay, whose Crate another map's page walks.
-decorative_events = [71, 592]
+# such an event. And on the quay, whose Crate another map's page walks. And on
+# the storehouse, whose chests are more than the console's RAM holds.
+decorative_events = [71, 592, 930]
 
 [text]
 font = "low-variable"
