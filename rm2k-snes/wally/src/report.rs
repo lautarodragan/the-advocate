@@ -503,6 +503,11 @@ fn listed(items: impl Iterator<Item = String>) -> String {
     }
 }
 
+/// The most tiles any of the layouts of a conversion has above the hero.
+fn most_above(m: &Measured) -> usize {
+    m.layouts.iter().map(|l| l.above).max().unwrap_or(0)
+}
+
 fn events(n: usize) -> String {
     format!("{n} event{}", if n == 1 { "" } else { "s" })
 }
@@ -846,7 +851,7 @@ impl Writer<'_> {
                 n => format!("; and {n} more reason(s), in `events_not_taken`"),
             };
             why.push_str(&format!(
-                "; {} stayed sprites: {}{more}",
+                "; {} it did not: {}{more}",
                 events(left.len()),
                 said.collect::<Vec<_>>().join("; ")
             ));
@@ -1231,6 +1236,20 @@ impl Writer<'_> {
             if let Some(step) = self.painted_above() {
                 out.push(step);
             }
+            let (least, most) = self
+                .measured()
+                .map(|(_, m)| (m.takes.above, most_above(m)))
+                .min()
+                .unwrap_or_default();
+            let cap = if least > most {
+                format!(
+                    "at least {}, since the map takes {least} and no layout has more than {most} there, and \
+                     nothing else helps before; ",
+                    least - most
+                )
+            } else {
+                String::new()
+            };
             out.push(WayOut {
                 what: "draw fewer different tiles above the hero".to_string(),
                 how: format!(
@@ -1238,8 +1257,8 @@ impl Writer<'_> {
                      above him"
                 ),
                 gives: format!(
-                    "it is short by {} 8x8 tiles there at the nearest; a tile used again, or mirrored, \
-                     costs nothing",
+                    "how many 8x8 tiles fewer: {cap}{} for the layout it came nearest to. A tile used \
+                     again, or mirrored, costs nothing. {unknown}",
                     short.above
                 ),
                 explained_in: page("internals/maps.html#what-goes-in-the-layer-above"),

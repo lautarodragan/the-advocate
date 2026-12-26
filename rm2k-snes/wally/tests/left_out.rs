@@ -318,7 +318,9 @@ fn one_whose_layer_above_does_not_fit_says_the_rest_does_not_matter() {
         .ways_out
         .iter()
         .all(|w| !w.what.contains("sprite tiles") && !w.what.contains("baked_events")));
-    let above = |w: &wally::report::WayOut| w.what.contains("fewer different tiles above the hero");
+    let takes = plain.takes.as_ref().unwrap().above;
+    let fewer = format!("at least {}, since the map takes {takes}", takes - 100);
+    let above = |w: &wally::report::WayOut| w.gives.contains(&fewer);
     assert!(report.ways_out.iter().any(above));
     std::fs::remove_dir_all(&dir).unwrap();
 }
