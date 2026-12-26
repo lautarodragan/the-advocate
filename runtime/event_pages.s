@@ -649,6 +649,7 @@ sent_nobody:
     beq no_refresh              ; did the short pass and left this one owed
     stz refresh
     stz refresh_frame
+    stz common_none             ; what changed may be a common event's switch
     jsr page_routes             ; which also rebuilds each event's `FLAG_AUTO`:
                                 ; the active page changed
 .ifdef posed_groups
@@ -871,6 +872,7 @@ no_end_turn:
     lda refresh
     beq no_refresh_here
     stz refresh
+    stz common_none             ; `common`, below, looks again
     lda #1
     sta refresh_frame           ; the full one, at the start of the next frame
     jsr pick_autostart

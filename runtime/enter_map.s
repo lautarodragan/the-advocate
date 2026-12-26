@@ -252,6 +252,7 @@ set:
     jsr load_route_graphics
     jsr load_ev_pos             ; and where each event starts, with or without a graphic
     stz refresh
+    stz common_none             ; see common_events.s, as the other two
     rep #$20
 .a16
     lda #0
