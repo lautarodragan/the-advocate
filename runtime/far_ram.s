@@ -1165,11 +1165,10 @@ BIG_PENDING = $80                ; its palette is waiting for the vblank
 ; OP_PICTURE_ERASE takes it down with: see `PICTURE_BIG` in the compiler.
 PIC_BIG     = $80
 
-; While the layer is up, part of LZ2_BUFFER is the picture's: its tilemap is
-; decompressed below `CODE_CARRY` —see `big_load`—, and its palette tinted
-; and the two tables of the wave go in the part that the ChipSet's
-; animation uses on the map, which is not drawn meanwhile. The map reloads
-; both when the picture goes.
+; While the layer is up, the part of LZ2_BUFFER that the ChipSet's animation
+; uses on the map, which is not drawn meanwhile, is the picture's: its palette
+; tinted, the two tables of its wave and its tilemap. The map reloads it when
+; the picture goes.
 BIG_PAL     = ANIM_DRAWINGS + $000   ; BIG_PALETTES * 32 bytes
 BIG_WAVE_A  = ANIM_DRAWINGS + $100   ; BIG_WAVE_BYTES each
 BIG_WAVE_B  = ANIM_DRAWINGS + $300
@@ -1186,6 +1185,11 @@ BIG_M7_A     = BIG_M7_SHOW + $07     ; word: the matrix's A and D, 8.8; BIG_M7_H
 BIG_M7_DIVISOR = BIG_M7_SHOW + $09   ; word: `big_m7_matrix`'s
 BIG_M7_SIZE  = BIG_M7_SHOW + $0B     ; word: the piece's bytes
 BIG_M7_END   = BIG_M7_SHOW + $0D
+; What `big_wave_table` copies the table from: BIG_RING_BYTES.
+BIG_RING     = ANIM_DRAWINGS + $510
+; Its tilemap, as `big_load` uploads it: see big_picture_rows.s.
+BIG_MAP      = ANIM_DRAWINGS + $600
+BIG_MAP_BYTES = $1000
 
 ; --- the slots still events take turns in ---------------------------------------
 ;
@@ -1331,7 +1335,8 @@ ANIMB_BUF: .res $800
 ;            one is on the map**, and that is why they go above the buffer
 ;            and are decompressed after the background tiles and before the
 ;            upper layer and the sprites. What does take them away is the
-;            battle, and `back_to_map` decompresses them again
+;            battle, and `back_to_map` decompresses them again; and a big
+;            picture, whose BIG_PAL and what follows it go there
 ;
 ; The limits of each block are enforced by `decompress.s` against the ones
 ; the converter emits.

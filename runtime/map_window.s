@@ -766,7 +766,7 @@ no_refresh:
 ; **The buffer is the load buffer's start**, `LZ2_BUFFER`, free on the map
 ; once it is loaded, below what a page carries from another map
 ; (`CODE_CARRY`). Two others use that stretch while the map runs: a battle
-; animation's frames and a big picture's tilemap. While either is there it
+; animation's frames and the sprites a big picture moves. While either is there it
 ; waits, and before taking it it empties the animation's buffer, whose next
 ; frame would erase the last one's tiles from what was there: see
 ; `anim_buf_clear`. A `.define` and not a symbol, like the text layer's

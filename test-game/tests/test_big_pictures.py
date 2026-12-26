@@ -13,6 +13,8 @@ instructions and its ending; their ticks, counted from the arrival here,
 land on the same moments.
 """
 
+import math
+
 import pytest
 
 from rm2k_snes_harness import golden, retro
@@ -53,6 +55,64 @@ def test_scene(core, name, ticks):
     for tick in ticks:
         at(sess, tick)
         golden("%s-%d" % (name, tick), sess.image(), core)
+
+
+# The lines of the wave's table, and a turn of its phase.
+WAVE_LINES, WAVE_TURN = 224, 256
+
+
+def wave_table(sess):
+    """The table of the wave the last tick wrote, and the one the strength,
+    the phase and the slide it was written with ask for, line by line:
+    `Bitmap::WaverBlit`'s sine, on RM2k's lines."""
+    strength, phase, x = (sess.byte("BIG_WAVE"), sess.byte("BIG_PHASE"),
+                          sess.word("BIG_X"))
+    which = "BIG_WAVE_B" if sess.byte("BIG_FLAGS") & sess.symbol("BIG_B") else "BIG_WAVE_A"
+    has = bytes(sess.console.ram(sess._ram(which), 2 * (1 + WAVE_LINES) + 1))
+    depth = round(4 * strength * 4 / 5 * 256 / 127)
+    asks = bytearray()
+    for y in range(WAVE_LINES):
+        if y % 112 == 0:
+            asks.append(0x80 | 112)
+        turn = (phase + 8 * (y + y // 14)) % WAVE_TURN
+        height = round(127 * abs(math.sin(2 * math.pi * turn / WAVE_TURN)))
+        moved = height * depth >> 8
+        asks += ((x + (moved if turn >= 128 else -moved)) & 0xFFFF).to_bytes(2, "little")
+    asks.append(0)
+    return has, bytes(asks), (strength, phase, x)
+
+
+def waves_as_asked(core, waves):
+    """The table of the wave at each `(strength, phase, x)` of `waves`, a tick
+    each, written over the second picture of `big-picture-waves`, which is up
+    for sixty and nothing moves."""
+    sess = arrived(core, "big-picture-waves", GALLERY)
+    at(sess, 90)
+    sess.until("the second picture", lambda: big_up(sess) and sess.byte("BIG_WAVE") == 8
+               and sess.byte("BIG_SAT") == 200, 200)
+    sess.advance()
+    seen = set()
+    for strength, phase, x in waves:
+        sess.put_byte("BIG_WAVE", strength)
+        sess.put_byte("BIG_PHASE", phase)
+        sess.put_word("BIG_X", x)
+        sess.advance()
+        assert big_up(sess), "the picture went"
+        has, asks, state = wave_table(sess)
+        seen.add(state)
+        assert has == asks, "strength %d, phase %d, slid %d" % state
+    assert len(seen) == len(waves)
+
+
+def test_the_wave_s_table(core):
+    """The table of scrolls the HDMA reads, whole, at each strength RM2k has,
+    from four phases and slid to four places: the goldens see a line's scroll
+    only where the picture has something to tell it by. Written on 2026-12-26,
+    when the table began to be copied from its 32 values, and green with the
+    one before, which worked out each line."""
+    waves_as_asked(core, [(strength, (8 * (5 * strength + k * 9)) % 256, x)
+                          for strength in range(1, 11)
+                          for k, x in enumerate((0, 37, -256, 256))])
 
 
 def test_the_music_does_not_touch_the_zoom(core):

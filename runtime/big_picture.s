@@ -52,10 +52,11 @@
 ; horizontal scroll, as `big_move` scrolls it up and down. See "The slide"
 ; at the end of this file.
 ;
-; **Up and down it scrolls any distance in any time**, since 2026-12-23,
-; and **one too tall for the layer is fed to it row by row** as it does:
-; see "The scroll up and down" and "The layer fed row by row", after the
-; slide.
+; **Up and down it scrolls any distance in any time**, since 2026-12-23:
+; see "The scroll up and down", after the slide. **One too tall for the layer
+; is fed to it row by row** as it does, since the same day, and **past the
+; ends of any there is nothing**, since 2026-12-26: big_picture_rows.s, and
+; "The layer fed row by row" there.
 
 ; Where the layer lives, in VRAM words.
 BIG_VRAM_MAP    = $4000
@@ -127,6 +128,11 @@ BIG_WAVE_BYTES  = 2 * (1 + 2 * BIG_WAVE_LINES) + 1
 .assert BIG_PAL + BIG_PALETTES * 32 <= BIG_WAVE_A, error, "the big picture's palette steps on its wave"
 .assert BIG_WAVE_A + BIG_WAVE_BYTES <= BIG_WAVE_B, error, "the two wave tables overlap"
 .assert BIG_WAVE_B + BIG_WAVE_BYTES <= ANIM_DRAWINGS_END, error, "the wave table goes past LZ2_BUFFER"
+; The scrolls of one turn of the wave, a word each, and the first of them
+; again for the fourteen lines that start near its end: see `big_wave_table`.
+BIG_TURN        = 32 * 2
+BIG_RING_BYTES  = BIG_TURN * 3 / 2
+.assert BIG_RING >= BIG_M7_END && BIG_RING >= BIG_WAVE_B + BIG_WAVE_BYTES, error, "the wave's ring steps on the picture's bytes"
 ; The bank the two tables are in, with X their address in it: see
 ; `big_wave_table`. A `.define`, like the debug screen's: it is not a
 ; tenant of the half, only its bank.
@@ -290,6 +296,7 @@ no_ramp:
     jsr big_m7_again            ; one with a texture may have to go up again
     bcs load
     jsr big_palette             ; its tone
+    jsl f:big_rows_reach        ; and its rows, unscrolled
     bra loaded
 load:
     rep #$20
@@ -429,8 +436,6 @@ still:
 plain:
 .a16
     phx
-    ; The tilemap first: `big_keep` moves the sprites through LZ2_BUFFER,
-    ; where it is.
     lda #$1000                  ; two screens of 32x32
     sta DAS0L
     lda #BIG_VRAM_MAP
@@ -456,9 +461,8 @@ plain:
     lda f:big_table + BE_TILES + 2, x
     sta A1B0
     jsr big_dma_vram
-.ifdef BIG_FED_LAYERS
-    jsl f:big_fed_load          ; one fed row by row: the rows around the screen
-.endif
+    jsl f:big_rows_load         ; the rows around the screen, if they are not
+                                ; the tilemap's
     ; With another big picture up, the window and the layer above are as
     ; that one left them: see BIG_SET.
     lda f:BIG_FLAGS
@@ -583,13 +587,13 @@ none:
     rtl
 .endproc
 
-; DAS0L bytes from LZ2_BUFFER to where VMADDL points, word by word.
+; DAS0L bytes of the tilemap, BIG_MAP, to where VMADDL points, word by word.
 .proc big_to_vram
 .a8
 .i16
-    ldx #.loword(LZ2_BUFFER)
+    ldx #.loword(BIG_MAP)
     stx A1T0L
-    lda #^LZ2_BUFFER
+    lda #^BIG_MAP
     sta A1B0
     ; and on into `big_dma_vram`
 .endproc
@@ -980,12 +984,18 @@ going:
 ; `Bitmap::WaverBlit`, in easyrpg-player: line `i` of the picture moves
 ; `2 × depth × sin(phase + i × 2π / 32)` pixels to the right, with the depth
 ; twice the strength. RM2k's lines are fifteen fourteenths of the console's
-; —one more every fourteen, which is what `temp + 1` counts—, and its pixels
+; —one more every fourteen—, and its pixels
 ; five fourths, which `big_depth` carries. A turn is 32 of RM2k's lines,
 ; eight of the phase's 256 to a line. The
 ; layer goes the other way from the picture, so the scroll is minus that. A
 ; line moved past the picture's edge shows its edge mirrored —see
 ; `big_tilemap` in rm2k-snes-mapdata—.
+;
+; **A frame has 32 different scrolls, not 224**: a phase each eight. So they
+; are worked out once, in BIG_RING, and the table is copied from there,
+; fourteen lines at a time: each fourteen start fifteen of the ring after
+; the ones before, the line RM2k has and the console does not among them.
+; Until 2026-12-26 each line had its own product, more than half a frame.
 ;
 ; The products are the CPU's multiplier and not the PPU's: that one belongs
 ; to `irq_music`, which can land in the middle of this.
@@ -1001,88 +1011,68 @@ going:
 .a8
     lda f:big_depth, x
     sta WRMPYA                  ; it stays for every product
-    ; Into the table the HDMA is not reading.
-    ldx #.loword(BIG_WAVE_A)
-    lda f:BIG_FLAGS
-    and #BIG_B
-    bne write_a
-    ldx #.loword(BIG_WAVE_B)
-write_a:
-    stz temp                    ; RM2k's line, in the phase's units
-    stz temp + 1                ; and the console's lines until one more
-    ldy #$0000                  ; the line
-    lda #$80 | BIG_WAVE_LINES
-    sta f:BIG_WAVE_BANK, x      ; the first stretch's count
-    inx
-line:
-    cpy #BIG_WAVE_LINES
-    bne same_stretch
-    lda #$80 | BIG_WAVE_LINES
-    sta f:BIG_WAVE_BANK, x      ; and the second's
-    inx
-same_stretch:
-    lda temp
-    clc
-    adc #8                      ; the next line, for the next round
-    sta temp
-    sec
-    sbc #8
-    inc temp + 1
-    pha
-    lda temp + 1
-    cmp #14
-    bne same_line
-    stz temp + 1
-    lda temp
-    clc
-    adc #8                      ; and a fifteenth every fourteen
-    sta temp
-same_line:
-    pla
-    clc
-    adc f:BIG_PHASE
-    pha
-    and #$7F
-    phx
+    lda f:BIG_PHASE
     rep #$20
 .a16
     and #$00FF
+    sta temp                    ; the phase, in its low byte
+    ldx #$0000
+value:
+    ; Half a turn on, the sine is the same negated: a product gives two.
+    phx
+    lda temp
+    and #$007F
     tax
     sep #$20
 .a8
     lda f:big_sine, x
-    plx
     sta WRMPYB                  ; starts: the product takes eight cycles
-    pla                         ; and in the meantime, the phase again
-    ; goombario: pull-branch: the phase, again: the second half of the
-    ; turn is the negative sine's
-    bmi left
-    ; The picture goes right, so the layer's scroll goes left: minus the
-    ; offset, sixteen bits —and minus zero is zero, high byte too—.
+    plx
     rep #$20
 .a16
     lda RDMPYL + 1              ; over 256: at most 32
     and #$00FF
-    eor #$FFFF
-    inc a
-    bra put
+    sta temp + 2
+    lda temp
+    and #$0080
+    bne left                    ; the turn's second half: the picture goes left
+    lda #$0000                  ; right, so the layer's scroll goes left
+    sec
+    sbc temp + 2
+    sta temp + 2
 left:
-.a8
-    rep #$20
-.a16
-    lda RDMPYL + 1
-    and #$00FF
-put:
+    lda temp + 2
     clc
     adc f:BIG_X                 ; and where the layer slid to
-    sta f:BIG_WAVE_BANK, x
+    sta f:BIG_RING, x
+    sta f:BIG_RING + BIG_TURN, x
+    lda f:BIG_X
+    sec
+    sbc temp + 2
+    sta f:BIG_RING + BIG_TURN / 2, x
+    lda temp
+    clc
+    adc #8                      ; the next line's
+    sta temp
+    inx
+    inx
+    cpx #BIG_TURN / 2
+    bne value
+    ; Into the table the HDMA is not reading.
+    ldy #.loword(BIG_WAVE_A)
+    lda f:BIG_FLAGS
+    and #BIG_B
+    bne write_a
+    ldy #.loword(BIG_WAVE_B)
+write_a:
+    stz temp                    ; where in the ring the next lines start
+    phb                         ; `mvn` leaves the data bank at the table's
+    jsr stretch
+    jsr stretch
+    plb
+    tyx
     sep #$20
 .a8
-    inx
-    inx
-    iny
-    cpy #2 * BIG_WAVE_LINES
-    bne line
     lda #0
     sta f:BIG_WAVE_BANK, x      ; end of the table
     ; Ready: the next vblank points the channel at it.
@@ -1090,8 +1080,40 @@ put:
     eor #BIG_B
     sta f:BIG_FLAGS
     rts
+
+; Half the table at Y, which it leaves past it: its count, and eight times
+; fourteen lines. A16.
+stretch:
+.a16
+    tyx
+    sep #$20
+.a8
+    lda #$80 | BIG_WAVE_LINES
+    sta f:BIG_WAVE_BANK, x
+    rep #$20
+.a16
+    iny
+    lda #BIG_WAVE_LINES / 14
+lines:
+    pha
+    lda temp
+    clc
+    adc #.loword(BIG_RING)
+    tax
+    lda #14 * 2 - 1
+    mvn #^BIG_RING, #^BIG_WAVE_A
+    lda temp
+    adc #15 * 2                 ; the carry is clear: BIG_RING is no wrap
+    and #BIG_TURN - 1
+    sta temp
+    pla
+    dec a
+    bne lines
+    rts
 .endproc
-.assert ^BIG_WAVE_A = $7F && ^BIG_WAVE_B = $7F, error, "big_wave_table writes the tables in bank $7F"
+.assert ^BIG_WAVE_A = $7F && ^BIG_WAVE_B = $7F && ^BIG_RING = $7F, error, "big_wave_table writes the tables in bank $7F"
+.assert .loword(BIG_RING) + 2 * BIG_TURN < $10000, error, "big_wave_table's sum over the ring carries"
+.assert BIG_WAVE_LINES .mod 14 = 0, error, "half the wave's table is not whole runs of fourteen lines"
 
 ; In the vblank, from `flush_video`, with the layer up: its palette if it
 ; changed, its scroll, and the wave's channel pointed at the table that is
@@ -1227,11 +1249,8 @@ BIG_SLOW:   .res 1
 BIG_DY:       .res 2
 BIG_Y_FRAMES: .res 2
 BIG_Y_ACC:    .res 2
-.ifdef BIG_FED_LAYERS
-; Of a layer fed row by row, the first of the 32 rows of its canvas that
-; are in VRAM: see "The layer fed row by row".
-BIG_FED_TOP:  .res 2
-.endif
+; The first of the rows of its canvas that are in VRAM: big_picture_rows.s.
+BIG_TOP:      .res 2
 ; And `big_keep`'s, in the same place for the same reason: the VRAM word
 ; the layer's tiles go from and its nibble of BG12NBA, and what is left of
 ; the sprite bank, BIG_SPRITES_*.
@@ -1267,19 +1286,17 @@ BIG_STILL = $8000
 .i16
 
 ; From `big_load`, before anything of it: the tilemap of picture BIG_IMG
-; into LZ2_BUFFER, with the screen still as it is, and BIG_OWN, which its
-; palette asks for. A tilemap, and no more: above it, from `CODE_CARRY`, is
-; the bytecode a page carries from another map, which may be the one showing
-; the picture.
-.assert LZ2_BUFFER + $1000 <= CODE_CARRY, error, "a big picture's tilemap would overwrite the carried bytecode"
+; into BIG_MAP, with the screen still as it is, and BIG_OWN, which its
+; palette asks for. **It stays there while the picture is up**: the scroll
+; blanks its rows in VRAM and puts them back from it, big_picture_rows.s.
+.assert BIG_MAP + BIG_MAP_BYTES <= ANIM_DRAWINGS_END, error, "a big picture's tilemap goes past LZ2_BUFFER"
 .proc big_ahead
 .a8
 .i16
-    ; The buffer's start is also where a battle animation's last row was
+    ; The start of LZ2_BUFFER is where a battle animation's last row was
     ; decompressed, and that row's list is what the next one built erases
-    ; by: with the tilemap over it —or the sprites `big_keep` moves, for a
-    ; layer fed row by row, which brings no tilemap— it would erase by
-    ; whatever is there, a byte up to 127 past `ANIMB_BUF`. So the row is
+    ; by: with the sprites `big_keep` moves or uploads over it, it would
+    ; erase by whatever is there, a byte up to 127 past `ANIMB_BUF`. So the row is
     ; erased here, whole, and the list forgotten. **Not `anim_buf_clear`**:
     ; it zeroes BIG_SET, which `big_load` reads further down, and forgets
     ; the rows in VRAM, which under a layer that keeps the sprites are
@@ -1299,7 +1316,7 @@ erase:
 .a8
     sta f:ANIMB_PREV + 2        ; A is zero: no row built
 no_row:
-    lda #^LZ2_BUFFER
+    lda #^BIG_MAP
     sta f:LZ2_BANK
     rep #$20
 .a16
@@ -1321,7 +1338,7 @@ no_row:
 .a8
 .ifdef BIG_FED_LAYERS
     ; One fed row by row has no tilemap of its own: its rows bring it, and
-    ; what is there is their table. What `big_load` uploads from the buffer
+    ; what is there is their table. What `big_load` uploads from BIG_MAP
     ; then is whatever it held, under the rows that go up after it.
     lda f:big_table + BE_SIZE, x
     and #BIG_FED
@@ -1336,7 +1353,7 @@ no_row:
     sep #$20
 .a8
     pla
-    ldy #.loword(LZ2_BUFFER)
+    ldy #.loword(BIG_MAP)
     jsl f:lz2_decompress + FAST
 fed:
     rtl
@@ -1511,9 +1528,7 @@ ahead:
     sta f:BIG_Y
     sep #$20
 .a8
-.ifdef BIG_FED_LAYERS
-    jsr big_fed_reach
-.endif
+    jsl f:big_rows_reach
     rtl
 .endproc
 
@@ -1565,329 +1580,16 @@ put:
 still:
     sep #$20
 .a8
-.ifdef BIG_FED_LAYERS
-    jsr big_fed_reach
-.endif
+    jsl f:big_rows_reach
     rtl
 .endproc
-
-.ifdef BIG_FED_LAYERS
-; --- the layer fed row by row ---------------------------------------------------
-;
-; **A picture a move scrolls up or down is kept whole however tall**, since
-; 2026-12-23: where its canvas does not fit the layer —64 rows of cells,
-; 1024 tiles— the cartridge carries it row by row, and the console keeps
-; in VRAM the 32 rows around the screen, bringing one in as the scroll
-; reaches it. The Longing Ribbon's credits are a picture of 939 lines that
-; goes up from below the screen for 56 seconds, 139 rows of cells with the
-; screen it starts under; until then it was cut to the screen where it is
-; shown, which is nothing of it, and the credits were a black screen.
-;
-; **The layer's 1024 tiles are 32 rows of 32, and its tilemap 32 rows**:
-; row `r` of the canvas owns the tiles and the tilemap row of `r` modulo
-; 32, as does every row 32 above or below it, which is never on the screen
-; with it —the screen is 28 rows, 29 mid-scroll—. So a row is fed the same
-; way wherever the layer was and whichever way it goes: its tiles, the
-; distinct ones of its 32 cells, to the 32 it owns, and its 32 entries,
-; which already name them, to its row of the tilemap. Two uploads from the
-; cartridge, 1088 bytes at most. BG1 is one screen, which wraps every 256
-; lines, so the scroll is the canvas's line as for any other layer. The
-; rows are `big_fed_section`'s in rm2k-snes-mapdata, and which pictures are
-; fed is `rises`' in rm2k-snes/convert/src/pictures.rs.
-;
-; **A row that draws nothing has no record**, and neither do the rows above
-; and below the canvas, which the scroll can reach: the console blanks the
-; row's first tile and names it in its 32 entries.
-;
-; **Up to BIG_FED_RATE rows a vblank**, sixteen lines of scroll a frame:
-; the 32 rows in VRAM are those from BIG_FED_TOP, one above the screen's
-; first and two below its last when it loads. A move that outruns that
-; —a jump, or more than sixteen lines a frame— takes the screen off and
-; feeds the 32 again, `big_fed_reach`: a black frame, as showing it is.
-;
-; Such a layer is alone: every tile is its own, so no small picture stays
-; over it, and it neither slides nor zooms. Messages go over it as over any
-; other, in BG2.
-BIG_FED      = $10              ; in the entry's BE_SIZE
-BE_FED_ROWS  = 18               ; word: the rows of its canvas
-BIG_FED_ROWS = 32
-BIG_FED_RATE = 2
-BIG_FED_SEEN = 29               ; the rows the screen shows, mid-scroll
-.assert BE_FED_ROWS = BE_M7_TILES, error, "a fed layer's rows are where a texture's tiles would be"
-.assert BIG_FED & (BIG_KEEPS | BIG_LOW | BIG_LOWER_SEEN | BIG_WIDE_TALL) = 0, error, "BIG_FED is a bit of its own"
-
-; X = the entry of the picture that is up, and Z clear if it is fed.
-.proc big_fed_entry
-.a8
-.i16
-    rep #$20
-.a16
-    lda f:BIG_IMG
-    asl a
-    asl a
-    asl a
-    asl a
-    asl a                       ; BIG_ENTRY bytes each, as `big_entry`
-    tax
-    sep #$20
-.a8
-    lda f:big_table + BE_SIZE, x
-    and #BIG_FED
-    rts
-.endproc
-
-; A16 = the row of the canvas the screen's first line is in, for the entry
-; at X: the scroll the vblank writes —BE_VOFS plus BIG_Y— is the line
-; before it, which the PPU skips.
-.proc big_fed_seen
-.a16
-.i16
-    lda f:big_table + BE_VOFS, x
-    sec
-    adc f:BIG_Y
-    cmp #$8000                  ; its sign, for the shift
-    ror a
-    cmp #$8000
-    ror a
-    cmp #$8000
-    ror a
-    rts
-.endproc
-
-; From `big_load`, after its tiles, with the screen off and VMAIN at $80:
-; the 32 rows around the screen, if the picture is fed.
-.proc big_fed_load
-.a8
-.i16
-    jsr big_fed_entry
-    beq plain
-    jsr big_fed_all
-plain:
-    rtl
-.endproc
-
-; The 32 rows from one above the screen's first, for the entry at X, with
-; the screen off.
-.proc big_fed_all
-.a8
-.i16
-    rep #$20
-.a16
-    jsr big_fed_seen
-    dec a
-    sta f:BIG_FED_TOP
-    ldy #BIG_FED_ROWS
-each:
-    pha
-    phy
-    jsr big_fed_row
-    ply
-    pla
-    inc a
-    dey
-    bne each
-    sep #$20
-.a8
-    rts
-.endproc
-
-; After the scroll moved, outside the vblank: if what the next vblank can
-; feed does not reach the screen, the screen goes off and the 32 rows go up
-; again around it. It comes back on in the next vblank, as after `big_load`.
-.proc big_fed_reach
-.a8
-.i16
-    jsr big_fed_entry
-    beq in_reach
-    rep #$20
-.a16
-    jsr big_fed_seen
-    sec
-    sbc f:BIG_FED_TOP           ; the rows in VRAM above the screen's first
-    clc
-    adc #BIG_FED_RATE
-    cmp #BIG_FED_ROWS - BIG_FED_SEEN + 1 + 2 * BIG_FED_RATE
-    sep #$20                    ; which keeps the carry
-.a8
-    bcc in_reach
-    jsl f:big_dark
-    lda #$80
-    sta VMAIN
-    jsr big_fed_all
-in_reach:
-    rts
-.endproc
-
-; In the vblank, from `big_hofs`: the rows the scroll brought to the
-; screen's edge, BIG_FED_RATE of them at most.
-.proc big_fed_vblank
-.a8
-.i16
-    jsr big_fed_entry
-    beq plain
-    lda #$80
-    sta VMAIN
-    rep #$20
-.a16
-    ldy #BIG_FED_RATE
-each:
-    jsr big_fed_seen
-    sec
-    sbc f:BIG_FED_TOP
-    bmi above                   ; the screen's first row is above them
-    cmp #BIG_FED_ROWS - BIG_FED_SEEN + 1
-    bcc fed                     ; and its last one within them
-    lda f:BIG_FED_TOP           ; the row below them, where the top one was
-    inc a
-    sta f:BIG_FED_TOP
-    clc
-    adc #BIG_FED_ROWS - 1
-    bra row
-above:
-    lda f:BIG_FED_TOP
-    dec a
-    sta f:BIG_FED_TOP
-row:
-    phy
-    jsr big_fed_row
-    ply
-    dey
-    bne each
-fed:
-    sep #$20
-.a8
-plain:
-    rts
-.endproc
-
-; Row A16 of the canvas of the entry at X, into the tiles and the tilemap
-; row it owns: in a vblank or with the screen off, VMAIN at $80. Enters and
-; leaves with A at sixteen bits; keeps X.
-.proc big_fed_row
-.a16
-.i16
-    pha                         ; 1, s: the row
-    and #BIG_FED_ROWS - 1
-    xba
-    asl a                       ; 512 words of tiles a row
-    sta VMADDL
-    lda #$1801                  ; to VMDATA, a word at a time
-    sta DMAP0
-    lda 1, s
-    cmp f:big_table + BE_FED_ROWS, x
-    bcs outside                 ; above the canvas —negative— or below it
-    asl a
-    adc 1, s                    ; three bytes a row: the carry is clear
-    tay
-    lda f:big_table + BE_MAP, x
-    sta source
-    sep #$20
-.a8
-    lda f:big_table + BE_MAP + 2, x
-    sta source + 2
-    rep #$20
-.a16
-    lda [source], y             ; its record
-    pha
-    iny
-    iny
-    sep #$20
-.a8
-    lda [source], y
-    rep #$20
-.a16
-    bne drawn                   ; `rep` keeps Z: no bank is no record
-    pla
-outside:
-    ; Nothing to draw: its first tile blank, and its entries naming it.
-    lda #.loword(big_fed_blank)
-    sta A1T0L
-    lda #32
-    sta DAS0L
-    sep #$20
-.a8
-    lda #^big_fed_blank
-    sta A1B0
-    lda #$01
-    sta MDMAEN
-    rep #$20
-.a16
-    jsr map_row
-    ldy #32
-blank:
-    sta VMDATAL
-    dey
-    bne blank
-    pla
-    rts
-drawn:
-    sep #$20
-.a8
-    sta source + 2
-    sta A1B0
-    rep #$20
-.a16
-    pla
-    sta source
-    clc
-    adc #1 + 64                 ; its tiles, past their count and the entries
-    sta A1T0L
-    lda [source]
-    and #$00FF
-    asl a
-    asl a
-    asl a
-    asl a
-    asl a                       ; 32 bytes each
-    sta DAS0L
-    sep #$20
-.a8
-    lda #$01
-    sta MDMAEN
-    rep #$20
-.a16
-    jsr map_row
-    lda source
-    inc a
-    sta A1T0L
-    lda #64
-    sta DAS0L
-    sep #$20
-.a8
-    lda #$01
-    sta MDMAEN
-    rep #$20
-.a16
-    pla
-    rts
-
-; VMADD at the tilemap row of the row under the return address, and A16 the
-; first tile it owns.
-map_row:
-    lda 3, s
-    and #BIG_FED_ROWS - 1
-    asl a
-    asl a
-    asl a
-    asl a
-    asl a                       ; 32 entries a row, and 32 tiles
-    pha
-    ora #BIG_VRAM_MAP
-    sta VMADDL
-    pla
-    rts
-.endproc
-.assert BIG_FED_ROWS * 32 = $400, error, "a fed layer's 32 rows are BG1's one screen"
-.endif
 
 ; From the vblank: BG1's horizontal scroll, where the layer slid to. And
-; the rows of a layer fed row by row.
+; the rows its scroll up and down brought in: big_picture_rows.s.
 .proc big_hofs
 .a8
 .i16
-.ifdef BIG_FED_LAYERS
-    jsr big_fed_vblank
-.endif
+    jsl f:big_rows_vblank
     lda f:BIG_X
     sta BG1HOFS
     lda f:BIG_X + 1
@@ -2215,8 +1917,8 @@ row:
 BIG_SPRITES_MAP   = 0
 BIG_SPRITES_MOVED = 1
 BIG_SPRITES_LOST  = $FF
-; What `big_move_pictures` moves at a time, through LZ2_BUFFER below the
-; big picture's tilemap, which is up by then: 128 tiles, twice.
+; What `big_move_pictures` moves at a time, through LZ2_BUFFER: 128 tiles,
+; twice.
 BIG_MOVE_BYTES = $1000
 .assert BIG_MOVE_BYTES * 2 = 256 * 32, error, "big_move_pictures moves the first 256 object tiles' worth"
 ; The last object tile a moved 32x32 object can start at and still be in
