@@ -421,6 +421,54 @@ fn a_common_event_that_moves_anyone_is_named_with_who_calls_it() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// A map whose still events show more drawings than a cache can name has none,
+/// and says so with who asks for them: a character a route turns asks for its
+/// twelve poses.
+#[test]
+fn one_with_too_many_drawings_for_a_cache_says_how_many_and_whose() {
+    let dir = scratch("names");
+    let (dump, _) = game(&dir);
+    let path = dump.join("maps/Map0007.json");
+    let mut map: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    // 96 drawings, a pose of each of the eight characters of three CharSets
+    // in the four directions, and an event that turns the first of each of
+    // three characters.
+    let sheets = ["Folk", "Folk2", "Folk3"];
+    for name in &sheets[1..] {
+        let from = dir.join("game/CharSet/Folk.png");
+        std::fs::copy(from, dir.join(format!("game/CharSet/{name}.png"))).unwrap();
+    }
+    let events: Vec<Value> = (0..96)
+        .map(|k| {
+            let mut page = page(1, k / 4 % 8, k % 4, 0);
+            page["character_name"] = json!(sheets[k as usize / 32]);
+            // Never a drawing alone, or it would be painted.
+            page["event_commands"] =
+                json!([{"code": 10110, "indent": 0, "string": "Hello", "parameters": []}]);
+            json!({"id": k + 1, "name": "", "x": k % 40, "y": k / 40, "pages": [page]})
+        })
+        .collect();
+    map["events"] = json!(events);
+    std::fs::write(&path, map.to_string()).unwrap();
+    // The scan's: event 1 turns events 1, 5, 9, 13 and 17, five characters.
+    let turned = [0, 4, 8, 12, 16];
+    let pages = json!([{"event": 0, "page": 1, "trigger": 0, "compiles": true, "turns": false,
+                        "own_route": false, "route_targets": turned, "route_turns": turned,
+                        "route_graphics": []}]);
+    let report = report(&dir, json!([[1000, 8, 1000]]), json!({"pages": pages}));
+    let why = &not_tried(&report, "slot-cache").why;
+    assert_eq!(
+        why,
+        "its still events ask it for 136 names, 96 for the drawings they show and 40 for the other poses \
+         of the characters a route turns, all of whose twelve it names (events 1, 5, 9, 13 and 17), and \
+         there are 128"
+    );
+    assert!(report.problem[1].contains("was not tried"), "{report:#?}");
+    let way = |w: &wally::report::WayOut| w.what.contains("at least 8 still drawings fewer");
+    assert!(report.ways_out.iter().any(way), "{:#?}", report.ways_out);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// The same map asked twice says the same: what the conversion remembers of
 /// the last one is not in it, and so a cached answer is the one a cold
 /// conversion gives.

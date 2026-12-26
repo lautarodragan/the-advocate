@@ -5841,12 +5841,19 @@ fn convert_unsaid(
                 .collect()
         };
         let mut stills = BTreeSet::new();
+        // What they show without the turns, and who is turned, for the report.
+        let mut shown = BTreeSet::new();
+        let mut turned_events = Vec::new();
         for npc in npcs.iter().filter(|n| {
             !who.movable.contains(&n.event)
                 && !who.follows.contains_key(&n.event)
                 && !tiled.contains(&n.event)
         }) {
             stills.extend(can_show(npc));
+            shown.extend(shows(npc));
+            if who.turners.contains(&npc.event) {
+                turned_events.push(events[npc.event].id);
+            }
             // Of those twelve the cartridge carries the four facings of the
             // columns it can turn with: its pages' and the middle one, which
             // is where a route slot starts —`route_for_event`—, unless its
@@ -5866,9 +5873,12 @@ fn convert_unsaid(
                 "  map {id}: its still events show {} poses and a cache names {STILLS_MAX}",
                 stills.len()
             )));
-            request
-                .journal
-                .too_many_for_a_cache(stills.len(), STILLS_MAX);
+            request.journal.too_many_for_a_cache(report::PastACache {
+                names: stills.len(),
+                shown: shown.len(),
+                turned: turned_events,
+                most: STILLS_MAX,
+            });
             let why = "its still events show more drawings than a cache names";
             done.told
                 .said

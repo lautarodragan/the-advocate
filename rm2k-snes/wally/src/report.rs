@@ -275,9 +275,39 @@ pub struct Journal {
     /// What the map was asked with: the tiles of its small pictures, and
     /// whether it shows battle animations.
     pub asked: Cell<(usize, bool)>,
-    /// The fewest still drawings a conversion had when they were more than a
-    /// cache can name, and how many it can.
-    past_a_cache: Cell<Option<(usize, usize)>>,
+    /// The conversion that came nearest to a cache, when the still drawings
+    /// were more than one can name.
+    past_a_cache: RefCell<Option<PastACache>>,
+}
+
+/// The still drawings a conversion would have asked a cache for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PastACache {
+    /// The names it would take: a drawing each, and for a character a route
+    /// turns all its poses.
+    pub names: usize,
+    /// The drawings its still events show without being turned.
+    pub shown: usize,
+    /// The events a route turns, by RM2k id.
+    pub turned: Vec<i32>,
+    /// The names there are.
+    pub most: usize,
+}
+
+impl PastACache {
+    /// "135 names, 80 for what they show and 55 for the poses of …".
+    fn text(&self) -> String {
+        let more = match self.names - self.shown {
+            0 => String::new(),
+            n => format!(
+                ", {} for the drawings they show and {n} for the other poses of the characters a route \
+                 turns, all of whose twelve it names (events {})",
+                self.shown,
+                listed(self.turned.iter().map(i32::to_string))
+            ),
+        };
+        format!("{} names{more}, and there are {}", self.names, self.most)
+    }
 }
 
 impl Journal {
@@ -287,14 +317,13 @@ impl Journal {
         self.skipped.borrow_mut().insert(strategy, why.into());
     }
 
-    /// That a cache was not tried because the map's still events show
-    /// `drawings` and it names `most`.
-    pub fn too_many_for_a_cache(&self, drawings: usize, most: usize) {
-        let fewest = self
-            .past_a_cache
-            .get()
-            .map_or(drawings, |(n, _)| n.min(drawings));
-        self.past_a_cache.set(Some((fewest, most)));
+    /// That a cache was not tried because the map's still events ask it for
+    /// more names than it has.
+    pub fn too_many_for_a_cache(&self, asked: PastACache) {
+        let mut fewest = self.past_a_cache.borrow_mut();
+        if fewest.as_ref().is_none_or(|f| asked.names < f.names) {
+            *fewest = Some(asked);
+        }
     }
 }
 
@@ -544,7 +573,7 @@ pub fn report(subject: Subject, journal: &Journal, error: Option<&str>) -> Repor
         subject,
         attempts: &attempts,
         skipped: &skipped,
-        past_a_cache: journal.past_a_cache.get(),
+        past_a_cache: journal.past_a_cache.borrow().clone(),
         error,
     }
     .write()
@@ -554,7 +583,7 @@ struct Writer<'a> {
     subject: Subject,
     attempts: &'a [Attempt],
     skipped: &'a BTreeMap<Strategy, String>,
-    past_a_cache: Option<(usize, usize)>,
+    past_a_cache: Option<PastACache>,
     error: Option<&'a str>,
 }
 
@@ -759,10 +788,8 @@ impl Writer<'_> {
         if let Some(said) = said {
             return self.answered(strategy, said, entry);
         }
-        if let (Strategy::Cache, Some((drawings, most))) = (strategy, self.no_cache()) {
-            let why = format!(
-                "its still events show {drawings} different drawings, and a cache names {most}"
-            );
+        if let (Strategy::Cache, Some(past)) = (strategy, self.no_cache()) {
+            let why = format!("its still events ask it for {}", past.text());
             return (false, Tried { why, ..entry });
         }
         if let Some(why) = self.skipped.get(&strategy) {
@@ -960,11 +987,11 @@ impl Writer<'_> {
                     .to_string(),
             );
         }
-        if let Some((drawings, most)) = self.no_cache() {
+        if let Some(past) = self.no_cache() {
             out.push(format!(
                 "a cache of slots, which gives one only to what is in view, was not tried: its still events \
-                 show {drawings} different drawings and a cache names {most}. Whether the map would fit \
-                 with one was not worked out"
+                 ask it for {}. Whether the map would fit with one was not worked out",
+                past.text()
             ));
         }
         if let Some((room, over)) = m.nearest() {
@@ -1004,12 +1031,12 @@ impl Writer<'_> {
 
     /// The drawings a cache could not name, when that is why no conversion had
     /// one.
-    fn no_cache(&self) -> Option<(usize, usize)> {
+    fn no_cache(&self) -> Option<&PastACache> {
         let tried = self
             .attempts
             .iter()
             .any(|a| a.on.contains(&Strategy::Cache));
-        self.past_a_cache.filter(|_| !tried)
+        self.past_a_cache.as_ref().filter(|_| !tried)
     }
 
     /// What the two layers took at each step of a conversion.
@@ -1129,18 +1156,28 @@ impl Writer<'_> {
             });
         }
         if short.sprites > 0 {
-            if let Some((drawings, most)) = self.no_cache() {
+            if let Some(past) = self.no_cache() {
+                let turned = match past.turned.as_slice() {
+                    [] => String::new(),
+                    turned => format!(
+                        "; or take out the routes that turn events {}, for whose characters it names all \
+                         twelve poses: that is {} of the names",
+                        listed(turned.iter().map(i32::to_string)),
+                        past.names - past.shown
+                    ),
+                };
                 out.push(WayOut {
                     what: format!(
-                        "show at least {} different still drawings fewer",
-                        drawings - most
+                        "ask a cache of slots for at least {} still drawings fewer",
+                        past.names - past.most
                     ),
                     how: format!(
                         "in {file}, have some of its still events draw what others do, or nothing: the same \
-                         character, pose and direction is one drawing, whoever shows it"
+                         character, pose and direction is one drawing, whoever shows it{turned}"
                     ),
                     gives: format!(
-                        "a cache of slots, which {drawings} drawings do not go in, is tried then. {unknown}"
+                        "the cache, which has {} names and is asked for {}, is tried then. {unknown}",
+                        past.most, past.names
                     ),
                     explained_in: page(Strategy::Cache.page()),
                 });
