@@ -276,6 +276,13 @@ pub struct MapRequest {
     /// have their colours back with it, see [`suggest`]. Nothing the map is
     /// drawn with reads them.
     pub posed_undecided: bool,
+    /// Whether its pages swap in a ChipSet that draws it otherwise. Then its
+    /// still events stay objects: drawn into the background they name its
+    /// blocks, which a swap numbers again, and it would be refused —a town
+    /// that never goes dark, to save some sprites—. Not where its panorama
+    /// shows, for there it is refused anyway: see `refused` in the converter's
+    /// `variants.rs`.
+    pub swaps_drawing: bool,
     pub posed_over_panoramas_undecided: bool,
     /// Whether the still pieces are painted into the map's panorama, with
     /// its ChipSet's layers, so the map is one picture: see
@@ -1278,6 +1285,9 @@ fn stills(
     if !game.map_pictures.is_empty() {
         return Ok(Err("pictures are drawn into the map"));
     }
+    if request.swaps_drawing && !seen {
+        return Ok(Err(SWAPS));
+    }
     if seen && !request.posed_over_panoramas {
         return Ok(Err(
             "its panorama shows, and the project does not ask for it there",
@@ -1290,6 +1300,10 @@ fn stills(
     }
     Ok(Ok((read_stills(game, request, taken, starts)?, seen)))
 }
+
+/// Why no still event is drawn into a map [`MapRequest::swaps_drawing`].
+const SWAPS: &str =
+    "its pages swap its ChipSet, which could not be with events drawn into its cells";
 
 /// What a strategy that is a project's choice says where it is not chosen.
 const NOT_ASKED: &str = "the project does not ask for it here";
@@ -1395,6 +1409,7 @@ fn suggest(
     } else {
         request.posed_undecided
     };
+    let asked = asked && (seen || !request.swaps_drawing);
     if losing.is_empty() || !asked || !game.map_pictures.is_empty() {
         return Ok(out);
     }
@@ -3841,6 +3856,7 @@ fn strategies_of(
         posed: _,
         posed_over_panoramas: _,
         posed_undecided: _,
+        swaps_drawing: _,
         posed_over_panoramas_undecided: _,
         painted_events: _,
         baked_events_nudge: _,
@@ -7103,7 +7119,7 @@ pub fn left_out(game: &Game, request: &MapRequest, error: Option<&Bad>) -> Resul
         })
         .collect();
     let loops = raw.scroll_type.to_i32() != 0;
-    if !request.posed && !loops && game.map_pictures.is_empty() {
+    if !request.posed && !request.swaps_drawing && !loops && game.map_pictures.is_empty() {
         // Not the ones that go into the map already.
         let painted = |n: &&Npc| request.decorative && paintable.contains(&events[n.event].id);
         let taken = npcs.iter().filter(painted).map(|n| n.event);
@@ -7703,8 +7719,8 @@ mod tests {
     }
 
     /// A common event that places "this event" places who calls it: here 1,
-    /// which so takes no turns, and not 2, which a common event places by its
-    /// id only in the second.
+    /// and not the two that call another; and 2 too, where one places it by its
+    /// id.
     #[test]
     fn a_common_event_places_only_who_calls_it() {
         let calls = |id: i32, common: i32| still_event(id, &[(12330, vec![0, common, 0])]);

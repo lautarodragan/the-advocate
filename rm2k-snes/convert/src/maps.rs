@@ -1095,6 +1095,9 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             posed_undecided: game.posed_undecided && map.scroll_type == 0,
             posed_over_panoramas_undecided: game.posed_over_panoramas_undecided
                 && map.scroll_type == 0,
+            swaps_drawing: crate::variants::asked(game, &map)
+                .iter()
+                .any(|&c| !crate::variants::draws_alike(game, map.chipset_id, c)),
             baked_events_nudge: game.nudge,
             test_commands: if game.decorative.on(map_id) || game.posed.on(map_id) || painting {
                 commands()

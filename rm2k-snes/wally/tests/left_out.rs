@@ -481,6 +481,24 @@ fn a_common_event_that_moves_whoever_calls_it_keeps_only_that_one_a_sprite() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// A map its pages draw with another ChipSet keeps them all sprites: with one
+/// drawn into its cells it could not change, and a town would never go dark.
+#[test]
+fn a_map_that_swaps_its_chipset_draws_no_still_event_into_its_ground() {
+    let dir = scratch("swaps");
+    game(&dir);
+    let asked = json!({"posed_stills": true, "swaps_drawing": true});
+    let report = report(&dir, json!([[1000, 8, 1000]]), asked);
+    let why = &not_tried(&report, "baked-events").why;
+    assert!(why.starts_with("its pages swap its ChipSet"), "{why}");
+    // The key is on, and is no way out.
+    let on = &report.stats.project_has_on;
+    assert!(on.iter().any(|k| k == "baked_events"), "{on:?}");
+    let key = |w: &wally::report::WayOut| w.how.contains("`baked_events = true`");
+    assert!(!report.ways_out.iter().any(key), "{:#?}", report.ways_out);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// A map whose still events show more drawings than a cache can name has none,
 /// and says so with who asks for them: a character a route turns asks for its
 /// twelve poses.

@@ -386,6 +386,9 @@ pub struct Asked {
     pub posed_undecided: bool,
     #[serde(default, skip_serializing_if = "is_false")]
     pub posed_over_panoramas_undecided: bool,
+    /// [`MapRequest::swaps_drawing`].
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub swaps_drawing: bool,
     #[serde(default)]
     pub baked_events_nudge: i32,
     #[serde(default)]
@@ -784,6 +787,7 @@ impl Asked {
             posed_undecided: self.posed_undecided,
             posed_over_panoramas_undecided: self.posed_over_panoramas_undecided,
             painted_events: self.painted_events,
+            swaps_drawing: self.swaps_drawing,
             baked_events_nudge: self.baked_events_nudge,
         })
     }
