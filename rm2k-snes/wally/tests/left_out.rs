@@ -341,10 +341,7 @@ fn one_whose_layer_above_does_not_fit_says_the_rest_does_not_matter() {
         .ways_out
         .iter()
         .all(|w| !w.what.contains("sprite tiles") && !w.what.contains("baked_events")));
-    let fewer = format!(
-        "at least {}, since no layout has room for more than 100",
-        short.above
-    );
+    let fewer = format!("at least {}, which the first ", short.above);
     let above = |w: &&wally::report::WayOut| w.gives.contains(&fewer);
     let way = report.ways_out.iter().find(above).expect("the way out");
     // Which cells, as many as it takes: 99 tiles of the ChipSet, four 8x8

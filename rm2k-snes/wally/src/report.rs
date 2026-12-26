@@ -1108,8 +1108,22 @@ impl Writer<'_> {
                 1
             };
             let n = of(&m.takes);
+            // The map as it is can take a few more or less: said, or the two
+            // counts look like a mistake.
+            let plain = self.plain().map(|(_, plain)| plain);
+            let plain =
+                match plain.filter(|p| p.ground_bits != m.ground_bits && name != "its ground") {
+                    Some(p) if of(&p.takes) != n => {
+                        format!(
+                            " ({} with its ground at {} bits)",
+                            of(&p.takes),
+                            p.ground_bits
+                        )
+                    }
+                    _ => String::new(),
+                };
             out.push(format!(
-                "{name} alone cannot go in: {} tiles, and no layout has room for more than {}, so {} too many. \
+                "{name} alone cannot go in: {} tiles{plain}, and no layout has room for more than {}, so {} too many. \
                  Making room elsewhere does not help",
                 n * units,
                 most * units,
@@ -1389,7 +1403,6 @@ impl Writer<'_> {
                         drawings(n)
                     ),
                     explained_in: page(Strategy::Decorative.page()),
-                    ..WayOut::default()
                 });
             }
             let most: Vec<String> = self
@@ -1441,7 +1454,6 @@ impl Writer<'_> {
                     short.above
                 ),
                 explained_in: page("internals/maps.html#what-goes-in-the-layer-above"),
-                ..WayOut::default()
             });
         }
         if short.ground > 0 {
@@ -1530,12 +1542,29 @@ impl Writer<'_> {
             return (String::new(), Vec::new());
         };
         let most = m.layouts.iter().map(|l| l.above).max().unwrap_or(0);
+        let redraws = above::redraws(&m.above_cells, short);
         let cap = match m.takes.above.saturating_sub(most) {
             0 => String::new(),
-            n => format!("at least {n}, since no layout has room for more than {most}; "),
+            n => {
+                let saved = redraws.iter().scan(0, |saved, r| {
+                    let before = *saved;
+                    *saved += r.fewer;
+                    Some((before, *saved, r.cells.len()))
+                });
+                let first: Vec<_> = saved.take_while(|(before, ..)| *before < n).collect();
+                let reach = match first.last() {
+                    Some((_, saved, _)) if *saved >= n => format!(
+                        ", which the first {} of `edits` give, {} cell(s)",
+                        first.len(),
+                        first.iter().map(|(.., cells)| cells).sum::<usize>()
+                    ),
+                    _ => String::new(),
+                };
+                format!("at least {n}{reach}, since no layout has room for more than {most}; ")
+            }
         };
         let mut so_far = 0;
-        let edits = above::redraws(&m.above_cells, short).into_iter().map(|r| {
+        let edits = redraws.into_iter().map(|r| {
             so_far += r.fewer;
             let tiles = r.ids.iter().map(|t| {
                 let layer = if *t < FIRST_UPPER { "lower" } else { "upper" };

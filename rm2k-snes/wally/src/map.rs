@@ -7213,7 +7213,8 @@ fn project_has_on(request: &MapRequest) -> Vec<String> {
         ),
     ]
     .into_iter()
-    .filter_map(|(key, on)| on.then(|| key.to_string()))
+    .filter(|(_, on)| *on)
+    .map(|(key, _)| key.to_string())
     .collect()
 }
 
