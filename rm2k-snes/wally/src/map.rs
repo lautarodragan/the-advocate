@@ -27,10 +27,10 @@ use crate::report::{
 use crate::request::LayersRequest;
 use crate::sheets::Drawer;
 use crate::sprites::bank::{build_characters, pose_bank, Slot, SlotPose};
-use crate::sprites::cache::{peak, Wants, BLOCKS, CACHE_MAX, STILLS_MAX};
+use crate::sprites::cache::{keys, peak, Wants, BLOCKS, CACHE_MAX, STILLS_MAX};
 use crate::sprites::character::{
     all_poses, block_tile, character_palette, nearest, pose_tiles, sheet, slot_block,
-    sprite_colors, Key, INITIAL_POSE, OBJ_COLORS, OBJ_PALETTES, OBJ_ROW, SPRITE_POSES,
+    sprite_colors, Key, INITIAL_POSE, OBJ_COLORS, OBJ_PALETTES, OBJ_ROW,
 };
 use crate::sprites::extras::{
     lend_pictures, look_colors, look_with_room, map_animation, picture_of_image, rain_drops,
@@ -5877,43 +5877,34 @@ fn convert_unsaid(
             }
             out
         };
-        // What a still one can come to show: what its pages show and, for
-        // one that routes turn, every pose of those characters. The stills
-        // are sorted, so a character's twelve go together and a turn moves
-        // the row's key by as much as it moves the pose: see `still_turn`
-        // in the runtime's cache_slots.s.
-        let can_show = |npc: &Npc| -> BTreeSet<Graphic> {
-            let shown = shows(npc);
+        // What a route can turn a still one to: the four facings of the
+        // columns it can turn with, its pages' and the middle one, which is
+        // where a route slot starts —`route_for_event`—, unless its page
+        // fixes the graphic. The cartridge carries no others.
+        let can_turn_to = |npc: &Npc| -> BTreeSet<Graphic> {
             if !who.turners.contains(&npc.event) {
-                return shown;
+                return BTreeSet::new();
             }
-            shown
-                .iter()
-                .flat_map(|(c, i, _)| (0..SPRITE_POSES).map(move |p| (c.clone(), *i, p)))
-                .collect()
+            let mut out = BTreeSet::new();
+            for (c, i, pose) in shows(npc) {
+                let facings = &pose_facings(pose) | &pose_facings(1);
+                out.extend(facings.into_iter().map(|p| (c.clone(), i, p)));
+            }
+            out
         };
-        let mut stills = BTreeSet::new();
+        let mut shown = BTreeSet::new();
         let still = |n: &Npc| {
             !who.movable.contains(&n.event)
                 && !who.follows.contains_key(&n.event)
                 && !tiled.contains(&n.event)
         };
         for npc in npcs.iter().filter(|n| still(n)) {
-            stills.extend(can_show(npc));
-            // Of those twelve the cartridge carries the four facings of the
-            // columns it can turn with: its pages' and the middle one, which
-            // is where a route slot starts —`route_for_event`—, unless its
-            // page fixes the graphic. The rest of the cache's keys are never
-            // asked for.
-            if who.turners.contains(&npc.event) {
-                for (c, i, pose) in shows(npc) {
-                    let facings = turned.entry((c, i)).or_default();
-                    facings.extend(pose_facings(pose));
-                    facings.extend(pose_facings(1));
-                }
+            shown.extend(shows(npc));
+            for (c, i, pose) in can_turn_to(npc) {
+                turned.entry((c, i)).or_default().insert(pose);
             }
         }
-        let stills: Vec<Graphic> = stills.into_iter().collect();
+        let stills = keys(&shown, &turned);
         if stills.len() > STILLS_MAX {
             done.notes.push(note(format!(
                 "  map {id}: its still events show {} poses and a cache names {STILLS_MAX}",
@@ -5922,8 +5913,8 @@ fn convert_unsaid(
             let mut names: BTreeMap<Graphic, crate::cache_names::AskedBy> = BTreeMap::new();
             for npc in npcs.iter().filter(|n| still(n)) {
                 let id = events[npc.event].id;
-                for g in can_show(npc) {
-                    names.entry(g).or_default().asked.insert(id);
+                for g in can_turn_to(npc) {
+                    names.entry(g).or_default().turned.insert(id);
                 }
                 for g in shows(npc) {
                     names.entry(g).or_default().shown.insert(id);
@@ -5999,7 +5990,7 @@ fn convert_unsaid(
             let own = own.len();
             Some(CacheAsked {
                 peak: peak(&wants, raw.width, raw.height),
-                wanted: stills.len() + own,
+                wanted: stills.iter().collect::<BTreeSet<_>>().len() + own,
                 stills,
                 events,
             })

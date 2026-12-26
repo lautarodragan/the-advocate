@@ -3,6 +3,8 @@
 //! has names enough. Only the report of a map left out asks for it: see
 //! [`crate::report`].
 
+use crate::sprites::cache::keys;
+use crate::sprites::character::Key;
 use crate::sprites::npc::Graphic;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -11,9 +13,14 @@ use std::collections::{BTreeMap, BTreeSet};
 pub struct AskedBy {
     /// The ones a page of theirs shows it.
     pub shown: BTreeSet<i32>,
-    /// Those, and the ones a route turns, whose characters are named in all
-    /// their poses.
-    pub asked: BTreeSet<i32>,
+    /// The ones a route turns, that a turn can leave showing it.
+    pub turned: BTreeSet<i32>,
+}
+
+impl AskedBy {
+    pub fn asked(&self) -> BTreeSet<i32> {
+        &self.shown | &self.turned
+    }
 }
 
 /// The still drawings a conversion would have asked a cache for.
@@ -63,9 +70,26 @@ pub struct Asked {
 }
 
 impl PastACache {
+    /// The names a cache would need: see [`keys`].
+    pub fn needed(&self) -> usize {
+        let mut shown = BTreeSet::new();
+        let mut turned: BTreeMap<Key, BTreeSet<i32>> = BTreeMap::new();
+        for (graphic, by) in &self.names {
+            if !by.shown.is_empty() {
+                shown.insert(graphic.clone());
+            }
+            if !by.turned.is_empty() {
+                let (sheet, index, pose) = graphic;
+                let poses = turned.entry((sheet.clone(), *index)).or_default();
+                poses.insert(*pose);
+            }
+        }
+        keys(&shown, &turned).len()
+    }
+
     /// How many names too many.
     pub fn over(&self) -> usize {
-        self.names.len().saturating_sub(self.most)
+        self.needed().saturating_sub(self.most)
     }
 
     /// How many of them a page shows; the rest are the other poses of the
@@ -76,7 +100,7 @@ impl PastACache {
 
     /// The names nobody asks for without `events`.
     pub fn without(&self, events: &BTreeSet<i32>) -> usize {
-        let gone = |n: &&AskedBy| n.asked.is_subset(events);
+        let gone = |n: &&AskedBy| n.asked().is_subset(events);
         self.names.values().filter(gone).count()
     }
 
@@ -93,7 +117,7 @@ impl PastACache {
             });
             of.names += 1;
             of.shown += usize::from(!name.shown.is_empty());
-            of.events.extend(&name.asked);
+            of.events.extend(&name.asked());
         }
         let mut out: Vec<Asked> = by.into_values().collect();
         out.sort_by_key(|a| std::cmp::Reverse(a.names));
@@ -129,29 +153,29 @@ impl PastACache {
 
     /// Whether changing `events` so saves `name`.
     fn saves(name: &AskedBy, turns: bool, events: &BTreeSet<i32>) -> bool {
-        (!turns || name.shown.is_empty()) && name.asked.is_subset(events)
+        (!turns || name.shown.is_empty()) && name.asked().is_subset(events)
     }
 
     /// What can be changed: the events that ask for some name together.
     fn changes(&self, turns: bool) -> Vec<Change> {
-        let asked = self
-            .names
-            .values()
-            .filter(|n| Self::saves(n, turns, &n.asked));
-        let together: BTreeSet<&BTreeSet<i32>> = asked.map(|n| &n.asked).collect();
+        let asked = self.names.values().map(|n| (n, n.asked()));
+        let together: BTreeSet<BTreeSet<i32>> = asked
+            .filter(|(n, asked)| Self::saves(n, turns, asked))
+            .map(|(_, asked)| asked)
+            .collect();
         together
             .into_iter()
             .map(|events| {
                 let saved = self.names.iter();
                 let saved: Vec<&Graphic> = saved
-                    .filter(|(_, n)| Self::saves(n, turns, events))
+                    .filter(|(_, n)| Self::saves(n, turns, &events))
                     .map(|(graphic, _)| graphic)
                     .collect();
                 Change {
                     turns,
-                    events: events.clone(),
                     fewer: saved.len(),
                     sheets: saved.iter().map(|(sheet, ..)| sheet.clone()).collect(),
+                    events,
                 }
             })
             .collect()
@@ -162,10 +186,8 @@ impl PastACache {
             if !change.turns {
                 name.shown.retain(|e| !change.events.contains(e));
             }
-            let shown = &name.shown;
-            name.asked
-                .retain(|e| shown.contains(e) || !change.events.contains(e));
-            !name.asked.is_empty()
+            name.turned.retain(|e| !change.events.contains(e));
+            !name.asked().is_empty()
         });
     }
 }
@@ -180,9 +202,10 @@ mod tests {
         let mut names: BTreeMap<Graphic, AskedBy> = BTreeMap::new();
         let mut asks = |index, pose, event, shown: bool| {
             let name = names.entry(("Folk".to_string(), index, pose)).or_default();
-            name.asked.insert(event);
             if shown {
                 name.shown.insert(event);
+            } else {
+                name.turned.insert(event);
             }
         };
         (0..12).for_each(|pose| asks(0, pose, 1, pose == 0));

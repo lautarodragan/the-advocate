@@ -2256,7 +2256,8 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
     let mut cached = HashMap::new();
     for (v, still) in s.cache.iter().flat_map(|c| &c.stills).enumerate() {
         let key = (still.0.clone(), i64::from(still.1), i64::from(still.2));
-        cached.insert(key, (v as u32, still.4 as u32));
+        // The first: a place left over repeats a drawing, `cache::keys`.
+        cached.entry(key).or_insert((v as u32, still.4 as u32));
     }
     let sprite_tiles = file(&written, &s.tiles)?.clone();
     let passable = &layers.passability;
