@@ -50,18 +50,24 @@ map 278, and the tint, the timer, the rain were written in RAM; its walk
 over ABL's own names stays there.
 """
 
+import functools
 import json
 import os
 import shutil
 
+import pytest
+
 from rm2k_snes_harness import ACCURATE, AUDIT, SNES9X, Session, golden, require, retro
 
 import ppu_objects
-from play import (TITLE_HEADROOM, choose, close_the_boxes, forget_saves,
+from play import (TITLE_HEADROOM, boot, choose, close_the_boxes, forget_saves,
                   save_through_the_menu, step as walk, tap, talk,
                   walk_and_talk)
 
 CARTRIDGE = "debug"
+# With the debugging aids over the meadow and the arena, and its pieces past
+# 16 MB of the `.msu`: see `advocate.toml`.
+LINT = "lint-debug"
 OUTFITTER, OBSERVATORY = 54, 53
 THE_SWITCH = 1851
 THE_VARIABLE = 2346
@@ -522,27 +528,68 @@ class Pools:
                 and not self.word("TL_UP_N"))
 
 
+@functools.lru_cache(maxsize=1)
+def msu_of(rom):
+    with open(os.path.splitext(rom)[0] + ".msu", "rb") as file:
+        return file.read()
+
+
+def piece_at(s, label):
+    """Where in the `.msu` the piece `label` starts: at its unit of the region,
+    its label's low word, of 256 bytes doubled `MSU_SPILL_SHIFT` times."""
+    unit = (s.symbol(label) & 0xFFFF) << s.symbol("MSU_SPILL_SHIFT")
+    return (s.symbol("MSU_SPILL_AT") + unit) * 256
+
+
+def block_at(s, page, range_):
+    """Where in the `.msu` the block of a page's range starts, as the page's
+    piece says after its names: in 256s from the piece's start, whatever the
+    region counts in."""
+    start = piece_at(s, "dbg_page%d" % page)
+    each = 2 if page < switch_pages(s) else 4
+    at = start + each * 100 + 2 * range_
+    msu = msu_of(s.cartridge.rom)
+    return start + 256 * int.from_bytes(msu[at:at + 2], "little")
+
+
+def the_block_s(s):
+    """The block the screen read for the range it shows is the `.msu`'s: how many
+    letter-phases it has, and which, those the cache had room for, in the
+    slots from the first."""
+    page, range_ = byte(s, "DBG_PAGE"), byte(s, "DBG_RANGE")
+    at, msu = block_at(s, page, range_), msu_of(s.cartridge.rom)
+    n = int.from_bytes(msu[at:at + 2], "little")
+    vars_, owners = s.symbol("DBG_VARS_AT"), s.symbol("DBG_CINDEX_AT") \
+        + 16 * s.symbol("DBG_GLYPHS")
+    # `DBG_BN`.
+    read = int.from_bytes(bytes(s.console.ram(0x10000 + vars_ + 16, 2)), "little")
+    assert read == n, "page %d, range %d: a block of %d letters, and the .msu's " \
+        "has %d" % (page, range_, read, n)
+    kept = 2 * min(n, s.symbol("DBG_BSLOTS_N"))
+    assert bytes(s.console.ram(0x10000 + owners, kept)) == msu[at + 2:at + 2 + kept], (
+        "page %d, range %d: the letters of its block are not the .msu's"
+        % (page, range_))
+
+
 def the_msu_s(s, page):
     """What the screen read from the `.msu` is the `.msu`'s: page `page`'s
-    names, in the buffer `DBG_PAGE_AT` points to, and every letter the
-    font's cache holds, slot by slot. Each piece is at its unit of the
-    region —`MSU_SPILL_AT` plus the unit, times 256—, the unit being its
-    label's low word."""
+    names, in the buffer `DBG_PAGE_AT` points to —none on the state's page,
+    `None`—, and every letter the font's cache holds, slot by slot."""
     c = s.console
-    with open(os.path.splitext(s.cartridge.rom)[0] + ".msu", "rb") as file:
-        msu = file.read()
+    msu = msu_of(s.cartridge.rom)
 
     def piece(label, offset, length):
-        at = (s.symbol("MSU_SPILL_AT") + (s.symbol(label) & 0xFFFF)) * 256 + offset
+        at = piece_at(s, label) + offset
         return msu[at:at + length]
 
     def wram(address, length):
         return bytes(c.ram(0x10000 + address, length))
 
     page_at = wram(s.symbol("DBG_VARS_AT"), 2)       # `DBG_PAGE_AT`, the first
-    assert wram(page_at[0] | page_at[1] << 8, s.symbol("DBG_PAGE_MAX")) == \
-        piece("dbg_page%d" % page, 0, s.symbol("DBG_PAGE_MAX")), (
-            "page %d's names are not the .msu's" % page)
+    if page is not None:
+        assert wram(page_at[0] | page_at[1] << 8, s.symbol("DBG_PAGE_MAX")) == \
+            piece("dbg_page%d" % page, 0, s.symbol("DBG_PAGE_MAX")), (
+                "page %d's names are not the .msu's" % page)
     index = wram(s.symbol("DBG_CINDEX_AT"), 16 * s.symbol("DBG_GLYPHS"))
     held = 0
     for key in range(8 * s.symbol("DBG_GLYPHS")):
@@ -558,14 +605,20 @@ def the_msu_s(s, page):
     assert held, "the font's cache holds no letter"
 
 
-def test_no_range_runs_out_of_quads():
+@pytest.mark.parametrize("on", (CARTRIDGE, LINT))
+def test_no_range_runs_out_of_quads(on):
     """Every range of every page, one step at a time, and every frame each
     of the text layer's two pools has a quad free: no column of text was
     left blank for want of one; and on each page, what the screen read from
-    the `.msu` is the `.msu`'s. A Blurred Line walks its own names in its
+    the `.msu` is the `.msu`'s, each range's block too. On `lint-debug` as
+    well, whose pieces are past 16 MB of the `.msu`, where the region counts in
+    512s and what is inside a piece in 256s all the same: until 2026-12-25 the
+    two were added, and Unterwegs in Düsterburg's screen read its blocks
+    from another place of the file. A Blurred Line walks its own names in its
     `test_debug_screen_ranges.py`, and the other ports theirs in the ports'
     `tests/`."""
-    s = on_the_map()
+    s = on_the_map() if on == CARTRIDGE else boot(SNES9X, on=on, msu=True)
+    assert s.symbol("MSU_SPILL_SHIFT") == (on == LINT)
     c = s.console
     step(c, "start")
     pools = Pools(s)
@@ -584,6 +637,7 @@ def test_no_range_runs_out_of_quads():
     for _ in range(s.symbol("DBG_PAGES")):
         for _ in range(byte(s, "DBG_RANGES")):
             seen.add((byte(s, "DBG_PAGE"), byte(s, "DBG_RANGE")))
+            the_block_s(s)
             press("down")
         the_msu_s(s, byte(s, "DBG_PAGE"))
         press("right")
@@ -593,6 +647,45 @@ def test_no_range_runs_out_of_quads():
     assert min(pools.least_free) > 0, (
         "a pool ran out: least free %s, most in use %s of %s"
         % (pools.least_free, pools.most_used, pools.capacity))
+
+
+def with_the_msu(s, tmp_path, msu):
+    """A copy of the ROM of `s` with `msu` beside it."""
+    sfc = os.path.join(str(tmp_path), os.path.basename(s.cartridge.rom))
+    shutil.copyfile(s.cartridge.rom, sfc)
+    with open(os.path.splitext(sfc)[0] + ".msu", "wb") as file:
+        file.write(msu)
+    return sfc
+
+
+@pytest.mark.parametrize("count", (0xFFFF, 0x8000, 0x7FFF, 0x2000))
+def test_a_block_that_says_too_many_letters_is_not_read(tmp_path, core, count):
+    """How many letters a block has comes from the `.msu`, and its DMA has to
+    end inside the cache: a block that says more than fit is not read at all,
+    its letters go through the ring, a seek each, and the screen shows the
+    same. Until 2026-12-25 the DMA went round the WRAM, over the stack and
+    the variables, and the game hung: taro's report of Unterwegs in
+    Düsterburg. The counts, one past each place the sum can overflow."""
+    one = on_the_map(core=core)
+    msu = bytearray(msu_of(one.cartridge.rom))
+    at = block_at(one, 0, 1)
+    msu[at:at + 2] = count.to_bytes(2, "little")
+
+    def second_range(s):
+        step(s.console, "start", "down")
+        assert byte(s, "DBG_RANGE") == 1
+        s.console.run(SETTLE)
+        return s.console.image().tobytes()
+
+    whole = second_range(one)
+    other = on_the_map(rom=with_the_msu(one, tmp_path, msu), core=core)
+    assert second_range(other) == whole, "the screen is not the same without the block"
+    # And the map comes back, and goes on.
+    run_hardware(other.console, 90, ("b:2",))
+    assert not other.byte("menu_open")
+    before = cell(other)
+    walk(other, *TO_THE_GATE[0])
+    assert cell(other) != before
 
 
 def menu_rows(s):
@@ -626,14 +719,9 @@ def test_without_the_msu_1_start_does_not_open_it(tmp_path):
     assert with_it == without, (with_it, without)
     assert with_it[-1] == on_the_map().symbol("MENU_END")
     one = on_the_map()
-    sfc = os.path.join(str(tmp_path), os.path.basename(one.cartridge.rom))
-    shutil.copyfile(one.cartridge.rom, sfc)
-    with open(os.path.splitext(one.cartridge.rom)[0] + ".msu", "rb") as file:
-        msu = bytearray(file.read())
+    msu = bytearray(msu_of(one.cartridge.rom))
     msu[one.symbol("MSU_SPILL_AT") * 256] ^= 0xFF
-    with open(os.path.splitext(sfc)[0] + ".msu", "wb") as file:
-        file.write(msu)
-    assert not start_opens(on_the_map(rom=sfc))
+    assert not start_opens(on_the_map(rom=with_the_msu(one, tmp_path, msu)))
 
 
 # What the weathercock leaves: `TintScreen` 100, 100, 100 at 40 of
@@ -859,9 +947,8 @@ OBSERVATORY_NAME = "Ölberg: Sternwarte, Straße über dem langen Weg dahinter "
 def map_record(s):
     """The map's name as the `.msu` has it, its length byte and its
     letters: `dbg_maps`' record for `map_current`."""
-    with open(os.path.splitext(s.cartridge.rom)[0] + ".msu", "rb") as file:
-        msu = file.read()
-    start = (s.symbol("MSU_SPILL_AT") + (s.symbol("dbg_maps") & 0xFFFF)) * 256
+    msu = msu_of(s.cartridge.rom)
+    start = piece_at(s, "dbg_maps")
     k = start + 4 * s.word("map_current")
     unit, at = (int.from_bytes(msu[k + n:k + n + 2], "little") for n in (0, 2))
     at += start + unit * 256
@@ -930,6 +1017,17 @@ def test_the_state_s_page_says_which_map_the_hero_is_on(core):
     record = map_record(s)
     assert 20 < record[0] < len(OBSERVATORY_NAME), record
     assert map_name_read(s, len(record)) == record
+
+
+def test_the_state_s_page_says_the_map_past_16_mb(core):
+    """The meadow's name on `lint-debug`, whose pieces are past 16 MB of the
+    `.msu`: see `test_no_range_runs_out_of_quads`."""
+    s = boot(core, on=LINT, msu=True)
+    assert s.symbol("MSU_SPILL_SHIFT") == 1
+    the_state_s_page(s)
+    record = map_record(s)
+    assert record[0] and map_name_read(s, len(record)) == record
+    the_msu_s(s, None)
 
 
 def test_the_state_s_page_reads_its_letters_with_four_seeks():
@@ -1291,7 +1389,6 @@ def test_open_menu_inside_a_page_and_the_page_goes_on():
 # against the whole party —`test_the_drake_chooses_by_rating`—.
 
 WARDEN = 5
-LINT = "lint-debug"
 
 
 def test_enemy_hp_and_invincible_from_settings():
@@ -1302,7 +1399,6 @@ def test_enemy_hp_and_invincible_from_settings():
     Drake has done both."""
     from battle import (Fight, talk as arena_talk, to_the_arena,
                         until_it_happens, until_the_battle)
-    from play import boot
     s = boot(SNES9X, on=LINT, msu=True)
     to_the_arena(s)
     c = s.console
