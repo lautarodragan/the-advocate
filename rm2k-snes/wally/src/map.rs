@@ -1048,7 +1048,9 @@ fn group_events(
             ids(who)
         )));
     }
-    let mut answer = if groups.is_empty() && not.is_empty() {
+    let mut answer = if crate::posed::named(events, &stills.commands).is_none() {
+        Answer::not_here(crate::posed::NAMES_ANYONE)
+    } else if groups.is_empty() && not.is_empty() {
         Answer::not_here("no two still events drawn past their cells share one condition")
     } else {
         Answer::default()
@@ -2985,7 +2987,7 @@ fn convert_as_they_fit(game: &Game, request: &MapRequest) -> Result<Whole> {
         let why = "it draws no small picture";
         journal.skip(Strategy::WithoutPictures, why);
         journal.skip(Strategy::FewerPictures, why);
-        let why = "only a map with small pictures gives them up, to keep those";
+        let why = "a map gives its masks up only to keep its small pictures, and it draws none";
         journal.skip(Strategy::WithoutMasks, why);
     }
     // A map that fits no layout **with its pictures** is converted again
@@ -3765,6 +3767,26 @@ fn convert_with(
     // One with more pictures than the map was asked with is no way of making
     // room, and one that stopped —what it says is the stop— took nothing.
     let stopped = done.as_ref().is_ok_and(|w| w.objects.is_none());
+    // One in a mode that turned out to have nothing to lay out so is the map
+    // without its events' slots, or the plain one again: no conversion to
+    // weigh, but a strategy that says why it is not for this map.
+    let mode_of = match mode {
+        Mode::Plain => None,
+        Mode::Share => Some(Strategy::Turns),
+        Mode::Cache => Some(Strategy::Cache),
+    };
+    let idle = done
+        .as_ref()
+        .ok()
+        .zip(mode_of)
+        .and_then(|(done, strategy)| {
+            let why = done.told.said.get(&strategy)?.not_here.clone()?;
+            Some((strategy, why))
+        });
+    if let Some((strategy, why)) = idle {
+        request.journal.skip(strategy, why);
+        return done;
+    }
     if let Some(on) = strategies_of(request, mode, looks).filter(|_| !stopped) {
         let (said, result) = match &mut done {
             Ok(done) => (
@@ -4170,7 +4192,9 @@ fn convert_unsaid(
     // Lowered only if that loses nothing: see [`lowering_costs`].
     if extra.below.is_empty() {
         let why = match request.reach {
-            Some(_) if request.lowers => "a character can be under every one of them",
+            Some(_) if request.lowers => {
+                "a character may stand under every cell that draws above the hero, as far as can be told"
+            },
             _ => NOT_ASKED,
         };
         said.insert(Strategy::Lowered, Answer::not_here(why));
@@ -5842,6 +5866,9 @@ fn convert_unsaid(
                 "  map {id}: its still events show {} poses and a cache names {STILLS_MAX}",
                 stills.len()
             )));
+            request
+                .journal
+                .too_many_for_a_cache(stills.len(), STILLS_MAX);
             done.told.said.insert(
                 Strategy::Cache,
                 Answer::not_here(format!(

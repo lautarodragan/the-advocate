@@ -298,9 +298,9 @@ pub fn edit(obstacles: &BTreeSet<Obstacle>) -> Option<String> {
     let mut edits = Vec::new();
     for obstacle in obstacles {
         edits.push(match obstacle {
-            Obstacle::Pages => "leave them a single page without conditions, the one to be seen",
+            Obstacle::Pages => "leave a single page without conditions, the one to be seen",
             Obstacle::PastItsCell => {
-                "put their page's `layer` below or above the hero, who is then never sorted against them"
+                "put the page's `layer` below or above the hero, who no longer goes behind one and before another"
             }
             Obstacle::AnimatesAbove | Obstacle::Spins => "stop their `animation_type`",
             _ => return None,

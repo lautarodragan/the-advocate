@@ -274,6 +274,9 @@ pub struct Journal {
     /// What the map was asked with: the tiles of its small pictures, and
     /// whether it shows battle animations.
     pub asked: Cell<(usize, bool)>,
+    /// The fewest still drawings a conversion had when they were more than a
+    /// cache can name, and how many it can.
+    past_a_cache: Cell<Option<(usize, usize)>>,
 }
 
 impl Journal {
@@ -281,6 +284,16 @@ impl Journal {
     /// that says so is heard, and only of one no conversion was made with.
     pub fn skip<S: Into<String>>(&self, strategy: Strategy, why: S) {
         self.skipped.borrow_mut().insert(strategy, why.into());
+    }
+
+    /// That a cache was not tried because the map's still events show
+    /// `drawings` and it names `most`.
+    pub fn too_many_for_a_cache(&self, drawings: usize, most: usize) {
+        let fewest = self
+            .past_a_cache
+            .get()
+            .map_or(drawings, |(n, _)| n.min(drawings));
+        self.past_a_cache.set(Some((fewest, most)));
     }
 }
 
@@ -483,6 +496,21 @@ fn drawings(n: usize) -> String {
     format!("{n} drawing{}", if n == 1 { "" } else { "s" })
 }
 
+/// The sheet a drawing is cut from, as the game has it: the ChipSet's tiles
+/// together, and a translucent one's, which is drawn blended with its cell, so
+/// a drawing for each place, by its CharSet.
+fn sheet_of(name: &str) -> String {
+    use crate::sprites::split::TILE_PREFIX;
+    let base = crate::events::unbaked(name);
+    if base.starts_with(TILE_PREFIX) {
+        "tiles of the ChipSet, as 32x32 objects".to_string()
+    } else if crate::events::blended(&(name.to_string(), 0)) {
+        format!("CharSet {base}, translucent: blended with its cell, a drawing for each place")
+    } else {
+        format!("CharSet {base}")
+    }
+}
+
 fn page(of: &str) -> String {
     format!("{BOOK}{of}")
 }
@@ -496,6 +524,7 @@ pub fn report(subject: Subject, journal: &Journal, error: Option<&str>) -> Repor
         subject,
         attempts: &attempts,
         skipped: &skipped,
+        past_a_cache: journal.past_a_cache.get(),
         error,
     }
     .write()
@@ -505,6 +534,7 @@ struct Writer<'a> {
     subject: Subject,
     attempts: &'a [Attempt],
     skipped: &'a BTreeMap<Strategy, String>,
+    past_a_cache: Option<(usize, usize)>,
     error: Option<&'a str>,
 }
 
@@ -917,6 +947,13 @@ impl Writer<'_> {
                 m.counted(&over).text_of_some()
             ));
         }
+        if let Some((drawings, most)) = self.no_cache() {
+            out.push(format!(
+                "a cache of slots, which gives one only to what is in view, was not tried: its still events \
+                 show {drawings} different drawings and a cache names {most}. Whether the map would fit \
+                 with one was not worked out"
+            ));
+        }
         out.extend(self.layers_asked(m));
         if let Some((_, plain)) = self.plain() {
             let slots = plain.drawings.len();
@@ -935,6 +972,16 @@ impl Writer<'_> {
             ));
         }
         out
+    }
+
+    /// The drawings a cache could not name, when that is why no conversion had
+    /// one.
+    fn no_cache(&self) -> Option<(usize, usize)> {
+        let tried = self
+            .attempts
+            .iter()
+            .any(|a| a.on.contains(&Strategy::Cache));
+        self.past_a_cache.filter(|_| !tried)
     }
 
     /// What the two layers took at each step of a conversion.
@@ -957,21 +1004,21 @@ impl Writer<'_> {
         let Some((_, m)) = self.plain() else {
             return Vec::new();
         };
-        let mut sheets: BTreeMap<&str, (usize, BTreeSet<i32>)> = BTreeMap::new();
+        let mut sheets: BTreeMap<String, (usize, BTreeSet<i32>)> = BTreeMap::new();
         let mut hero = 0;
         for d in &m.drawings {
             if d.events.is_empty() {
                 hero += 1;
                 continue;
             }
-            let of = sheets.entry(&d.sheet).or_default();
+            let of = sheets.entry(sheet_of(&d.sheet)).or_default();
             of.0 += 1;
             of.1.extend(&d.events);
         }
         let mut out: Vec<Asks> = sheets
             .into_iter()
             .map(|(sheet, (n, events))| Asks {
-                what: format!("CharSet {sheet}"),
+                what: sheet,
                 sprite_tiles: n * SLOT_TILES,
                 drawings: n,
                 events: events.into_iter().collect(),
@@ -1049,18 +1096,51 @@ impl Writer<'_> {
             });
         }
         if short.sprites > 0 {
-            for u in &self.subject.not_decorative {
-                let (Some(edit), (n @ 1.., tiles)) = (&u.edit, self.only_theirs(&u.events)) else {
-                    continue;
-                };
+            if let Some((drawings, most)) = self.no_cache() {
                 out.push(WayOut {
-                    what: format!("in {file}, {edit}"),
+                    what: format!(
+                        "in {file}, have its still events show at least {} different drawings fewer: the same \
+                         character, pose and direction is one drawing, whoever shows it",
+                        drawings - most
+                    ),
                     gives: format!(
-                        "{} that stayed sprites because {} can be painted into the map with \
-                         `[graphics] decorative_events`, and with them go {} of {tiles} sprite tiles; the \
-                         ground takes them. {unknown}",
-                        events(u.events.len()),
-                        u.why,
+                        "a cache of slots, which {drawings} drawings do not go in, is tried then. {unknown}"
+                    ),
+                    explained_in: page(Strategy::Cache.page()),
+                });
+            }
+            let editable: Vec<(&String, &Undecorated)> = self
+                .subject
+                .not_decorative
+                .iter()
+                .filter_map(|u| Some((u.edit.as_ref()?, u)))
+                .filter(|(_, u)| self.only_theirs(&u.events).0 > 0)
+                .collect();
+            if !editable.is_empty() {
+                let all: Vec<i32> = editable
+                    .iter()
+                    .flat_map(|(_, u)| u.events.clone())
+                    .collect();
+                let mut edits: BTreeMap<&str, usize> = BTreeMap::new();
+                for (edit, u) in &editable {
+                    *edits.entry(edit.as_str()).or_default() += u.events.len();
+                }
+                let edits = edits
+                    .iter()
+                    .map(|(edit, n)| format!("for {n} of them, {edit}"));
+                let (n, tiles) = self.only_theirs(&all);
+                out.push(WayOut {
+                    what: format!(
+                        "in {file}, make a drawing and nothing more of the events that do nothing else, the \
+                         ones of `events_not_taken` of `{}`: {}",
+                        Strategy::Decorative.slug(),
+                        edits.collect::<Vec<_>>().join("; ")
+                    ),
+                    gives: format!(
+                        "`[graphics] decorative_events` can paint those {} into the map, and with them go \
+                         {} of {tiles} sprite tiles; what they changed with is lost, and the ground takes \
+                         them. {unknown}",
+                        events(all.len()),
                         drawings(n)
                     ),
                     explained_in: page(Strategy::Decorative.page()),
