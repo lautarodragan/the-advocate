@@ -1,0 +1,6 @@
+{
+  "event_commands": [
+    {"code": "ControlSwitches", "parameters": [0, 3191, 3191, 1]},
+    {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 23, 23, 23, 23, 32, 152, 118]}
+  ]
+}

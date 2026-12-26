@@ -37,6 +37,24 @@
           ]
         }
       ]
+    },
+    {
+      "id": 3,
+      "name": "Rope",
+      "x": 12,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 3192},
+          "trigger": "parallel",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlSwitches", "parameters": [0, 3192, 3192, 1]},
+            {"code": "ControlSwitches", "parameters": [0, 3190, 3190, 0]}
+          ]
+        }
+      ]
     }
   ]
 }

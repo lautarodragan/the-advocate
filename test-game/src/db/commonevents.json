@@ -1327,5 +1327,16 @@
       {"code": "END", "indent": 1},
       {"code": "EndBranch"}
     ]
+  },
+  {
+    "id": 872,
+    "name": "Sexton",
+    "trigger": "automatic",
+    "switch_flag": true,
+    "switch_id": 3190,
+    "event_commands": [
+      {"code": "ControlSwitches", "parameters": [0, 3190, 3190, 1]},
+      {"code": "ControlSwitches", "parameters": [0, 3191, 3191, 0]}
+    ]
   }
 ]
