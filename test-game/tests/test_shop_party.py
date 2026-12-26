@@ -39,7 +39,7 @@ City Interiors were written in RAM.
 from rm2k_snes_harness import Session
 
 from play import close_the_boxes, step, walk_and_talk
-from screens import compare, press
+from screens import compare, press, settled
 from test_shop import opened, what
 
 CARTRIDGE = "plain-window"
@@ -69,6 +69,23 @@ def ram(sess, name, n):
     return list(sess.console.ram(sess.symbol(name) & 0xFFFF, n))
 
 
+def drawn(sess, cap=30):
+    """Frames until every member is in the colour and on the frame the ware
+    asks for: the text takes the vblank first, so whoever changes arrives a
+    frame or two after it —see the divergence `the-shops-party-window` in
+    the book—, and what is there until then is what the ware before asked."""
+    for _ in range(cap):
+        usable = ram(sess, "TI_P_USABLE", 4)
+        phase = sess.byte("TI_P_PHASE")
+        walks = 1 if phase == 3 else phase
+        if (ram(sess, "TI_P_PAL", 4) == [1 - u for u in usable]
+                and ram(sess, "TI_P_UP", 4) == [walks if u else 1
+                                                for u in usable]):
+            return
+        sess.console.run(1)
+    raise AssertionError("the party was not drawn in %d frames" % cap)
+
+
 def test_the_party_window_greys_out_and_points_its_arrows(core):
     sess = at_the_outfitter(core)
     s = sess.symbol
@@ -85,6 +102,8 @@ def test_the_party_window_greys_out_and_points_its_arrows(core):
     for chosen, ware in enumerate(WARES):
         if chosen:
             press(sess, "down", 8)
+        settled(sess)
+        drawn(sess)
         compare(sess, "shop-party-%d" % ware, core, what(s("TI_BUY"), chosen))
         usable, kinds = ram(sess, "TI_P_USABLE", 4), ram(sess, "TI_P_KIND", 4)
         want_usable, want_kinds = expected[ware]
