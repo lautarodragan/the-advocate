@@ -127,6 +127,11 @@ BIG_WAVE_BYTES  = 2 * (1 + 2 * BIG_WAVE_LINES) + 1
 .assert BIG_PAL + BIG_PALETTES * 32 <= BIG_WAVE_A, error, "the big picture's palette steps on its wave"
 .assert BIG_WAVE_A + BIG_WAVE_BYTES <= BIG_WAVE_B, error, "the two wave tables overlap"
 .assert BIG_WAVE_B + BIG_WAVE_BYTES <= ANIM_DRAWINGS_END, error, "the wave table goes past LZ2_BUFFER"
+; The scrolls of one turn of the wave, a word each, and the first of them
+; again for the fourteen lines that start near its end: see `big_wave_table`.
+BIG_TURN        = 32 * 2
+BIG_RING_BYTES  = BIG_TURN * 3 / 2
+.assert BIG_RING >= BIG_M7_END && BIG_RING >= BIG_WAVE_B + BIG_WAVE_BYTES, error, "the wave's ring steps on the picture's bytes"
 ; The bank the two tables are in, with X their address in it: see
 ; `big_wave_table`. A `.define`, like the debug screen's: it is not a
 ; tenant of the half, only its bank.
@@ -980,12 +985,18 @@ going:
 ; `Bitmap::WaverBlit`, in easyrpg-player: line `i` of the picture moves
 ; `2 × depth × sin(phase + i × 2π / 32)` pixels to the right, with the depth
 ; twice the strength. RM2k's lines are fifteen fourteenths of the console's
-; —one more every fourteen, which is what `temp + 1` counts—, and its pixels
+; —one more every fourteen—, and its pixels
 ; five fourths, which `big_depth` carries. A turn is 32 of RM2k's lines,
 ; eight of the phase's 256 to a line. The
 ; layer goes the other way from the picture, so the scroll is minus that. A
 ; line moved past the picture's edge shows its edge mirrored —see
 ; `big_tilemap` in rm2k-snes-mapdata—.
+;
+; **A frame has 32 different scrolls, not 224**: a phase each eight. So they
+; are worked out once, in BIG_RING, and the table is copied from there,
+; fourteen lines at a time: each fourteen start fifteen of the ring after
+; the ones before, the line RM2k has and the console does not among them.
+; Until 2026-12-26 each line had its own product, more than half a frame.
 ;
 ; The products are the CPU's multiplier and not the PPU's: that one belongs
 ; to `irq_music`, which can land in the middle of this.
@@ -1001,88 +1012,68 @@ going:
 .a8
     lda f:big_depth, x
     sta WRMPYA                  ; it stays for every product
-    ; Into the table the HDMA is not reading.
-    ldx #.loword(BIG_WAVE_A)
-    lda f:BIG_FLAGS
-    and #BIG_B
-    bne write_a
-    ldx #.loword(BIG_WAVE_B)
-write_a:
-    stz temp                    ; RM2k's line, in the phase's units
-    stz temp + 1                ; and the console's lines until one more
-    ldy #$0000                  ; the line
-    lda #$80 | BIG_WAVE_LINES
-    sta f:BIG_WAVE_BANK, x      ; the first stretch's count
-    inx
-line:
-    cpy #BIG_WAVE_LINES
-    bne same_stretch
-    lda #$80 | BIG_WAVE_LINES
-    sta f:BIG_WAVE_BANK, x      ; and the second's
-    inx
-same_stretch:
-    lda temp
-    clc
-    adc #8                      ; the next line, for the next round
-    sta temp
-    sec
-    sbc #8
-    inc temp + 1
-    pha
-    lda temp + 1
-    cmp #14
-    bne same_line
-    stz temp + 1
-    lda temp
-    clc
-    adc #8                      ; and a fifteenth every fourteen
-    sta temp
-same_line:
-    pla
-    clc
-    adc f:BIG_PHASE
-    pha
-    and #$7F
-    phx
+    lda f:BIG_PHASE
     rep #$20
 .a16
     and #$00FF
+    sta temp                    ; the phase, in its low byte
+    ldx #$0000
+value:
+    ; Half a turn on, the sine is the same negated: a product gives two.
+    phx
+    lda temp
+    and #$007F
     tax
     sep #$20
 .a8
     lda f:big_sine, x
-    plx
     sta WRMPYB                  ; starts: the product takes eight cycles
-    pla                         ; and in the meantime, the phase again
-    ; goombario: pull-branch: the phase, again: the second half of the
-    ; turn is the negative sine's
-    bmi left
-    ; The picture goes right, so the layer's scroll goes left: minus the
-    ; offset, sixteen bits —and minus zero is zero, high byte too—.
+    plx
     rep #$20
 .a16
     lda RDMPYL + 1              ; over 256: at most 32
     and #$00FF
-    eor #$FFFF
-    inc a
-    bra put
+    sta temp + 2
+    lda temp
+    and #$0080
+    bne left                    ; the turn's second half: the picture goes left
+    lda #$0000                  ; right, so the layer's scroll goes left
+    sec
+    sbc temp + 2
+    sta temp + 2
 left:
-.a8
-    rep #$20
-.a16
-    lda RDMPYL + 1
-    and #$00FF
-put:
+    lda temp + 2
     clc
     adc f:BIG_X                 ; and where the layer slid to
-    sta f:BIG_WAVE_BANK, x
+    sta f:BIG_RING, x
+    sta f:BIG_RING + BIG_TURN, x
+    lda f:BIG_X
+    sec
+    sbc temp + 2
+    sta f:BIG_RING + BIG_TURN / 2, x
+    lda temp
+    clc
+    adc #8                      ; the next line's
+    sta temp
+    inx
+    inx
+    cpx #BIG_TURN / 2
+    bne value
+    ; Into the table the HDMA is not reading.
+    ldy #.loword(BIG_WAVE_A)
+    lda f:BIG_FLAGS
+    and #BIG_B
+    bne write_a
+    ldy #.loword(BIG_WAVE_B)
+write_a:
+    stz temp                    ; where in the ring the next lines start
+    phb                         ; `mvn` leaves the data bank at the table's
+    jsr stretch
+    jsr stretch
+    plb
+    tyx
     sep #$20
 .a8
-    inx
-    inx
-    iny
-    cpy #2 * BIG_WAVE_LINES
-    bne line
     lda #0
     sta f:BIG_WAVE_BANK, x      ; end of the table
     ; Ready: the next vblank points the channel at it.
@@ -1090,8 +1081,40 @@ put:
     eor #BIG_B
     sta f:BIG_FLAGS
     rts
+
+; Half the table at Y, which it leaves past it: its count, and eight times
+; fourteen lines. A16.
+stretch:
+.a16
+    tyx
+    sep #$20
+.a8
+    lda #$80 | BIG_WAVE_LINES
+    sta f:BIG_WAVE_BANK, x
+    rep #$20
+.a16
+    iny
+    lda #BIG_WAVE_LINES / 14
+lines:
+    pha
+    lda temp
+    clc
+    adc #.loword(BIG_RING)
+    tax
+    lda #14 * 2 - 1
+    mvn #^BIG_RING, #^BIG_WAVE_A
+    lda temp
+    adc #15 * 2                 ; the carry is clear: BIG_RING is no wrap
+    and #BIG_TURN - 1
+    sta temp
+    pla
+    dec a
+    bne lines
+    rts
 .endproc
-.assert ^BIG_WAVE_A = $7F && ^BIG_WAVE_B = $7F, error, "big_wave_table writes the tables in bank $7F"
+.assert ^BIG_WAVE_A = $7F && ^BIG_WAVE_B = $7F && ^BIG_RING = $7F, error, "big_wave_table writes the tables in bank $7F"
+.assert .loword(BIG_RING) + 2 * BIG_TURN < $10000, error, "big_wave_table's sum over the ring carries"
+.assert BIG_WAVE_LINES .mod 14 = 0, error, "half the wave's table is not whole runs of fourteen lines"
 
 ; In the vblank, from `flush_video`, with the layer up: its palette if it
 ; changed, its scroll, and the wave's channel pointed at the table that is
