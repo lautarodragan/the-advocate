@@ -2,7 +2,8 @@
 case `big-picture-through-a-battle`.
 
 * On the shuttle's grass, map 540, `Chart` as picture 19, toned red and
-  sixteen lines higher than its middle; the page fights the Avispón, then
+  a hundred lines higher than its middle, so that a third of the screen under
+  it is past the end of its layer —`big_picture_rows.s`—; the page fights the Avispón, then
   opens the slot screen, and only then erases it. RPG Maker 2000's pictures
   are the map scene's, and nothing happens to them: coming back from each,
   the screen is the one there was before, to the pixel.
@@ -45,6 +46,7 @@ def test_what_loads_the_map_again_leaves_it_up(core):
     for _ in range(10):
         sess.advance()
     chart = screen(sess)
+    assert not any(chart[-80 * 256 * 3:]), "under the chart there is nothing"
     fought = False
     for frame in range(6000):
         sess.console.hold(*(("a",) if frame % 9 == 0 else ()))

@@ -163,6 +163,7 @@ BE_M7_Y         = 30
     and #$FF ^ (BIG_M7 | BIG_ZOOMING)
     ora #BIG_ON | BIG_TEXTURE
     sta f:BIG_FLAGS
+    jsl f:big_rows_load         ; the rows around the screen: big_picture_rows.s
     rts
 .endproc
 

@@ -7,7 +7,7 @@ seconds, until its last page is in the middle of the screen; then back down
 Its canvas, the screen and the picture under it, is 145 rows of cells, and
 the layer holds 64: the cartridge carries it row by row and the console
 keeps in VRAM the 32 rows around the screen —"The layer fed row by row" in
-the runtime's `big_picture.s`—. And the move is 1045 lines of the console's
+the runtime's `big_picture_rows.s`—. And the move is 1045 lines of the console's
 in 600 frames, past the byte the other channels' ramp has for each: the
 scroll has a ramp of its own, a step every frame —`big_y_step`—, while the
 tone, which the same move takes to red, steps every third.

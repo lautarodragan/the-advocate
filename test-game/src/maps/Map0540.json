@@ -169,6 +169,7 @@
           "event_commands": [
             {"code": "Wait", "parameters": [5]},
             {"code": "ShowPicture", "parameters": [19, 0, 160, 104, 0, 100, 0, 1, 100, 60, 60, 100, 0, 0], "string": "Chart"},
+            {"code": "MovePicture", "parameters": [19, 0, 160, 20, 0, 100, 0, 1, 100, 60, 60, 100, 0, 0, 0, 0]},
             {"code": "Wait", "parameters": [10]},
             {"code": "EnemyEncounter", "string": "", "parameters": [0, 1, 0, 0, 1, 0]},
             {"code": "Wait", "parameters": [20]},
