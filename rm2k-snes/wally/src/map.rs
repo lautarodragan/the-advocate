@@ -5869,13 +5869,10 @@ fn convert_unsaid(
             request
                 .journal
                 .too_many_for_a_cache(stills.len(), STILLS_MAX);
-            done.told.said.insert(
-                Strategy::Cache,
-                Answer::not_here(format!(
-                    "its still events show {} drawings, and a cache names {STILLS_MAX}",
-                    stills.len()
-                )),
-            );
+            let why = "its still events show more drawings than a cache names";
+            done.told
+                .said
+                .insert(Strategy::Cache, Answer::not_here(why));
             None
         } else {
             for g in &stills {
@@ -7064,16 +7061,13 @@ pub fn left_out(game: &Game, request: &MapRequest, error: Option<&Bad>) -> Resul
             }
         })
         .collect();
-    if !request.decorative && !paintable.is_empty() {
-        could.push(report::Could {
-            strategy: Strategy::Decorative,
-            key: "decorative_events",
-            events: paintable,
-        });
-    }
     let loops = raw.scroll_type.to_i32() != 0;
     if !request.posed && !loops && game.map_pictures.is_empty() {
-        let stills = read_stills(game, request, baked.keys().copied().collect(), &[])?;
+        // Not the ones that go into the map already.
+        let painted = |n: &&Npc| request.decorative && paintable.contains(&events[n.event].id);
+        let taken = npcs.iter().filter(painted).map(|n| n.event);
+        let taken = taken.chain(baked.keys().copied()).collect();
+        let stills = read_stills(game, request, taken, &[])?;
         let nowhere = BTreeSet::new();
         let (stands, _) = crate::posed::select(
             &mut drawer,
@@ -7088,6 +7082,13 @@ pub fn left_out(game: &Game, request: &MapRequest, error: Option<&Bad>) -> Resul
                 events: stands.iter().map(|p| p.id).collect(),
             });
         }
+    }
+    if !request.decorative && !paintable.is_empty() {
+        could.push(report::Could {
+            strategy: Strategy::Decorative,
+            key: "decorative_events",
+            events: paintable,
+        });
     }
     if !request.lowers || request.reach.is_none() {
         could.push(report::Could {

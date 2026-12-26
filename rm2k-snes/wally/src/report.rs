@@ -25,6 +25,7 @@
 //! combination.
 
 use crate::background::panorama::Way;
+use serde::de::Error as _;
 use serde::{Deserialize, Serialize};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
@@ -312,7 +313,17 @@ pub struct Report {
     pub strategies_that_do_not_apply: Vec<Tried>,
     pub ways_out: Vec<WayOut>,
     /// Every event the rest names, by id, as RPG Maker's editor would.
+    #[serde(deserialize_with = "by_id")]
     pub events: BTreeMap<i32, String>,
+}
+
+/// A map by number out of JSON, whose keys are text: serde reads them as
+/// numbers on its own, but not under a `flatten`, which the converter's
+/// `LeftOut` has.
+fn by_id<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTreeMap<i32, String>, D::Error> {
+    let named = BTreeMap::<String, String>::deserialize(d)?;
+    let number = |(id, name): (String, String)| Ok((id.parse().map_err(D::Error::custom)?, name));
+    named.into_iter().map(number).collect()
 }
 
 /// What the map is.
@@ -739,6 +750,12 @@ impl Writer<'_> {
         if let Some(said) = said {
             return self.answered(strategy, said, entry);
         }
+        if let (Strategy::Cache, Some((drawings, most))) = (strategy, self.no_cache()) {
+            let why = format!(
+                "its still events show {drawings} different drawings, and a cache names {most}"
+            );
+            return (false, Tried { why, ..entry });
+        }
         if let Some(why) = self.skipped.get(&strategy) {
             return (
                 false,
@@ -896,10 +913,10 @@ impl Writer<'_> {
         let all: Vec<&Measured> = self.measured().map(|(_, m)| m).collect();
         type Kind = (&'static str, fn(&Tiles) -> usize);
         let kinds: [Kind; 4] = [
-            ("ground", |t| t.ground),
-            ("sprites", |t| t.sprites),
-            ("layer above the hero", |t| t.above),
-            ("panorama or shades", |t| t.behind),
+            ("its ground", |t| t.ground),
+            ("its sprites", |t| t.sprites),
+            ("its layer above the hero", |t| t.above),
+            ("its panorama or its shades", |t| t.behind),
         ];
         for (name, of) in kinds {
             // Against its own layouts, which are not every conversion's.
@@ -912,14 +929,14 @@ impl Writer<'_> {
             }
             let least = all.iter().min_by_key(|m| of(&m.takes)).expect("measured");
             let most = least.layouts.iter().map(of).max().unwrap_or(0);
-            let units = if name == "ground" {
+            let units = if name == "its ground" {
                 8 / least.ground_bits.max(1)
             } else {
                 1
             };
             out.push(format!(
-                "the {name} alone does not fit: it takes {} tiles at the least, of every way tried, and \
-                 no layout has more than {} for it. Making room elsewhere does not help",
+                "{name} alone cannot go in: {} tiles at the least, of every way tried, and no layout has \
+                 room for more than {}. Making room elsewhere does not help",
                 of(&least.takes) * units,
                 most * units
             ));
@@ -954,8 +971,8 @@ impl Writer<'_> {
                  with one was not worked out"
             ));
         }
-        out.extend(self.layers_asked(m));
         if let Some((_, plain)) = self.plain() {
+            out.extend(self.layers_asked(plain));
             let slots = plain.drawings.len();
             out.push(format!(
                 "with a slot for each drawing its sprites are {}: {slots} drawings of {SLOT_TILES} tiles \

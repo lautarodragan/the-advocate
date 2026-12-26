@@ -257,14 +257,25 @@ fn room(name: &str, written: &Value) -> String {
 /// thousand lines up the converter's log, since the build does not stop for
 /// it. None without the file.
 fn maps_left_out(degradations: &Path) -> Vec<String> {
-    let maps: Vec<LeftOut> = std::fs::read(degradations)
+    let said = std::fs::read(degradations)
         .ok()
         .and_then(|text| serde_json::from_slice::<Value>(&text).ok())
-        .and_then(|mut said| serde_json::from_value(said[left_out::KEY].take()).ok())
-        .unwrap_or_default();
-    if maps.is_empty() {
+        .map_or(Value::Null, |mut said| said[left_out::KEY].take());
+    if said.is_null() {
         return Vec::new();
     }
+    // The build wrote it a moment ago, so not reading it is a mistake of
+    // ours: said, since what it hides is a hole in the game.
+    let maps: Vec<LeftOut> = match serde_json::from_value(said) {
+        Ok(maps) => maps,
+        Err(e) => {
+            return vec![format!(
+                "WARNING: map(s) left out, and `{}` in {} cannot be read: {e}",
+                left_out::KEY,
+                degradations.display()
+            )]
+        }
+    };
     let mut out = vec![format!(
         "WARNING: {} map(s) left out, for lack of room in the console. What asks for it, every strategy \
          tried or not and why, and every way out: `{}` in {}",
@@ -308,25 +319,45 @@ fn suggestion(key: &str, maps: &Suggestion) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{maps_left_out, room, suggested, suggestion};
+    use super::{maps_left_out, room, suggested, suggestion, LeftOut};
+    use rm2k_snes_convert::left_out::Report;
     use serde_json::json;
 
-    /// What a build ends with about the maps it left out: theirs, and no
-    /// other loss; and nothing without the file.
+    /// What a build ends with about the maps it left out: a few lines each and
+    /// where the whole is, and no other loss; nothing without the file, or in
+    /// one that leaves none out; and one it cannot read is not kept quiet.
     #[test]
     fn the_maps_left_out_are_said_at_the_end() {
         let dir = std::env::temp_dir().join(format!("left-out-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("degradations.json");
         assert!(maps_left_out(&file).is_empty());
-        let losses = json!({"losses": [
-            {"map": 7, "kind": "veil-left-out", "text": "map 7: a veil"},
-            {"map": 9, "kind": "map-left-out", "text": "map 9: WARNING, it is left out: no room"},
-        ]});
-        std::fs::write(&file, losses.to_string()).unwrap();
+        let losses = json!([{"map": 7, "kind": "veil-left-out", "text": "map 7: a veil"}]);
+        std::fs::write(&file, json!({"losses": losses}).to_string()).unwrap();
+        assert!(maps_left_out(&file).is_empty());
+        let report = Report {
+            problem: vec!["its sprites alone cannot go in".to_string()],
+            events: [(12, "event 0012 \"Guard\" at (14, 7)".to_string())].into(),
+            ..Report::default()
+        };
+        let told = [LeftOut::new(9, "Attic", report)];
+        let said = json!({"losses": losses, "maps_left_out": told});
+        std::fs::write(&file, said.to_string()).unwrap();
         let said = maps_left_out(&file);
+        std::fs::write(&file, json!({"maps_left_out": [{"map": 9}]}).to_string()).unwrap();
+        let broken = maps_left_out(&file);
         std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(said, ["map 9: WARNING, it is left out: no room"]);
+        assert!(
+            said[0].starts_with("WARNING: 1 map(s) left out"),
+            "{said:?}"
+        );
+        assert!(said[0].ends_with("degradations.json"), "{said:?}");
+        assert!(
+            said[1].starts_with("Map 0009 \"Attic\" is left out"),
+            "{said:?}"
+        );
+        assert_eq!(said[2], "  problem: its sprites alone cannot go in");
+        assert!(broken[0].contains("cannot be read"), "{broken:?}");
     }
 
     /// A key nobody decided is one line, with its maps and how many events;

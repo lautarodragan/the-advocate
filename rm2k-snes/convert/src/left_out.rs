@@ -12,7 +12,8 @@ use crate::stage::Files;
 use rm2k_snes_mapdata::materials::GridWay;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use wally::report::{Report, Stats, Tried, WayOut, BOOK};
+pub use wally::report::Report;
+use wally::report::{Stats, Tried, WayOut, BOOK};
 
 /// The key of `degradations.json`.
 pub const KEY: &str = "maps_left_out";
@@ -247,5 +248,55 @@ pub fn pretty(value: &Value, indent: usize) -> String {
             format!("{{\n{}\n{end}}}", items.collect::<Vec<_>>().join(",\n"))
         }
         other => other.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rm2k_snes_mapdata::materials::{grid_ways, BEHIND_ROOM};
+    use serde_json::json;
+
+    /// A report read back is the one written: its events are under a
+    /// `flatten`, where serde does not read a number for a key on its own.
+    #[test]
+    fn a_report_reads_back_and_its_lists_of_events_are_a_line() {
+        let report = Report {
+            events: [(3, "event 0003 \"tree\" at (9, 5)".to_string())].into(),
+            sprites_asked_by: vec![wally::report::Asks {
+                what: "CharSet Folk".to_string(),
+                sprite_tiles: 16,
+                drawings: 1,
+                events: vec![3, 4],
+            }],
+            ..Report::default()
+        };
+        let told = LeftOut::new(9, "Attic", report);
+        assert_eq!(told.name, "Map 0009 \"Attic\"");
+        let text = pretty(&json!(told), 0);
+        assert!(text.contains("\"events\": [3, 4]"), "{text}");
+        assert_eq!(serde_json::from_str::<LeftOut>(&text).unwrap(), told);
+        // With no list of numbers it is serde's own.
+        let plain = json!({"a": [], "b": {}, "c": [{"d": "e"}], "f": null});
+        let read: Value = serde_json::from_str(&pretty(&plain, 0)).unwrap();
+        assert_eq!(read, plain);
+    }
+
+    /// A map whose blocks do not fit in WRAM says where its grid could go
+    /// and by how much each passes.
+    #[test]
+    fn a_table_of_blocks_too_big_says_by_how_much() {
+        let (cells, blocks) = (4356, 4000);
+        let ram = blocks * 17;
+        let ways = grid_ways(cells, blocks, ram);
+        let told = of_grid(Stats::default(), 561, blocks, BEHIND_ROOM / 17, &ways);
+        let tried: Vec<&str> = (told.strategies_tried.iter())
+            .map(|t| t.strategy.as_str())
+            .collect();
+        assert_eq!(tried, ["grid-of-two-bytes-a-cell", "grid-in-the-cartridge"]);
+        let over = format!("{} too many", ram - BEHIND_ROOM);
+        assert!(told.strategies_tried[1].why.ends_with(&over), "{told:#?}");
+        let not = &told.strategies_that_do_not_apply[0];
+        assert!(not.why.contains("the map has 4000"), "{not:?}");
     }
 }
