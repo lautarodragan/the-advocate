@@ -192,6 +192,27 @@ impl Way {
         }
     }
 
+    /// What it is, for the report of a map that does not fit.
+    pub fn what(self) -> &'static str {
+        match self {
+            Way::Hidden => "the map covers its panorama everywhere, which is not drawn",
+            Way::Baked => "the panorama is drawn into the ground",
+            Way::Mode3 => "the panorama in the layer above the hero, which the map leaves empty",
+            Way::Flattened => {
+                "what goes above the hero is drawn into the ground, and the panorama takes its layer"
+            }
+            Way::Mode1 => "the ground at 4 bits and the panorama at 2, in a layer of its own",
+            Way::Painted => "the panorama is the map's picture, a tile a cell",
+            Way::Black => "the panorama is not drawn: black where it would show",
+            Way::Veiled => "the panorama under a translucent picture over the whole screen",
+        }
+    }
+
+    /// Why a way that comes after the one that went was not tried.
+    pub const NOT_NEEDED: &'static str =
+        "another way converted before it was reached: whether this one leaves more room was not \
+         worked out";
+
     pub fn from_name(name: &str) -> Option<Way> {
         [
             Way::Hidden,

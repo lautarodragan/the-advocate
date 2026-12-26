@@ -208,14 +208,6 @@ pub fn shifted(frame: &Picture, (dx, dy): (i32, i32)) -> Picture {
 /// by index; `None` if a common event does it to "this event", which can
 /// be anyone that calls it.
 pub(crate) fn named(events: &[Event], common: &[(i32, Vec<i32>)]) -> Option<BTreeSet<usize>> {
-    let targets = |code: i32, params: &[i32]| -> Vec<i32> {
-        match code {
-            SET_EVENT_LOCATION | FLASH_SPRITE => params.iter().take(1).copied().collect(),
-            SWAP_EVENT_LOCATIONS => params.iter().take(2).copied().collect(),
-            SHOW_BATTLE_ANIMATION => params.get(1).copied().into_iter().collect(),
-            _ => Vec::new(),
-        }
-    };
     let by_id = |id: i32| events.iter().position(|e| e.id == id);
     let mut out = BTreeSet::new();
     for (k, event) in events.iter().enumerate() {
@@ -228,11 +220,7 @@ pub(crate) fn named(events: &[Event], common: &[(i32, Vec<i32>)]) -> Option<BTre
         }
     }
     for (code, params) in common {
-        let mut all = targets(*code, params);
-        if *code == MOVE_EVENT {
-            all.extend(params.first().copied());
-        }
-        for t in all {
+        for t in common_targets(*code, params) {
             if t == THIS_EVENT {
                 return None;
             }
@@ -241,6 +229,42 @@ pub(crate) fn named(events: &[Event], common: &[(i32, Vec<i32>)]) -> Option<BTre
     }
     Some(out)
 }
+
+/// The events a page's command moves or flashes.
+fn targets(code: i32, params: &[i32]) -> Vec<i32> {
+    match code {
+        SET_EVENT_LOCATION | FLASH_SPRITE => params.iter().take(1).copied().collect(),
+        SWAP_EVENT_LOCATIONS => params.iter().take(2).copied().collect(),
+        SHOW_BATTLE_ANIMATION => params.get(1).copied().into_iter().collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// And a common event's: its routes too, which no page scan has.
+fn common_targets(code: i32, params: &[i32]) -> Vec<i32> {
+    let mut all = targets(code, params);
+    if code == MOVE_EVENT {
+        all.extend(params.first().copied());
+    }
+    all
+}
+
+/// The common events that move or flash "this event", for which [`named`]
+/// has no answer.
+pub fn commons_that_name_anyone(commons: &Commons) -> Vec<i32> {
+    commons
+        .iter()
+        .filter(|(_, commands)| {
+            commands
+                .iter()
+                .any(|(code, params)| common_targets(*code, params).contains(&THIS_EVENT))
+        })
+        .map(|(id, _)| *id)
+        .collect()
+}
+
+/// Why none is drawn into the background where [`named`] has no answer.
+pub const NAMES_ANYONE: &str = "a common event moves or flashes \"this event\"";
 
 /// The rows that can be drawn into the background, and why each of the
 /// others is not, as `(why, RM2k ids)`.
@@ -254,7 +278,7 @@ pub fn select(
     let mut not: BTreeMap<&'static str, Vec<i32>> = BTreeMap::new();
     let Some(named) = named(events, wants.common) else {
         let ids = npcs.iter().map(|n| events[n.event].id).collect();
-        not.insert("a common event moves or flashes \"this event\"", ids);
+        not.insert(NAMES_ANYONE, ids);
         return Ok((out, not));
     };
     let mut past = Vec::new();

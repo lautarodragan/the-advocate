@@ -52,7 +52,7 @@
 //! those are baked.
 
 use crate::events::{
-    tile_name, translucent_name, unbaked, Event, LAYER_BELOW, LAYER_SAME, UPPER_BASE,
+    tile_name, translucent_name, unbaked, Event, Page, LAYER_BELOW, LAYER_SAME, UPPER_BASE,
 };
 use crate::fail::Result;
 use crate::pieces::LAYER_ABOVE;
@@ -243,160 +243,306 @@ fn inside_the_cell(frame: &Picture) -> bool {
     })
 }
 
+/// What keeps an event from being painted, each one the rule says no with: see
+/// [`considered`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Obstacle {
+    /// More than one page, or one with a condition.
+    Pages,
+    Commands,
+    Moves,
+    Named,
+    Walked,
+    /// Its tile is in the map already: see [`crate::baking`].
+    Baked,
+    Spins,
+    AnimatesAbove,
+    PastItsCell,
+    Passage,
+    TranslucentTile,
+    /// The request names a tile's made-up sheet for it.
+    NamedTile,
+    Layer,
+    Outside,
+    DrawsNothing,
+    NoSheet,
+}
+
+impl Obstacle {
+    /// What it is, said of the event.
+    pub fn text(self) -> &'static str {
+        match self {
+            Obstacle::Pages => "it has pages that come and go",
+            Obstacle::Commands => "it has commands",
+            Obstacle::Moves => "it moves",
+            Obstacle::Named => "a command names it",
+            Obstacle::Walked => "someone else's route moves it",
+            Obstacle::Baked => "its tile is in the map already",
+            Obstacle::Spins => "it spins",
+            Obstacle::AnimatesAbove => "it animates above the hero",
+            Obstacle::PastItsCell => "it is on the hero's layer and drawn past its cell",
+            Obstacle::Passage => "its tile gives its cell another passage",
+            Obstacle::TranslucentTile => "it is a translucent tile",
+            Obstacle::NamedTile => "its page is given a tile's sheet by name",
+            Obstacle::Layer => "its layer is none of RM2k's three",
+            Obstacle::Outside => "it stands outside the map",
+            Obstacle::DrawsNothing => "it draws nothing",
+            Obstacle::NoSheet => "its sheet is missing",
+        }
+    }
+}
+
+/// What to change of an event that `obstacles` keep from being painted, if an
+/// edit of its page is all it takes: not one that does something.
+pub fn edit(obstacles: &BTreeSet<Obstacle>) -> Option<String> {
+    let mut edits = Vec::new();
+    for obstacle in obstacles {
+        edits.push(match obstacle {
+            Obstacle::Pages => "leave them a single page without conditions, the one to be seen",
+            Obstacle::PastItsCell => {
+                "put their page's `layer` below or above the hero, who is then never sorted against them"
+            }
+            Obstacle::AnimatesAbove | Obstacle::Spins => "stop their `animation_type`",
+            _ => return None,
+        });
+    }
+    (!edits.is_empty()).then(|| edits.join(", and "))
+}
+
+/// What [`considered`] met on its way: it stops at the first, or goes on to
+/// say them all.
+struct Met {
+    all: bool,
+    obstacles: BTreeSet<Obstacle>,
+}
+
+impl Met {
+    /// Whether to stop there.
+    fn stops(&mut self, obstacle: Obstacle) -> bool {
+        self.obstacles.insert(obstacle);
+        !self.all
+    }
+}
+
 /// The events of the map that are decorative, in the order they are drawn:
 /// first by layer, then y, x and id, back to front.
 pub fn select(drawer: &mut Drawer, events: &[Event], wants: &Wants) -> Result<Vec<Decoration>> {
     let mut out = Vec::new();
-    let map = wants.map;
     for (number, event) in events.iter().enumerate() {
-        let [page] = event.pages.as_slice() else {
-            continue;
-        };
-        if !page.conditions.is_empty() || page.move_type != 0 || page.own_route {
-            continue;
+        out.extend(considered(drawer, number, event, wants, false)?.ok());
+    }
+    out.sort_by_key(|d| (d.layer, d.y, d.x, d.id));
+    Ok(out)
+}
+
+/// The event ready to paint, or what keeps it from it: the first thing, or
+/// with `all` every one, for whoever has to say it —a map that does not fit,
+/// [`crate::report`]—. The same rule either way: a condition added here is
+/// said there.
+pub fn considered(
+    drawer: &mut Drawer,
+    number: usize,
+    event: &Event,
+    wants: &Wants,
+    all: bool,
+) -> Result<std::result::Result<Decoration, BTreeSet<Obstacle>>> {
+    let mut met = Met {
+        all,
+        obstacles: BTreeSet::new(),
+    };
+    let one = matches!(event.pages.as_slice(), [page] if page.conditions.is_empty());
+    if !one && met.stops(Obstacle::Pages) {
+        return Ok(Err(met.obstacles));
+    }
+    if wants.named.contains(&event.id) && met.stops(Obstacle::Named) {
+        return Ok(Err(met.obstacles));
+    }
+    if !wants.dropped {
+        if wants.also_walk.contains(&number) && met.stops(Obstacle::Walked) {
+            return Ok(Err(met.obstacles));
         }
-        // One with commands keeps them, and only its looks are painted: see
-        // [`Decoration::pages`]. Only a translucent one, which as an object
-        // is drawn opaque —Vampires Dawn's Asgars Schloss, map 28, has two
-        // shadows that are doors too—; not one on the hero's layer, whose
-        // row is what blocks; and none whose commands could change what it
-        // looks like or where it stands.
-        let commands = !page.commands.is_empty();
-        if commands
-            && (!translucent_name(&page.name)
-                || page.layer == LAYER_SAME
-                || page.commands.iter().any(|(code, parameters)| {
-                    matches!(*code, ERASE_EVENT | CALL_EVENT)
-                        || names(*code, parameters).contains(&THIS_EVENT)
-                }))
+        if wants.baked.contains_key(&number) && met.stops(Obstacle::Baked) {
+            return Ok(Err(met.obstacles));
+        }
+    }
+    let mut looks = None;
+    for page in &event.pages {
+        looks = look(drawer, number, event, page, wants, &mut met)?;
+        if !met.obstacles.is_empty() && !all {
+            break;
+        }
+    }
+    Ok(match looks {
+        Some(decoration) if met.obstacles.is_empty() => Ok(decoration),
+        _ => Err(met.obstacles),
+    })
+}
+
+/// [`considered`], for one page of the event.
+fn look(
+    drawer: &mut Drawer,
+    number: usize,
+    event: &Event,
+    page: &Page,
+    wants: &Wants,
+    met: &mut Met,
+) -> Result<Option<Decoration>> {
+    let map = wants.map;
+    if (page.move_type != 0 || page.own_route) && met.stops(Obstacle::Moves) {
+        return Ok(None);
+    }
+    // One with commands keeps them, and only its looks are painted: see
+    // [`Decoration::pages`]. Only a translucent one, which as an object
+    // is drawn opaque —Vampires Dawn's Asgars Schloss, map 28, has two
+    // shadows that are doors too—; not one on the hero's layer, whose
+    // row is what blocks; and none whose commands could change what it
+    // looks like or where it stands.
+    let commands = !page.commands.is_empty();
+    if commands
+        && (!translucent_name(&page.name)
+            || page.layer == LAYER_SAME
+            || page.commands.iter().any(|(code, parameters)| {
+                matches!(*code, ERASE_EVENT | CALL_EVENT)
+                    || names(*code, parameters).contains(&THIS_EVENT)
+            }))
+        && met.stops(Obstacle::Commands)
+    {
+        return Ok(None);
+    }
+    // A page that draws nothing beside others that do: nothing more of it to
+    // look at.
+    if event.pages.len() > 1 && page.name.is_empty() && page.index <= 0 {
+        return Ok(None);
+    }
+    // Spin turns on its own; above the hero nothing animates, since the
+    // layer above has a single drawing.
+    let animates = matches!(page.animation, 1 | 3);
+    if page.animation == 5 && met.stops(Obstacle::Spins) {
+        return Ok(None);
+    }
+    if page.layer == LAYER_ABOVE && animates && met.stops(Obstacle::AnimatesAbove) {
+        return Ok(None);
+    }
+    if !matches!(page.layer, LAYER_BELOW | LAYER_SAME | LAYER_ABOVE) && met.stops(Obstacle::Layer) {
+        return Ok(None);
+    }
+    let at = event.y as i64 * map.width as i64 + event.x as i64;
+    if event.x < 0 || event.y < 0 || event.x as usize >= map.width || at >= map.lower.len() as i64 {
+        met.stops(Obstacle::Outside);
+        return Ok(None);
+    }
+    let at = at as usize;
+    // A tile: the made-up sheet of upper-layer tile `index`, which
+    // stands on its cell in pose 0. Not a translucent one: the port
+    // names no blended sheet for a tile.
+    if page.name.is_empty() {
+        if page.index <= 0 {
+            met.stops(Obstacle::DrawsNothing);
+            return Ok(None);
+        }
+        if page.translucent && met.stops(Obstacle::TranslucentTile) {
+            return Ok(None);
+        }
+        let Some(&flags) = map.flags.get((UPPER_BASE + page.index) as usize) else {
+            met.stops(Obstacle::NoSheet);
+            return Ok(None);
+        };
+        // Below the hero its passage is the cell's, unless the tile
+        // goes above him —`tile_passability`—: baked, that would be
+        // lost, so only one that lends the cell what it has is.
+        if page.layer == LAYER_BELOW
+            && flags & ABOVE == 0
+            && flags & ALL != cell(map.flags, map.lower[at], map.upper[at])
+            && met.stops(Obstacle::Passage)
         {
-            continue;
+            return Ok(None);
         }
-        // Spin turns on its own; above the hero nothing animates, since the
-        // layer above has a single drawing.
-        let animates = matches!(page.animation, 1 | 3);
-        if page.animation == 5 || (page.layer == LAYER_ABOVE && animates) {
-            continue;
-        }
-        if !matches!(page.layer, LAYER_BELOW | LAYER_SAME | LAYER_ABOVE) {
-            continue;
-        }
-        if wants.named.contains(&event.id)
-            || (!wants.dropped
-                && (wants.also_walk.contains(&number) || wants.baked.contains_key(&number)))
-        {
-            continue;
-        }
-        if event.x < 0 || event.y < 0 || event.x as usize >= map.width {
-            continue;
-        }
-        let at = event.y as usize * map.width + event.x as usize;
-        if at >= map.lower.len() {
-            continue;
-        }
-        // A tile: the made-up sheet of upper-layer tile `index`, which
-        // stands on its cell in pose 0. Not a translucent one: the port
-        // names no blended sheet for a tile.
-        if page.name.is_empty() {
-            if page.index <= 0 || page.translucent {
-                continue;
-            }
-            let Some(&flags) = map.flags.get((UPPER_BASE + page.index) as usize) else {
-                continue;
-            };
-            // Below the hero its passage is the cell's, unless the tile
-            // goes above him —`tile_passability`—: baked, that would be
-            // lost, so only one that lends the cell what it has is.
-            if page.layer == LAYER_BELOW
-                && flags & ABOVE == 0
-                && flags & ALL != cell(map.flags, map.lower[at], map.upper[at])
-            {
-                continue;
-            }
-            let name = tile_name(map.chipset, page.index);
-            let Some(sheet) = drawer.draw(&name)? else {
-                continue;
-            };
-            let frame = sheet.crop(0, 0, POSE_WIDTH as usize, POSE_HEIGHT as usize);
-            out.push(Decoration {
-                event: (!wants.dropped).then_some(number),
-                id: event.id,
-                x: event.x as i64,
-                y: event.y as i64,
-                layer: page.layer,
-                upper: page.layer == LAYER_ABOVE,
-                frames: vec![frame],
-                translucent: false,
-                sheet: format!("{}{}", crate::sprites::split::TILE_PREFIX, map.chipset),
-                dithered: None,
-                mask: false,
-                pages: false,
-                shade: false,
-            });
-            continue;
-        }
-        if page.name.starts_with(crate::sprites::split::TILE_PREFIX) {
-            continue;
-        }
-        // A mixed one too: painted, it is blended into every drawing of
-        // the layer's animation, which is what the console's math was for.
-        let translucent = translucent_name(&page.name);
-        let name = if translucent {
-            unbaked(&page.name)
-        } else {
-            page.name.as_str()
+        let name = tile_name(map.chipset, page.index);
+        let Some(sheet) = drawer.draw(&name)? else {
+            met.stops(Obstacle::NoSheet);
+            return Ok(None);
         };
-        let Some(sheet) = drawer.draw(name)? else {
-            continue;
-        };
-        let (ox, oy) = character_origin(page.index);
-        let row = page.pose / 3;
-        let dither_sheet = if translucent {
-            drawer.draw(&format!("{name}{DITHER_SUFFIX}"))?
-        } else {
-            None
-        };
-        let columns: Vec<i32> = if animates {
-            vec![0, 1, 2]
-        } else {
-            vec![page.pose % 3]
-        };
-        let cut = |sheet: &Picture| -> Vec<Picture> {
-            columns
-                .iter()
-                .map(|c| {
-                    sheet.crop(
-                        (ox + c * POSE_WIDTH) as i64,
-                        (oy + row * POSE_HEIGHT) as i64,
-                        POSE_WIDTH as usize,
-                        POSE_HEIGHT as usize,
-                    )
-                })
-                .collect()
-        };
-        let frames = cut(&sheet);
-        let dithered = dither_sheet.as_ref().map(cut);
-        if page.layer == LAYER_SAME && !frames.iter().all(inside_the_cell) {
-            continue;
-        }
-        out.push(Decoration {
+        let frame = sheet.crop(0, 0, POSE_WIDTH as usize, POSE_HEIGHT as usize);
+        return Ok(Some(Decoration {
             event: (!wants.dropped).then_some(number),
             id: event.id,
             x: event.x as i64,
             y: event.y as i64,
             layer: page.layer,
-            upper: page.layer == LAYER_ABOVE && !translucent,
-            frames,
-            translucent,
-            sheet: name.to_string(),
-            dithered,
+            upper: page.layer == LAYER_ABOVE,
+            frames: vec![frame],
+            translucent: false,
+            sheet: format!("{}{}", crate::sprites::split::TILE_PREFIX, map.chipset),
+            dithered: None,
             mask: false,
-            pages: commands,
-            shade: page.layer == LAYER_ABOVE && translucent,
-        });
+            pages: false,
+            shade: false,
+        }));
     }
-    out.sort_by_key(|d| (d.layer, d.y, d.x, d.id));
-    Ok(out)
+    if page.name.starts_with(crate::sprites::split::TILE_PREFIX) {
+        met.stops(Obstacle::NamedTile);
+        return Ok(None);
+    }
+    // A mixed one too: painted, it is blended into every drawing of
+    // the layer's animation, which is what the console's math was for.
+    let translucent = translucent_name(&page.name);
+    let name = if translucent {
+        unbaked(&page.name)
+    } else {
+        page.name.as_str()
+    };
+    let Some(sheet) = drawer.draw(name)? else {
+        met.stops(Obstacle::NoSheet);
+        return Ok(None);
+    };
+    let (ox, oy) = character_origin(page.index);
+    let row = page.pose / 3;
+    let dither_sheet = if translucent {
+        drawer.draw(&format!("{name}{DITHER_SUFFIX}"))?
+    } else {
+        None
+    };
+    let columns: Vec<i32> = if animates {
+        vec![0, 1, 2]
+    } else {
+        vec![page.pose % 3]
+    };
+    let cut = |sheet: &Picture| -> Vec<Picture> {
+        columns
+            .iter()
+            .map(|c| {
+                sheet.crop(
+                    (ox + c * POSE_WIDTH) as i64,
+                    (oy + row * POSE_HEIGHT) as i64,
+                    POSE_WIDTH as usize,
+                    POSE_HEIGHT as usize,
+                )
+            })
+            .collect()
+    };
+    let frames = cut(&sheet);
+    let dithered = dither_sheet.as_ref().map(cut);
+    if page.layer == LAYER_SAME
+        && !frames.iter().all(inside_the_cell)
+        && met.stops(Obstacle::PastItsCell)
+    {
+        return Ok(None);
+    }
+    Ok(Some(Decoration {
+        event: (!wants.dropped).then_some(number),
+        id: event.id,
+        x: event.x as i64,
+        y: event.y as i64,
+        layer: page.layer,
+        upper: page.layer == LAYER_ABOVE && !translucent,
+        frames,
+        translucent,
+        sheet: name.to_string(),
+        dithered,
+        mask: false,
+        pages: commands,
+        shade: page.layer == LAYER_ABOVE && translucent,
+    }))
 }
 
 /// `frame` painted on `picture` at the cell of `d`; with `drawn_only`, only

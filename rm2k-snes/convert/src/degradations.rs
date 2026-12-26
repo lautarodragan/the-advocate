@@ -21,6 +21,7 @@
 //! text, which the converter puts into one with [`Degradations::map`] and
 //! [`Degradations::cartridge`].
 
+use crate::left_out::LeftOut;
 use rm2k_project::outln;
 use rm2k_snes_events::answer::Compiled;
 use rm2k_snes_events::losses::{CommonRun, Entry, Where, LETTER_PLAIN};
@@ -37,6 +38,7 @@ pub struct Degradations {
     losses: Vec<Entry>,
     commons: BTreeMap<i32, CommonRun>,
     suggested: Suggestions,
+    left_out: Vec<LeftOut>,
 }
 
 /// The decisions the project has not taken that would give something back:
@@ -81,6 +83,12 @@ impl Degradations {
                 maps.insert(map, events.clone());
             }
         }
+    }
+
+    /// A map the console has no room for, with its report. Beside its loss,
+    /// a `map-left-out` like any other.
+    pub fn left_out(&mut self, told: LeftOut) {
+        self.left_out.push(told);
     }
 
     /// A loss of one map event, with its cell.
@@ -166,8 +174,15 @@ impl Degradations {
             answer["suggested"] = json!(self.suggested);
         }
         let path = dir.join(FILE);
-        std::fs::write(&path, serde_json::to_string_pretty(&answer).unwrap() + "\n")
-            .map_err(|e| crate::fail::io(&path, e))?;
+        let mut text = serde_json::to_string_pretty(&answer).unwrap();
+        // The maps' reports, only when there are, and last: whoever reads the
+        // file for its losses reads the one it always was.
+        if !self.left_out.is_empty() {
+            let told = crate::left_out::pretty(&json!(self.left_out), 2);
+            text.truncate(text.trim_end_matches("\n}").len());
+            text.push_str(&format!(",\n  \"{}\": {told}\n}}", crate::left_out::KEY));
+        }
+        std::fs::write(&path, text + "\n").map_err(|e| crate::fail::io(&path, e))?;
         outln!(
             "  degradations: {} in {} kind(s), in {FILE}",
             self.losses.len(),

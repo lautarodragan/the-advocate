@@ -13,6 +13,7 @@ use crate::fail::{Result, Stop};
 use crate::font::FontChoice;
 use crate::fullscreen;
 use crate::game::{Command, Game, GameMap};
+use crate::left_out::LeftOut;
 use crate::maps::{self, Cartridge, MapInfo, PageRecord};
 use crate::options::{case_map, Options};
 use crate::pictures;
@@ -37,6 +38,7 @@ use rm2k_snes_events::registry::PictureKey;
 use rm2k_snes_events::request::{MapPlane, Picture, Place};
 use rm2k_snes_events::route;
 use rm2k_snes_mapdata::{engine, record, request, vram};
+use wally::report::Report;
 
 /// What fits in the title's VRAM: the image's 8bpp tiles (32 words each)
 /// below `TITLE_MENU_MAP` ($4400) and the menu's 4bpp ones (16 words) from
@@ -1045,13 +1047,21 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
     let theirs = answers.split_off(prepared.len());
     let mut drawn: BTreeMap<usize, Vec<variants::Drawn>> = BTreeMap::new();
     // The maps that do not fit with one of their ChipSets, by their place.
-    let mut unfit: BTreeMap<usize, Stop> = BTreeMap::new();
+    let mut unfit: BTreeMap<usize, (Stop, Option<Report>)> = BTreeMap::new();
     for ((k, chipset, draws, _), written) in asked.iter().zip(&theirs) {
         match variants::drawn(written, *chipset, *draws) {
             Ok(d) => drawn.entry(*k).or_default().push(d),
             Err(e) if e.does_not_fit => {
                 let line = format!("with ChipSet {chipset}, {}", e.message);
-                unfit.entry(*k).or_insert_with(|| Stop::unfit(line));
+                let mut told = crate::left_out::read(written)?;
+                if let Some(told) = &mut told {
+                    let swapped = format!(
+                        "it is ChipSet {chipset}, which a page of it swaps in, that does not fit: what \
+                         follows is of the map drawn with it"
+                    );
+                    told.problem.insert(0, swapped);
+                }
+                unfit.entry(*k).or_insert_with(|| (Stop::unfit(line), told));
             }
             Err(e) => return Err(e.in_map(prepared[*k].map.id)),
         }
@@ -1061,11 +1071,17 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
     // Every map that stops here is said, not only the first, as Wally's:
     // see `maps::every_map_that_stops`.
     let mut stops: Vec<Result<()>> = Vec::new();
-    let mut left_out: Vec<(i32, String)> = Vec::new();
+    let mut left_out: Vec<(i32, String, Report)> = Vec::new();
     for (k, (p, written)) in prepared.into_iter().zip(answers).enumerate() {
         let id = p.map.id;
+        let stats = maps::stats(&game, &p.map);
+        let mut told = crate::left_out::read(&written)?;
         let done = match maps::map_info(&game, p, written) {
-            Ok(_) if unfit.contains_key(&k) => Err(unfit.remove(&k).expect("just asked")),
+            Ok(_) if unfit.contains_key(&k) => {
+                let (stop, of_the_other) = unfit.remove(&k).expect("just asked");
+                told = of_the_other;
+                Err(stop)
+            }
             done => done,
         };
         let mut info = match done {
@@ -1073,7 +1089,8 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
             Err(e) if e.does_not_fit => {
                 let named = format!("map {id}: ");
                 let why = e.message.strip_prefix(&named).unwrap_or(&e.message);
-                left_out.push((id, why.to_string()));
+                let told = told.unwrap_or_else(|| crate::left_out::of_words(stats, id, why));
+                left_out.push((id, why.to_string(), told));
                 continue;
             }
             Err(e) => {
@@ -1127,11 +1144,15 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
         let ram = m.blocks.len() + m.block_pass.len() + m.block_shade.len();
         let blocks = m.blocks.len() / rm2k_snes_mapdata::materials::BLOCK_BYTES;
         if rm2k_snes_mapdata::materials::cell_bytes(m.cells.len() / 2, blocks, ram).is_some()
-            || ram <= rm2k_snes_mapdata::materials::BEHIND_ROOM
+            || rm2k_snes_mapdata::materials::fits_without_its_grid(ram)
         {
             return true;
         }
         let (width, height) = (m.map.width, m.map.height);
+        let ways = rm2k_snes_mapdata::materials::grid_ways(m.cells.len() / 2, blocks, ram);
+        // What each block takes there is the same for all of them.
+        let most = rm2k_snes_mapdata::materials::BEHIND_ROOM / (ram / blocks.max(1)).max(1);
+        let stats = maps::stats(&game, &m.map);
         left_out.push((
             m.id,
             format!(
@@ -1139,11 +1160,13 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
                  {blocks} blocks does not fit there even with the grid in the cartridge; see \
                  `cell_bytes` in rm2k-snes-mapdata"
             ),
+            crate::left_out::of_grid(stats, m.id, blocks, most, &ways),
         ));
         false
     });
-    left_out.sort();
-    for (id, why) in &left_out {
+    left_out.sort_by_key(|(id, ..)| *id);
+    for (id, why, told) in left_out {
+        let id = &id;
         if *id == order[start_index] || (!cases.is_empty() && test_maps.contains(id)) {
             let what = if *id == order[start_index] {
                 "is where the ROM boots"
@@ -1155,6 +1178,11 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
         let line = format!("  map {id}: WARNING, it is left out: {why}");
         outln!("{line}");
         degradations.map(*id as i64, "map-left-out", &line, &[]);
+        let told = LeftOut::new(*id, game.tree.name(*id), told);
+        for line in told.text() {
+            outln!("{line}");
+        }
+        degradations.left_out(told);
     }
     let boot_map = order[start_index];
     let order: Vec<i32> = infos.iter().map(|m| m.id).collect();

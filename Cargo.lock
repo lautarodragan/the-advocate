@@ -25,6 +25,7 @@ dependencies = [
  "flate2",
  "rm2k-project",
  "rm2k-snes-cartridge",
+ "rm2k-snes-convert",
  "rm2k-snes-mapdata",
  "rm2k-snes-patches",
  "serde_json",

@@ -9,6 +9,7 @@ use crate::background::{Converted, Run};
 use crate::fail::{Bad, Result};
 use crate::game::Game;
 use crate::map_pictures::MapPicture;
+use crate::report::Strategy;
 use crate::request::{LandedPanorama, LayersRequest, UnderTheVeil};
 use crate::stage::Files;
 use ditto::schema::Chipset;
@@ -1439,10 +1440,19 @@ fn fused_first(game: &Game, request: &LayersRequest, why: Bad) -> Result<(Drawn,
             drawn.fused_first = true;
             Ok((drawn, done))
         }
-        Ok(_) => Err(why),
-        Err(again) => Err(Bad::does_not_fit(format!(
-            "{why}; fused to {FUSE_FIRST} tiles, {again}"
-        ))),
+        Ok(_) => Err(why.having_tried(
+            Strategy::Fused.slug(),
+            "it is not its tiles it has too many of: none could be fused",
+        )),
+        Err(again) => {
+            let mut both =
+                Bad::does_not_fit(format!("{why}; fused to {FUSE_FIRST} tiles, {again}"));
+            both.tried = why.tried;
+            Err(both.having_tried(
+                Strategy::Fused.slug(),
+                format!("fused to {FUSE_FIRST} tiles, {again}"),
+            ))
+        }
     }
 }
 
@@ -1713,18 +1723,34 @@ fn convert_ways(drawn: &Drawn, request: &LayersRequest) -> Result<Converted> {
         .map_err(|e| e.to_string())
     };
     if let Some(way) = budget.way {
-        return attempt(way).map_err(|why| {
-            Bad::new(format!(
-                "map {}: its panorama can't go {}: {why}",
-                request.map,
-                way.name()
-            ))
-        });
+        return attempt(way)
+            .map(|done| Converted {
+                skipped: vec![(
+                    Way::Black,
+                    format!(
+                        "the project asks for {}, and nothing else is tried",
+                        way.name()
+                    ),
+                )],
+                ..done
+            })
+            .map_err(|why| {
+                Bad::new(format!(
+                    "map {}: its panorama can't go {}: {why}",
+                    request.map,
+                    way.name()
+                ))
+            });
     }
     if !shows(&drawn.layers) {
         return attempt(Way::Hidden).map_err(Bad::does_not_fit);
     }
     let mut tried = Vec::new();
+    // The ones left out from the start, each with why, for the report of a
+    // map that does not fit: the ones after the way that goes are added at
+    // the end.
+    let mut skipped: Vec<(Way, String)> = Vec::new();
+    let mut skip = |way: Way, why: &str| skipped.push((way, why.to_string()));
     let mut order = Vec::new();
     // Baked, what goes in front of the hero would be BG1's at priority 1,
     // which is in front of the message window too.
@@ -1737,14 +1763,36 @@ fn convert_ways(drawn: &Drawn, request: &LayersRequest) -> Result<Converted> {
     // over black, and not over a baked one: see `draw_converted`.
     if (still(drawn, p) || (p.flat() && budget.veil.is_none())) && drawn.front.is_none() {
         order.push(Way::Baked);
+    } else {
+        skip(
+            Way::Baked,
+            "the panorama moves against the map, or a picture stands before it",
+        );
     }
     // Painted, if the project asks for it and the panorama is the map: before
     // the ways that group its cells, and after baked, whose 8 bits keep more
     // colours.
-    if budget.painted && paintable(drawn, p) {
+    if !budget.painted {
+        skip(Way::Painted, "the project does not ask for it here");
+    } else if paintable(drawn, p) {
         order.push(Way::Painted);
+    } else {
+        skip(
+            Way::Painted,
+            "the ChipSet draws on the map, or the panorama moves against it",
+        );
     }
-    if !draws_above(&drawn.layers) {
+    let above = draws_above(&drawn.layers);
+    if above {
+        skip(
+            Way::Mode3,
+            "the map draws tiles above the hero, in the layer the panorama would take",
+        );
+    }
+    if !above {
+        for way in [Way::Flattened, Way::Mode1] {
+            skip(way, "the map draws nothing above the hero to make room for");
+        }
         order.push(Way::Mode3);
     } else if order.is_empty() {
         // Flattened first, kept only if it puts little on the wrong side of
@@ -1753,6 +1801,9 @@ fn convert_ways(drawn: &Drawn, request: &LayersRequest) -> Result<Converted> {
         match attempt(Way::Flattened) {
             Ok(mut done) if done.above_lost <= ABOVE_LOST_MAX => {
                 done.tried = tried;
+                skip(Way::Mode1, Way::NOT_NEEDED);
+                skip(Way::Black, Way::NOT_NEEDED);
+                done.skipped = skipped;
                 return Ok(done);
             }
             Ok(done) => {
@@ -1770,17 +1821,32 @@ fn convert_ways(drawn: &Drawn, request: &LayersRequest) -> Result<Converted> {
     } else {
         order.extend([Way::Flattened, Way::Mode1]);
     }
-    for way in order {
+    for (k, &way) in order.iter().enumerate() {
         match attempt(way) {
             Ok(mut done) => {
                 done.tried = tried;
+                let after = order[k + 1..].iter().copied().chain([Way::Black]);
+                skipped.extend(after.map(|w| (w, Way::NOT_NEEDED.to_string())));
+                done.skipped = skipped;
                 return Ok(done);
             }
             Err(why) => tried.push(format!("{}: {why}", way.name())),
         }
     }
-    let mut done = attempt(Way::Black).map_err(Bad::does_not_fit)?;
+    let mut done = match attempt(Way::Black) {
+        Ok(done) => done,
+        Err(why) => {
+            tried.push(format!("{}: {why}", Way::Black.name()));
+            let tried = tried.iter().filter_map(|t| t.split_once(": "));
+            return Err(
+                tried.fold(Bad::does_not_fit(why.clone()), |bad, (way, why)| {
+                    bad.having_tried(format!("panorama-{way}"), why)
+                }),
+            );
+        }
+    };
     done.tried = tried;
+    done.skipped = skipped;
     Ok(done)
 }
 

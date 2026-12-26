@@ -15,6 +15,7 @@ use clap::{Arg, ArgAction, ArgMatches, Command};
 use rm2k_project::cache::{self, Eviction};
 use rm2k_project::environment::{arguments, Environment};
 use rm2k_project::Project;
+use rm2k_snes_convert::left_out::{self, LeftOut};
 use serde_json::Value;
 
 pub fn command() -> Command {
@@ -184,7 +185,7 @@ pub fn run(matches: &ArgMatches) -> Result<(), String> {
         println!("{}", room(name, &written));
         let degradations = cartridges.rom_of(name)?.with_file_name("degradations.json");
         for line in maps_left_out(&degradations) {
-            println!("{name}: {line}");
+            println!("{line}");
         }
         for (key, maps) in suggested(&degradations) {
             let all: &mut Suggestion = undecided.entry(key).or_default();
@@ -251,24 +252,28 @@ fn room(name: &str, written: &Value) -> String {
 }
 
 /// The maps the cartridge goes without because the console has no room for
-/// them, a line each, from the `degradations.json` beside its ROM: whoever
-/// builds has to see that here and not a thousand lines up the converter's
-/// log, since the build does not stop for it. None without the file.
+/// them, a few lines each, from the `degradations.json` beside its ROM, and
+/// where the whole of it is: whoever builds has to see that here and not a
+/// thousand lines up the converter's log, since the build does not stop for
+/// it. None without the file.
 fn maps_left_out(degradations: &Path) -> Vec<String> {
-    let Some(said) = std::fs::read(degradations)
+    let maps: Vec<LeftOut> = std::fs::read(degradations)
         .ok()
         .and_then(|text| serde_json::from_slice::<Value>(&text).ok())
-    else {
+        .and_then(|mut said| serde_json::from_value(said[left_out::KEY].take()).ok())
+        .unwrap_or_default();
+    if maps.is_empty() {
         return Vec::new();
-    };
-    let losses = said["losses"].as_array();
-    losses
-        .into_iter()
-        .flatten()
-        .filter(|loss| loss["kind"] == "map-left-out")
-        .filter_map(|loss| loss["text"].as_str())
-        .map(|text| text.trim().to_string())
-        .collect()
+    }
+    let mut out = vec![format!(
+        "WARNING: {} map(s) left out, for lack of room in the console. What asks for it, every strategy \
+         tried or not and why, and every way out: `{}` in {}",
+        maps.len(),
+        left_out::KEY,
+        degradations.display()
+    )];
+    out.extend(maps.iter().flat_map(LeftOut::summary));
+    out
 }
 
 /// The still events each map would have back in their own colours.

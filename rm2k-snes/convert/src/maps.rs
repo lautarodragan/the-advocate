@@ -1754,6 +1754,21 @@ pub fn panorama_names(panorama: Option<&answer::Panorama>) -> Vec<Carried> {
     out
 }
 
+/// What `map` is, for the report of one that fits the VRAM and is left out
+/// for something else: see [`crate::left_out`].
+pub fn stats(game: &Game, map: &GameMap) -> wally::report::Stats {
+    let left_out = game.dropped.get(&map.id).map_or(0, |d| d.len());
+    wally::report::Stats {
+        width: map.width as i32,
+        height: map.height as i32,
+        loops: map.scroll_type != 0,
+        events: map.events.len() + left_out,
+        events_left_out_for_ram: left_out,
+        open_cell: (map.width as i32 / 2, map.height as i32 / 2),
+        ..wally::report::Stats::default()
+    }
+}
+
 /// What Wally answered of a map, read: its binaries stay in `written`, by
 /// the names the answer gives them. Or that the map does not fit.
 pub fn wally_answer(written: &stage::Files) -> Result<answer::Answer> {

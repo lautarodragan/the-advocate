@@ -41,6 +41,7 @@ mod fullscreen;
 mod game;
 mod images;
 mod landed;
+pub mod left_out;
 mod letters;
 mod map_pictures;
 mod maps;
