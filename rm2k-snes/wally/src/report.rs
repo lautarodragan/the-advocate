@@ -622,8 +622,7 @@ fn names_text(past: &PastACache) -> String {
     let more = match names - shown {
         0 => String::new(),
         n => format!(
-            ", {shown} for the drawings they show and {n} for the other poses of the characters a route turns, \
-             all of whose twelve it names (events {})",
+            ", {shown} for the drawings they show and {n} for the other poses a route can turn some to (events {})",
             ids(past.turners.keys().copied())
         ),
     };
@@ -1327,7 +1326,7 @@ impl Writer<'_> {
                     how: format!(
                         "in {file}, have some of its still events draw what others do, or nothing: the same \
                          character, pose and direction is one drawing, whoever shows it; or take out the \
-                         routes that turn some, for whose characters it names all twelve poses. `edits`, \
+                         routes that turn some, whose other facings it names too. `edits`, \
                          the ones that save the most for each event; what each asks for, in \
                          `cache_names_asked_by`"
                     ),
@@ -1335,7 +1334,7 @@ impl Writer<'_> {
                     gives: format!(
                         "the cache, which has {} names and is asked for {}, is tried then. {unknown}",
                         past.most,
-                        past.names.len()
+                        past.needed()
                     ),
                     explained_in: page(Strategy::Cache.page()),
                 });

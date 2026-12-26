@@ -34,6 +34,10 @@ pub struct Maps {
 pub struct Map {
     /// Its RM2k number, and its name in the map tree.
     pub id: i64,
+    /// The RM2k number the game knows it by, if it is not `id`: a map that
+    /// goes twice, by a switch —`by_switch.rs` in rm2k-snes-convert—.
+    #[serde(default)]
+    pub is: Option<i64>,
     pub name: String,
     /// The background's tilemap, in 8x8 cells: `[width, height]`.
     pub tilemap: [i64; 2],

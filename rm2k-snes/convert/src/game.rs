@@ -55,6 +55,15 @@ impl OnMaps {
         })
     }
 
+    /// The same, and a map's other side where the map is: see
+    /// [`crate::by_switch`].
+    fn on_both(mut self, sides: &crate::by_switch::Sides) -> OnMaps {
+        if let OnMaps::Only(maps) = &mut self {
+            *maps = sides.both(std::mem::take(maps));
+        }
+        self
+    }
+
     /// Whether map `id` takes it.
     pub fn on(&self, id: i32) -> bool {
         match self {
@@ -465,6 +474,8 @@ pub struct Game {
     pub rtp_dir: Option<PathBuf>,
     /// The dump the data is read from.
     pub dump: PathBuf,
+    /// The maps it has once for each side of a switch.
+    pub sides: crate::by_switch::Sides,
     pub db: Database,
     pub tree: Tree,
     pub translucent: Translucent,
@@ -722,15 +733,24 @@ impl Game {
 
     /// The game in `game_dir`, for a cartridge that boots on map `boot`.
     /// The portraits of the maps of `as_faces` are the messages' faces: see
-    /// `message_frames/portraits.rs`.
+    /// `message_frames/portraits.rs`. `maps` are the cartridge's, of which the
+    /// project's `[[maps.by_switch]]` ask for both sides, but for those of
+    /// `whole`.
     pub fn read(
         game_dir: &Path,
         project: &Project,
         boot: i32,
+        maps: &[i32],
         as_faces: &BTreeSet<i32>,
+        whole: &BTreeSet<i32>,
     ) -> Result<Game> {
         let dump_path = dump_dir(game_dir, project)?;
         let this_game = dump_path == project.data()?;
+        let into = project.build().join("start");
+        let mut by_switch = crate::by_switch::Asked::read(project)?;
+        by_switch.0.retain(|map, _| !whole.contains(map));
+        let sides = crate::by_switch::split(&dump_path, &by_switch, maps, &into)?;
+        let dump_path = sides.dump.clone();
         // `[debug] start`, when the cartridge boots on its map, goes in a
         // dump of its own, which every stage is handed from here on: see
         // `start::with_start`. Only over the project's own dump: another
@@ -745,7 +765,6 @@ impl Game {
             Err(_) => Vec::new(),
             Ok(_) => project.strings(&["graphics", "not_message_frames"])?,
         };
-        let into = project.build().join("start");
         let (dump_path, frames) = crate::message_frames::find(
             &dump_path,
             game_dir,
@@ -785,8 +804,8 @@ impl Game {
             text_ink: false,
             inks: inks(project)?,
             window_backgrounds: project.window_backgrounds()?,
-            decorative: OnMaps::read(project, &["graphics", "decorative_events"])?,
-            posed: baked_events(project)?,
+            decorative: OnMaps::read(project, &["graphics", "decorative_events"])?.on_both(&sides),
+            posed: baked_events(project)?.on_both(&sides),
             posed_undecided: project.value(&["graphics", "baked_events"]).is_err(),
             posed_over_panoramas_undecided: project
                 .value(&["graphics", "baked_events_over_panoramas"])
@@ -794,11 +813,20 @@ impl Game {
             posed_over_panoramas: OnMaps::read(
                 project,
                 &["graphics", "baked_events_over_panoramas"],
-            )?,
+            )?
+            .on_both(&sides),
             nudge: nudge(project)?,
-            veil_over_mode1: veil_over_mode1(project)?,
-            four_bit_ground: four_bit_ground(project)?,
-            left_out_pictures: left_out_pictures(project)?,
+            veil_over_mode1: sides.both(veil_over_mode1(project)?),
+            four_bit_ground: sides.both(four_bit_ground(project)?),
+            left_out_pictures: {
+                let mut out = left_out_pictures(project)?;
+                for (&id, side) in &sides.on {
+                    if let Some(theirs) = out.get(&side.of).cloned() {
+                        out.insert(id, theirs);
+                    }
+                }
+                out
+            },
             veil_dither: veil_dither(project)?,
             panorama_dither: panorama_dither(project)?,
             layer_under_coloured_text: layer_under_coloured_text(project)?.0,
@@ -811,10 +839,10 @@ impl Game {
                 Err(_) => false,
                 Ok(_) => project.boolean(&["graphics", "painted_maps"])?,
             },
-            painted_events: OnMaps::read(project, &["graphics", "painted_events"])?,
+            painted_events: OnMaps::read(project, &["graphics", "painted_events"])?.on_both(&sides),
             timer_min_colors: timer_min_colors(project)?,
             hud: hud(project)?,
-            hud_never_in: hud_never_in(project)?,
+            hud_never_in: sides.both(hud_never_in(project)?),
             unreachable_above_below: match project.value(&["graphics", "unreachable_above_below"]) {
                 Err(_) => false,
                 Ok(_) => project.boolean(&["graphics", "unreachable_above_below"])?,
@@ -824,6 +852,7 @@ impl Game {
             trimmed: Vec::new(),
             walls: BTreeMap::new(),
             boxed_exits: BTreeMap::new(),
+            sides,
         })
     }
 

@@ -232,6 +232,7 @@ pub fn map_record(m: &MapInfo, access: u8, bush_window: bool) -> Result<request:
     let events = &m.map.events;
     Ok(request::Map {
         id: m.id.into(),
+        is: None,
         name: m.name.clone(),
         access,
         bush_window,

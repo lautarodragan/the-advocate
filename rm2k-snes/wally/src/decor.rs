@@ -189,9 +189,53 @@ pub struct Decoration {
     /// and blended by the colour math, never painted into the map. See the
     /// module's top, and `runtime/shade.s` in the-advocate.
     pub shade: bool,
+    /// The part above its cell of one on the hero's layer: see
+    /// [`Decoration::apart`].
+    pub head: bool,
 }
 
 impl Decoration {
+    /// Back to front, as RM2k draws them: by layer, then y, x and id. What
+    /// sticks up of one with the hero goes under those above him.
+    pub fn order(&self) -> (i32, bool, i64, i64, i32) {
+        (self.layer, !self.head, self.y, self.x, self.id)
+    }
+
+    /// One on the hero's layer whose drawing sticks out of its cell, in two:
+    /// the rows of its cell, with the hero, and the ones above, over him.
+    /// Whoever stands above it goes behind it and whoever stands below, before
+    /// it, as in RM2k; what is not the same is somebody beside it, whose head
+    /// goes under the few pixels it takes of the next cell. So only one that
+    /// nothing else would draw goes in like that: see [`Wants::dropped`].
+    fn apart(self) -> Vec<Decoration> {
+        let cell = -OFFSET_Y as usize;
+        let rows = |rows: std::ops::Range<usize>| -> Vec<Picture> {
+            let only = |f: &Picture| {
+                let mut f = f.clone();
+                for (y, row) in f.rgba.chunks_exact_mut(4 * f.width).enumerate() {
+                    if !rows.contains(&y) {
+                        row.fill(0);
+                    }
+                }
+                f
+            };
+            self.frames.iter().map(only).collect()
+        };
+        let (above, below) = (rows(0..cell), rows(cell..POSE_HEIGHT as usize));
+        let head = Decoration {
+            layer: LAYER_ABOVE,
+            upper: true,
+            head: true,
+            frames: above,
+            ..self.clone()
+        };
+        let feet = Decoration {
+            frames: below,
+            ..self
+        };
+        vec![feet, head]
+    }
+
     /// Whether it closes its cell to the hero and to everybody else: an
     /// event on the hero's layer does.
     pub fn blocks(&self) -> bool {
@@ -229,6 +273,9 @@ pub struct Wants<'a> {
     /// Whether `events` are the ones the console's RAM left out, whose
     /// indices are the whole map's and not the table's.
     pub dropped: bool,
+    /// Whether one of those on the hero's layer that sticks out of its cell
+    /// goes in two: see [`Decoration::apart`].
+    pub apart: bool,
 }
 
 /// Whether every pixel a pose draws is inside the 16x16 of its cell.
@@ -329,9 +376,16 @@ impl Met {
 pub fn select(drawer: &mut Drawer, events: &[Event], wants: &Wants) -> Result<Vec<Decoration>> {
     let mut out = Vec::new();
     for (number, event) in events.iter().enumerate() {
-        out.extend(considered(drawer, number, event, wants, false)?.ok());
+        let Ok(d) = considered(drawer, number, event, wants, false)? else {
+            continue;
+        };
+        if d.layer == LAYER_SAME && !d.frames.iter().all(inside_the_cell) {
+            out.extend(d.apart());
+        } else {
+            out.push(d);
+        }
     }
-    out.sort_by_key(|d| (d.layer, d.y, d.x, d.id));
+    out.sort_by_key(Decoration::order);
     Ok(out)
 }
 
@@ -477,6 +531,7 @@ fn look(
             mask: false,
             pages: false,
             shade: false,
+            head: false,
         }));
     }
     if page.name.starts_with(crate::sprites::split::TILE_PREFIX) {
@@ -522,7 +577,12 @@ fn look(
     };
     let frames = cut(&sheet);
     let dithered = dither_sheet.as_ref().map(cut);
+    // One nothing else would draw goes in two: see [`Decoration::apart`]. Not
+    // one that animates, which the layer above does not, nor a translucent
+    // one, which it blends with what it has and not with who goes behind.
+    let apart = wants.dropped && wants.apart && !animates && !translucent;
     if page.layer == LAYER_SAME
+        && !apart
         && !frames.iter().all(inside_the_cell)
         && met.stops(Obstacle::PastItsCell)
     {
@@ -542,6 +602,7 @@ fn look(
         mask: false,
         pages: commands,
         shade: page.layer == LAYER_ABOVE && translucent,
+        head: false,
     }))
 }
 

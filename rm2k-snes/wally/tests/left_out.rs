@@ -497,8 +497,8 @@ fn a_map_that_swaps_its_chipset_draws_no_still_event_into_its_ground() {
 }
 
 /// A map whose still events show more drawings than a cache can name has none,
-/// and says so with who asks for them: a character a route turns asks for its
-/// twelve poses.
+/// and says so with who asks for them: a character a route turns asks for the
+/// four facings of its column and of the middle one, where a route starts.
 #[test]
 fn one_with_too_many_drawings_for_a_cache_says_how_many_and_whose() {
     let dir = scratch("names");
@@ -507,15 +507,21 @@ fn one_with_too_many_drawings_for_a_cache_says_how_many_and_whose() {
     let mut map: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     // 96 drawings, a pose of each of the eight characters of three CharSets
     // in the four directions, and an event that turns the first of each of
-    // three characters.
+    // nine characters, drawn with the left column.
     let sheets = ["Folk", "Folk2", "Folk3"];
     for name in &sheets[1..] {
         let from = dir.join("game/CharSet/Folk.png");
         std::fs::copy(from, dir.join(format!("game/CharSet/{name}.png"))).unwrap();
     }
+    let turned: Vec<i32> = (0..9).map(|character| 4 * character).collect();
     let events: Vec<Value> = (0..96)
         .map(|k| {
             let mut page = page(1, k / 4 % 8, k % 4, 0);
+            if turned.contains(&k) {
+                // A fixed graphic: any other stands in the middle column.
+                page["character_pattern"] = json!(0);
+                page["animation_type"] = json!(4);
+            }
             page["character_name"] = json!(sheets[k as usize / 32]);
             // Never a drawing alone, or it would be painted.
             page["event_commands"] =
@@ -525,8 +531,7 @@ fn one_with_too_many_drawings_for_a_cache_says_how_many_and_whose() {
         .collect();
     map["events"] = json!(events);
     std::fs::write(&path, map.to_string()).unwrap();
-    // The scan's: event 1 turns events 1, 5, 9, 13 and 17, five characters.
-    let turned = [0, 4, 8, 12, 16];
+    // The scan's: event 1 turns those nine, itself among them.
     let pages = json!([{"event": 0, "page": 1, "trigger": 0, "compiles": true, "turns": false,
                         "own_route": false, "route_targets": turned, "route_turns": turned,
                         "route_graphics": []}]);
@@ -534,26 +539,25 @@ fn one_with_too_many_drawings_for_a_cache_says_how_many_and_whose() {
     let why = &not_tried(&report, "slot-cache").why;
     assert_eq!(
         why,
-        "its still events ask it for 136 names, 96 for the drawings they show and 40 for the other poses \
-         of the characters a route turns, all of whose twelve it names (events 1, 5, 9, 13, 17), and \
-         there are 128"
+        "its still events ask it for 132 names, 96 for the drawings they show and 36 for the other poses \
+         a route can turn some to (events 1, 5, 9, 13, 17, 21, 25, 29, 33), and there are 128"
     );
     assert!(
         report.problem[1].contains("did not qualify for a cache"),
         "{report:#?}"
     );
-    let way = |w: &&wally::report::WayOut| w.what.contains("at least 8 still drawings fewer");
+    let way = |w: &&wally::report::WayOut| w.what.contains("at least 4 still drawings fewer");
     let way = report.ways_out.iter().find(way).expect("the way out");
     // The cheapest, and enough: one event not turned.
     assert_eq!(
         way.edits,
         [
-            "stop turning event 1, and what the pages draw stays: 8 names fewer, of CharSet Folk. What turns \
+            "stop turning event 1, and what the pages draw stays: 4 names fewer, of CharSet Folk. What turns \
              them: event 1, by event 1, page 2"
         ]
     );
     let asked = &report.cache_names_asked_by[0];
-    assert_eq!((asked.names, asked.shown_by_a_page), (12, 4));
+    assert_eq!((asked.names, asked.shown_by_a_page), (8, 4));
     assert_eq!(asked.events, [1, 2, 3, 4]);
     std::fs::remove_dir_all(&dir).unwrap();
 }

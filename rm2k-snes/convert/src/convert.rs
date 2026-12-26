@@ -203,15 +203,18 @@ fn join<T: ToString>(items: impl IntoIterator<Item = T>, sep: &str) -> String {
 /// The conversion, once, or once more for the maps whose portraits it found
 /// no room for: those are drawn as the messages' faces, which changes the
 /// game every stage reads —see `message_frames/portraits.rs`—. A map that
-/// lost its room is not asked again whether it got it back, so it ends.
+/// lost its room is not asked again whether it got it back, so it ends. And
+/// once more for a map that goes by a switch and one of whose sides did not
+/// fit, whole this time: see `by_switch.rs`.
 /// What a try that is not the last one said is not in the log.
 pub fn run(options: Options) -> Result<timings::Timings> {
     let mut as_faces = BTreeSet::new();
+    let mut whole = BTreeMap::new();
     let mut before = Vec::new();
     loop {
         let said = Said(Some(Log::new()));
         let log = said.0.clone();
-        match rm2k_project::log::within(log, || attempt(&options, &as_faces))? {
+        match rm2k_project::log::within(log, || attempt(&options, &as_faces, &whole))? {
             Attempt::Done(mut timings) => {
                 timings.phases.splice(0..0, before);
                 return Ok(timings);
@@ -221,15 +224,22 @@ pub fn run(options: Options) -> Result<timings::Timings> {
                 as_faces.extend(maps);
                 before.extend(timings.phases);
             }
+            Attempt::OneSided(maps, timings) => {
+                said.forget();
+                whole.extend(maps);
+                before.extend(timings.phases);
+            }
         }
     }
 }
 
-/// How a try ended: with everything written, or with the maps where some
-/// portrait of a message is not drawn.
+/// How a try ended: with everything written, with the maps where some
+/// portrait of a message is not drawn, or with those that go by a switch and
+/// do not fit on one of its sides, each with why.
 enum Attempt {
     Done(timings::Timings),
     Undrawn(BTreeSet<i32>, timings::Timings),
+    OneSided(BTreeMap<i32, String>, timings::Timings),
 }
 
 /// What a try says, passed on when it ends however it ends, unless it is
@@ -278,7 +288,11 @@ fn undrawn_portraits(game: &Game, cartridge: &Cartridge, infos: &[MapInfo]) -> B
     infos.iter().filter(undrawn).map(|m| m.id).collect()
 }
 
-fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
+fn attempt(
+    options: &Options,
+    as_faces: &BTreeSet<i32>,
+    whole: &BTreeMap<i32, String>,
+) -> Result<Attempt> {
     // Where the time goes, phase by phase: see `timings`.
     let _counting = stage::count_calls();
     let mut clock = Clock::start("reading and scanning the game");
@@ -295,7 +309,7 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
     } else {
         Some(environment.cache(&project)?)
     });
-    let order = options.map_order();
+    let mut order = options.map_order();
     if !(0 <= options.start_index && (options.start_index as usize) < order.len()) {
         crate::stop!(
             "--start-index {} but there are {} maps",
@@ -327,7 +341,17 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
     let case_pairs: Vec<(i32, Vec<Command>)> =
         cases.iter().map(|(_, c, m)| (*m, c.clone())).collect();
 
-    let mut game = Game::read(&game_dir, &project, order[start_index], as_faces)?;
+    let boot = order[start_index];
+    let one_sided = whole.keys().copied().collect();
+    let mut game = Game::read(&game_dir, &project, boot, &order, as_faces, &one_sided)?;
+    // The other sides go last, so that no map's index moves.
+    order.extend(game.sides.on.keys());
+    for line in &game.sides.says {
+        outln!("{line}");
+    }
+    for (map, why) in whole {
+        outln!("  map {map}: WARNING, it does not go by its switch, for its side {why}");
+    }
     game.rtp_dir = Some(rtp_dir.clone());
     // A cartridge's own System, its `system` key, over the project's: a
     // name, looked for as the database's is.
@@ -599,6 +623,7 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
             .into_iter()
             .map(|m| m as i32)
             .collect();
+        let never = game.sides.both(never);
         // A knob at rest when it is missing, as `int_or` says: a game
         // without a hub the walk floods from does not write it.
         let stays: BTreeSet<i32> = match project.value(&["graphics", "timer_stays_in"]) {
@@ -609,6 +634,7 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
                 .map(|m| m as i32)
                 .collect(),
         };
+        let stays = game.sides.both(stays);
         let counters: BTreeSet<i32> = compiler::counters(&settings)?
             .iter()
             .map(|c| c.common_event)
@@ -1165,6 +1191,25 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
         false
     });
     left_out.sort_by_key(|(id, ..)| *id);
+    let one_sided = |(id, why, told): &(i32, String, Report)| {
+        let why = told.problem.first().unwrap_or(why);
+        match game.sides.on.get(id) {
+            Some(s) => Some((
+                s.of,
+                format!("with switch {} on does not fit: {why}", s.switch),
+            )),
+            None => game.sides.on.values().find(|s| s.of == *id).map(|s| {
+                (
+                    s.of,
+                    format!("with switch {} off does not fit: {why}", s.switch),
+                )
+            }),
+        }
+    };
+    let one_sided: BTreeMap<i32, String> = left_out.iter().filter_map(one_sided).collect();
+    if !one_sided.is_empty() {
+        return Ok(Attempt::OneSided(one_sided, clock.finish()));
+    }
     for (id, why, told) in left_out {
         let id = &id;
         if *id == order[start_index] || (!cases.is_empty() && test_maps.contains(id)) {
@@ -2243,7 +2288,11 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
         .iter()
         .map(|m| {
             let access = emit::access_bits(game.tree.rules.access(m.id));
-            emit::map_record(m, access, crate::bush::by_place(m, &game.db.bushes))
+            let mut map = emit::map_record(m, access, crate::bush::by_place(m, &game.db.bushes))?;
+            if let Some(side) = game.sides.on.get(&m.id) {
+                map.is = Some(side.of.into());
+            }
+            Ok(map)
         })
         .collect::<Result<_>>()?;
     // Three rows for two drawings of two: the second goes up around the one
@@ -2863,6 +2912,9 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
             .entry(rm2k_snes_audio::cartridge::Key::Battle)
             .or_default();
     }
+    // A map's two sides, one package: see `Sides::one_package`.
+    let table: Vec<i32> = infos.iter().map(|m| m.id).collect();
+    game.sides.one_package(&table, &mut songs);
     // The movies the cartridge plays, converted: their streams go in the
     // `.msu` and their rows in ROM, both by the music's stage.
     let cartridge_movies = match &movies {
