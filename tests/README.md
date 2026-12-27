@@ -57,4 +57,7 @@ has to exist: `test_index.py` enforces it.
 * `test_music_off.py`: that nothing in `runtime/` but `music_start_done`
   puts `music_off` at zero, nor does a loaded save: at zero, `irq_music`
   reads the stream, wherever it lands
+* `test_n64_save.py`: that the Nintendo 64's saved games are read by their
+  parts, by an engine that knows more or fewer of them; it compiles
+  `rm2k-n64/tests/box.c` with the PC's `cc`
 * `test_index.py`: that this list is up to date

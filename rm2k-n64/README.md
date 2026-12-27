@@ -71,10 +71,12 @@ the rows of a fight, its ambushes, the weapons in hand and thrown, the
 trail of a jump, the airship nor the teleport skill are there.
 
 **A saved game** is what RM2k's is: the scene halfway, whoever runs beside it,
-the pictures, and where everybody stands. A new thing the engine keeps in
-memory is on the list in `src/save.c` or it is lost on loading. What points at
-the game's data is dropped when the data is not the one it was saved with; the
-rest loads. Three go in 32 KB because most of one is zeros.
+the pictures, and where everybody stands. It goes in parts, each with its
+number and its length: `src/box.h`. A new thing the engine keeps in memory goes
+at the end of its part, or in one of its own, in `src/save.c`, or it is lost on
+loading; a game saved before it loads with it as a new game has it. What points
+at the game's data is dropped when the data is not the one it was saved with;
+the rest loads. Three go in 32 KB because most of one is zeros.
 
 **The cartridge has 64 MB.** The pictures go in it compressed, without losing
 anything, and of the SoundFont the instruments the songs play. The recorded
