@@ -44,7 +44,7 @@ void man_wear(man_t *m, int slot, int item); bool man_can_wear(int id, int item)
 bool item_usable(int id, bool fight); bool item_use(int id, man_t *m); bool skill_usable(const man_t *m, int id, bool fight); bool skill_use(man_t *by, int id, man_t *on); int skill_cost(const man_t *m, int id); int man_weapon_flag(const man_t *m, uint32_t f);
 /* menu.c: each one keeps the screen until it is done */
 void menu_main(void); void menu_items(void); bool menu_save(void); bool menu_load(void); void menu_shop(int kind, int what, const int32_t *goods, int n, bool *bought); bool menu_inn(int kind, int price); bool menu_title(void); void menu_over(void); void menu_name(int id, bool letters);
-bool save_write(int slot); bool save_read(int slot); typedef struct { bool there; char name[14]; int level, hp, n; int16_t face[4]; uint8_t index[4]; } slot_t; slot_t save_look(int slot);
+int save_write(int slot); bool save_read(int slot); typedef struct { bool there; char name[14]; int level, hp, n; int16_t face[4]; uint8_t index[4]; } slot_t; slot_t save_look(int slot);
 /* battle.c */
 enum { WON, FLED, LOST }; int battle(int troop, int back, bool can_flee, bool first);
 /* main.c */

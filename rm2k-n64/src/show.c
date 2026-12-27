@@ -32,7 +32,7 @@ void pics_io(void) {
 }
 int pics_on(void) { int n = 0; for (int i = 1; i <= 50; i++) n += pics[i].on; return n; }
 void pics_erase(void) { for (int i = 1; i <= 50; i++) if (pics[i].on) pic_erase(i); }
-#define PV(i) (p[1] ? vars[p[i] % 5001] : p[i])
+#define PV(i) (p[1] ? vars[in_(p[i], 5001)] : p[i])
 void pic_show(const int32_t *p, int n) {
     int id = p[0]; if (id < 1 || id > 50) return; pic_t *q = &pics[id]; int img = p[n - 1];
     if (!(q->on && q->n == img)) { pic_erase(id); if (img < 0) return; q->img = image_of(img); if (!q->img) return; }

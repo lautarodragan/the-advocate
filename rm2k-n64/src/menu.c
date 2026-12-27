@@ -76,7 +76,7 @@ static void menu_skills(man_t *m) {
             if (!n_list) ui_cursor(4, 72, 152, 16, beat); }
         at = step(at, n_list, 2); top = scrolled(at, top, 10, 2); if (pressed.b) { se(SE_BACK); return; } if (!pressed.a || !n_list) continue;
         int id = list[at], k; const skill_t *s = SKILL(id); if (!skill_usable(m, id, false)) { se(SE_NO); continue; } if (s->type == 3) noise_play(s->sound); else if (s->scope != TO_SELF) se(SE_OK); using_skill = id;
-        if (s->type == 3) { man_sp(m, -skill_cost(m, id)); switches[s->sw % 5001] = 1; must_refresh = leave_menu = true; return; }
+        if (s->type == 3) { man_sp(m, -skill_cost(m, id)); switches[in_(s->sw, 5001)] = 1; must_refresh = leave_menu = true; return; }
         if (s->scope == TO_SELF) { if (skill_use(m, id, m)) { anim_sound(s->anim); man_sp(m, -skill_cost(m, id)); } else se(SE_NO); continue; }
         while (m->sp >= skill_cost(m, id) && (k = pick_man(136, 184, s->scope == TO_PARTY, skill_side)) >= 0) { bool ok = false; if (s->scope == TO_PARTY) for (int i = 0; i < n_party; i++) ok |= skill_use(m, id, &men[party[i]]); else ok = skill_use(m, id, &men[party[k]]); if (ok) { anim_sound(s->anim); man_sp(m, -skill_cost(m, id)); } else se(SE_NO); }
         dirty = true;
@@ -119,7 +119,9 @@ static int slots(const char *title, bool load_) {
         at = step(at, 3, 1); if (pressed.b) { se(SE_BACK); return -1; } if (pressed.a) { if (load_ && !s[at].there) { se(SE_NO); continue; } se(SE_OK); return at; }
     }
 }
-bool menu_save(void) { SCREEN(2); int k = slots(word(T_SAVE_GAME_MESSAGE), false); SCREEN(0); return k >= 0 && save_write(k); }
+bool menu_save(void) { SCREEN(2); int k = slots(word(T_SAVE_GAME_MESSAGE), false); SCREEN(0); if (k < 0) return false; int r = save_write(k);
+    if (r != 1) { const char *ok[1] = {word(T_YES)}; se(SE_NO); choose(r ? "Saved, but not the scene: it is too long." : "It is too long for the cartridge: not saved.", ok, 1, 136, 120, 48); }
+    return r; }
 bool menu_load(void) { int k = slots(word(T_LOAD_GAME_MESSAGE), true); return k >= 0 && save_read(k); }
 extern bool back_to_title, may_save;
 static bool can_save(void) { return may_save && PLACE(map->id)->save; }   /* an event may forbid it, and a map */
@@ -268,7 +270,7 @@ static int long_list(int k, const uint16_t *only, int n, int at, const char *tit
             ui_begin(); ui_window(0, 0, SW, 32); text(8, 10, 1, "%s", title); ui_window(0, 32, SW, 208);
             for (int i = top; i < n && i < top + 12; i++) {
                 int id = only ? only[i] : i + 1, y = 42 + 16 * (i - top); if (i == at) ui_cursor(4, y - 2, 312, 16, beat); text(8, y, 0, "%04d %s", id, named(k, id));
-                if (k == D_SWITCHES) ui_right(312, y, switches[id % 5001] ? 2 : 3, switches[id % 5001] ? "ON" : "OFF"); if (k == D_VARS) ui_num(312, y, 0, vars[id % 5001]);
+                if (k == D_SWITCHES) ui_right(312, y, switches[in_(id, 5001)] ? 2 : 3, switches[in_(id, 5001)] ? "ON" : "OFF"); if (k == D_VARS) ui_num(312, y, 0, vars[in_(id, 5001)]);
             }
         }
         int was = at; if (nav_down) at = (at + 1) % n; if (nav_up) at = (at + n - 1) % n; if (nav_right) at = at + 12 < n ? at + 12 : n - 1; if (nav_left) at = MAX(0, at - 12); if (at != was) { se(SE_CURSOR); dirty = true; }

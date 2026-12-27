@@ -1,10 +1,10 @@
 /* The message box: RM2k's letters, codes and pace. */
 #include "rm2k.h"
 bool talking; int chosen = -1; int face_sheet = -1, face_index; bool face_right, face_turned; int box_place = 2; bool box_clear, box_fixed;
-static char text[512]; static int len, at, lines, choices, cancel, pick, wait, speed, x, y, color, counter, top, blink, held_at; static bool fast, kill, waiting, ended; static int digits, num, num_at, num_var; static void again(void); extern bool nav_up, nav_down, nav_left, nav_right;
+static char text[600]; static int len, at, lines, choices, cancel, pick, wait, speed, x, y, color, counter, top, blink, held_at; static bool fast, kill, waiting, ended; static int digits, num, num_at, num_var; static void again(void); extern bool nav_up, nav_down, nav_left, nav_right;
 int icon_of(int dollar, int c), ui_icon(int x, int y, int color, int k);
 static void line_x(void) { x = face_sheet >= 0 && !face_right ? 80 : 8; }                 /* past a face and its sixteen pixels */
-static int number(int *i) { int v = 0; if (text[*i] != '[') return -1; ++*i; bool var = false; while (*i < len && text[*i] != ']') { char c = text[(*i)++]; if (c == '\\') { var = true; ++*i; } else if (c >= '0' && c <= '9') v = v * 10 + c - '0'; } ++*i; return var ? vars[v % 5001] : v; }
+static int number(int *i) { int v = 0; if (text[*i] != '[') return -1; ++*i; bool var = false; while (*i < len && text[*i] != ']') { char c = text[(*i)++]; if (c == '\\') { var = true; ++*i; } else if (c >= '0' && c <= '9') v = v * 10 + c - '0'; } ++*i; return var ? vars[in_(v, 5001)] : v; }
 bool talk_gold; int talk_poor;                        /* for an inn: the money in a window of its own, and the choices that cannot be taken, a bit each */
 static void box(void) {
     extern void gold_window(int x, int y, int w); ui_begin(); if (talk_gold) gold_window(SW - 88, top ? 0 : SH - 32, 88);
@@ -17,12 +17,12 @@ void talk_start(const char *const *l, int n, int picks, int back) {
     len = 0; digits = 0; lines = n; choices = picks; cancel = back;
     for (int i = 0; i < n; i++) {
         if (i >= n - picks) { text[len++] = ' '; text[len++] = ' '; }
-        for (const char *s = l[i]; *s && len < (int)sizeof text - 16; s++) {
+        for (const char *s = l[i]; *s && len < 500; s++) {
             /* Names and numbers go in before it is written. */
             if (*s == '\\' && ((s[1] | 32) == 'v' || (s[1] | 32) == 'n') && s[2] == '[') {
                 bool var = (s[1] | 32) == 'v'; int v = 0; bool in = false; s += 3; while (*s && *s != ']') { if (*s == '\\') { in = true; s++; if (*s) s++; continue; } if (*s >= '0' && *s <= '9') v = v * 10 + *s - '0'; s++; } while (in && s[1] == ']') s++;
-                if (in) v = vars[v % 5001];
-                if (var) len += snprintf(text + len, 12, "%ld", vars[v % 5001]); else { const char *a = actor_name(v ? v : party[0]); len += snprintf(text + len, 16, "%.12s", a); }
+                if (in) v = vars[in_(v, 5001)];
+                if (var) len += snprintf(text + len, 12, "%ld", vars[in_(v, 5001)]); else { const char *a = actor_name(v ? v : party[0]); len += snprintf(text + len, 16, "%.12s", a); }
                 if (!*s) break;
                 continue;
             }
@@ -45,7 +45,7 @@ static void number_ask(void) {
     int was = num, at_ = num_at, ten = 1; for (int i = num_at + 1; i < digits; i++) ten *= 10; int d = num / ten % 10;
     if (nav_up) num += (d == 9 ? -9 : 1) * ten; if (nav_down) num += (d == 0 ? 9 : -1) * ten; if (nav_right) num_at = (num_at + 1) % digits; if (nav_left) num_at = (num_at + digits - 1) % digits;
     if (was != num || at_ != num_at) se(SE_CURSOR); if (was != num || at_ != num_at || blink % 10 == 0) again();
-    if (pressed.a) { se(SE_OK); vars[num_var % 5001] = num; must_refresh = true; talking = false; digits = 0; }
+    if (pressed.a) { se(SE_OK); vars[in_(num_var, 5001)] = num; must_refresh = true; talking = false; digits = 0; }
 }
 static void again(void) {                            /* the choice, painted with its cursor */
     int upto = at; box(); if (face_sheet >= 0) ui_face(face_sheet, face_index, face_right ? 256 : 16, top + 16, face_turned);

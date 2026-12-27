@@ -6,14 +6,16 @@ const char *word(int k) { return STR(((const uint32_t *)AT(db, db->t[7].at))[k])
 #define BIT(m, i) ((m)[(i) >> 3] >> ((i) & 7) & 1)
 bool man_knows(const man_t *m, int s) { return s > 0 && s < 416 && BIT(m->skills, s); }
 void man_learn(man_t *m, int s, bool yes) { if (s <= 0 || s >= 416) return; if (yes) m->skills[s >> 3] |= 1 << (s & 7); else m->skills[s >> 3] &= ~(1 << (s & 7)); }
+#define OF_2003 (game && game->newer == 2)            /* the people are made before the game is opened */
+#define TOP_EXP (OF_2003 ? 9999999 : 999999)
 int man_exp_for(int id, int level) {
     const person_t *p = PERSON(id); double base = p->exp_base, more = 1.5 + p->exp_more * .01; int sum = 0;
     for (int i = level - 1; i >= 1; i--) { sum += (int)(p->exp_plus + base); base *= more; more = (level * .002 + .8) * (more - 1) + 1; }
-    return MIN(sum, 999999);
+    return MIN(sum, TOP_EXP);
 }
 int man_base(const man_t *m, int k) { int id = m - men; const person_t *p = PERSON(id); if (!p->stats) return 1; return ((const uint16_t *)AT(db, p->stats))[k * p->top + MAX(1, m->level) - 1] + m->mod[k]; }
 int man_stat(const man_t *m, int k) {
-    int v = man_base(m, k); if (k < ATK) return MAX(k == HP, MIN(999, v));
+    int v = man_base(m, k); if (k < ATK) return MAX(k == HP, MIN(k == HP && OF_2003 ? 9999 : 999, v));
     for (int i = 0; i < 5; i++) if (m->equip[i]) { const item_t *t = ITEM(m->equip[i]); v += k == ATK ? t->atk : k == DEF ? t->def : k == SPI ? t->spi : t->agi; }
     v = MAX(1, MIN(999, v)); int half = 0, twice = 0; for (int s = 1; s < STATES; s++) if (m->states >> (s - 1) & 1) { const state_t *t = STATE(s); if (t->flags >> (k - ATK) & 1) { if (t->how == 0) half = 1; if (t->how == 1) twice = 1; } }
     return MAX(1, MIN(999, half && !twice ? v / 2 : twice && !half ? v * 2 : v));
@@ -24,7 +26,7 @@ void man_level(man_t *m, int level) {
     if (m->level > was) m->exp = MAX(m->exp, man_exp_for(id, m->level)); else if (m->level < was) m->exp = man_exp_for(id, m->level);
     m->hp = MIN(m->hp, man_stat(m, HP)); m->sp = MIN(m->sp, man_stat(m, SP));
 }
-int man_gain(man_t *m, int by) { int id = m - men, was = m->level, top = PERSON(id)->top; m->exp = MAX(0, MIN(999999, m->exp + by)); int l = m->level; while (l < top && m->exp >= man_exp_for(id, l + 1)) l++; while (l > 1 && m->exp < man_exp_for(id, l)) l--; if (l != was) { int e = m->exp; man_level(m, l); m->exp = e; } return l - was; }
+int man_gain(man_t *m, int by) { int id = m - men, was = m->level, top = PERSON(id)->top; m->exp = MAX(0, MIN(TOP_EXP, m->exp + by)); int l = m->level; while (l < top && m->exp >= man_exp_for(id, l + 1)) l++; while (l > 1 && m->exp < man_exp_for(id, l)) l--; if (l != was) { int e = m->exp; man_level(m, l); m->exp = e; } return l - was; }
 void man_heal(man_t *m) { m->states = 0; m->hp = man_stat(m, HP); m->sp = man_stat(m, SP); }
 void party_start(void) {
     memset(men, 0, sizeof men);

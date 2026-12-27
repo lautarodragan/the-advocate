@@ -277,7 +277,7 @@ b=Blob(); b.b+=bytes(8); an=J('db/animations.json'); by={a['id']:a for a in an};
 for i in range(max(by)+1):
     a=by.get(i)
     if not a: rows+=bytes(16); continue
-    fr=b''.join(struct.pack('>II',b.add(b''.join(struct.pack('>hhhBBBBBB',c['x'],c['y'],c['cell_id'],min(c['zoom'],255),c['transparency'],min(c['tone_red'],200),min(c['tone_green'],200),min(c['tone_blue'],200),min(c['tone_gray'],200)) for c in f['cells'] if c['valid']) or b'\0'),sum(1 for c in f['cells'] if c['valid'])) for f in a['frames'])
+    fr=b''.join(struct.pack('>II',b.add(b''.join(struct.pack('>hhhHBBBBBx',c['x'],c['y'],c['cell_id'],c['zoom'],c['transparency'],min(c['tone_red'],200),min(c['tone_green'],200),min(c['tone_blue'],200),min(c['tone_gray'],200)) for c in f['cells'] if c['valid']) or b'\0'),sum(1 for c in f['cells'] if c['valid'])) for f in a['frames'])
     tm=b''.join(struct.pack('>HhBBBBBBBB',t['frame'],noise(t['se']['name'],t['se']['volume'],t['se']['tempo'],t['se']['balance']),0,{'nothing':0,'target':1,'screen':2}[t['flash_scope']],t['flash_red'],t['flash_green'],t['flash_blue'],t['flash_power'],{'nothing':0,'target':1,'screen':2}[t['screen_shake']],0) for t in a['timings'])
     rows+=struct.pack('>hBBHHII',battles(a['animation_name']) if a['animation_name'] else -1,1 if a['scope']=='screen' else 0,{'up':0,'middle':1,'down':2}[a['position']],len(a['frames']),len(a['timings']),b.add(fr),b.add(tm) if tm else 0)
 at=b.add(rows); b.b[:8]=struct.pack('>II',at,max(by)+1); open(OUT+'animations.bin','wb').write(b.b)
@@ -308,4 +308,4 @@ for f in [bytes(g[:22])+bytes(2)+bytes(g[24:])]+[open(OUT+'map%04d.bin'%k,'rb').
 g[40:44]=struct.pack('>I',n); open(OUT+'game.bin','wb').write(g)   # a saved game of other data keeps no scene halfway, nor where anybody stands
 json.dump({'songs':songs.path,'sounds':sounds.path,'recorded':RECORDED},open(WORK+'files.json','w'))
 print(len(maps),'maps, %.1f MB;'%(total/1e6),len(sheets),'ChipSets',sum(v>=0 for v in chars.at.values()),'CharSets',sum(v>=0 for v in panos.at.values()),'panoramas; %.1f MB in all'%(sum(os.path.getsize(OUT+f) for f in os.listdir(OUT))/1e6))
-for k,v in said.most_common(20): print(' ',v,'x',k)
+for k,v in said.most_common(): print(' ',v,'x',k)

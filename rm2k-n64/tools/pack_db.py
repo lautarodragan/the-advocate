@@ -27,6 +27,7 @@ def state(x):
 def attribute(x): return struct.pack('>IBxhhhhh',T(x['name']),0 if x['type']=='physical' else 1,x['a_rate'],x['b_rate'],x['c_rate'],x['d_rate'],x['e_rate'])
 monsters=Images('Monster','mon')
 def enemy(x):
+    len(x['actions'])<=64 or sys.exit('enemy %d has more than 64 actions: src/battle.c, think'%x['id'])
     acts=b''.join(struct.pack('>BBBBHHhhHHHBB',E('EnemyActionKind',a['kind']),E('EnemyActionBasic',a['basic']),E('EnemyActionConditionType',a['condition_type']),a['rating'],a['skill_id'],a['enemy_id'],a['condition_param1'],a['condition_param2'],a['switch_id'],a['switch_on_id'] if a['switch_on'] else 0,a['switch_off_id'] if a['switch_off'] else 0,0,0) for a in x['actions'])
     return struct.pack('>IhHHHHHHHIIHBBBBHI',T(x['name']),monsters(x['battler_name'],x['battler_hue']%360),x['max_hp'],x['max_sp'],x['attack'],x['defense'],x['spirit'],x['agility'],0,x['exp'],x['gold'],x['drop_id'],x['drop_prob'],x['critical_hit_chance'] if x['critical_hit'] else 0,x['transparent'],(1 if x['miss'] else 0)|(2 if x['levitate'] else 0),len(x['actions']),b.add(acts) if acts else 0)+ranks(x['attribute_ranks'],32)+ranks(x['state_ranks'],64)
 def troop(x):

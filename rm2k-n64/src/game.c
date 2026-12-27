@@ -74,6 +74,8 @@ static map_t *carried[32]; static int n_carried;
 /* Whether somebody still walks a route written in that map's file. */
 static bool walks_by(const map_t *m) {
     const char *a = (const char *)m, *b = a + malloc_usable_size((void *)m); if (hero.forced && (const char *)hero.route >= a && (const char *)hero.route < b) return true;
+    if (scene.on) for (int i = 0; i <= scene.depth; i++) if (scene.stack[i].base == m) return true;
+    for (int k = 0; common_run && k <= game->n_common; k++) if (common_run[k] && common_run[k]->on) for (int i = 0; i <= common_run[k]->depth; i++) if (common_run[k]->stack[i].base == m) return true;   /* a common event may have called a page of that map's */
     for (int i = 0; i < n_events; i++) if (events[i].forced && (const char *)events[i].route >= a && (const char *)events[i].route < b) return true;
     return false;
 }
@@ -130,10 +132,11 @@ void map_load(int id, int x, int y, int dir) {
         extern int n_swaps; n_swaps = 0; map_t *next = load("map%04d.bin", id, &size); if (!next) { missing("map", id); return; }
         /* A scene goes on after a teleport with its own map's commands: that
          * file stays until it ends. */
-        bool wanted = false; if (scene.on) for (int i = 0; i <= scene.depth; i++) wanted |= scene.stack[i].base == held; if (held && hero.forced) { const char *r = (const char *)hero.route; wanted |= r >= (char *)held && r < (char *)held + malloc_usable_size(held); }   /* and so does the hero, if they were on their way */
+        n_events = 0; bool wanted = held && walks_by(held);   /* or whoever runs beside, or the hero, if they were on their way */
         if (wanted) { if (n_carried < 32) carried[n_carried++] = held; } else free(held);
         /* On another map "this event" is nobody: what a scene does to itself after a teleport is not done to whoever has its number here. */
         for (int i = 0; i <= scene.depth; i++) scene.stack[i].event = 0;
+        for (int k = 0; common_run && k <= game->n_common; k++) if (common_run[k]) for (int i = 0; i <= common_run[k]->depth; i++) common_run[k]->stack[i].event = 0;
         HEAP("map loaded"); held = next;
         anim_stop(); free(held_events); free(held_runs);   /* an animation is over somebody of the map that goes */
         map = held; chipset = chipset_row(map->chipset); n_events = map->n_events;

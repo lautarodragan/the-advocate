@@ -6,6 +6,7 @@
 typedef struct { uint16_t flags, sw_a, sw_b, var; int32_t value; uint16_t turn_a, turn_b, tired_min, tired_max, enemy, e_min, e_max, actor, a_min, a_max; uint32_t cmds, n; uint16_t foe_who, foe_a, foe_b, us_who, us_a, us_b, order_who, order; } PK when_t;
 typedef struct { uint16_t enemy, x, y; uint8_t hidden, p; } PK member_t; typedef struct { uint32_t name, members, pages; uint16_t n_members, n_pages; } PK troop_t;
 typedef struct { const enemy_t *e; man_t *m; int id, x, y, hp, sp; states_t states; uint8_t held[64]; int mod[6]; int8_t resist[32]; bool here, charged, guard; int blink, dying, burst; double flash; int flash_time, rgb[3]; image_t *img; int act, arg, target; bool ally; int order, told, turns, gauge; bool waits; } fighter_t;   /* `told`: the command of RPG Maker 2003's list that they were given */
+#define MOST (game->newer == 2 ? 9999 : 999)          /* that a blow takes */
 enum { A_NONE, A_ATTACK, A_DUAL, A_SKILL, A_ITEM, A_GUARD, A_WATCH, A_CHARGE, A_BLAST, A_FLEE, A_CHANGE, A_SPECIAL };
 static fighter_t foe[8], us[4]; static int n_foe, turn_, flee_chance, back_n, playing, play_frame; static image_t *back; static troop_t *troop; static uint8_t *page_done; static bool over_, fled_, first_; static int troop_id; bool fighting; interp_t fight_run;
 static bool alive(const fighter_t *f) { return f->here && (f->m ? !(f->m->states & 1) : f->hp > 0 && !(f->states & 1)); }
@@ -108,7 +109,7 @@ static void attack(fighter_t *f, fighter_t *to) {
         if (safe(f, t) || !luck(aim)) { se(SE_DODGE); g_misses(t); say("%s%s", name_of(t), word(T_DODGE)); pause_(30); continue; }
         int one = f->m ? PERSON(f->m - men)->crit : f->e->crit, more = 0; for (int k = 0; f->m && k < 5; k++) if (f->m->equip[k]) more = MAX(more, ITEM(f->m->equip[k])->crit); bool crit = ((one && rand() % one == 0) || luck(more)) && !!f->m != !!t->m && !(t->m && man_weapon_flag(t->m, I_NO_CRIT));
         int d = MAX(0, stat_of(f, ATK) / 2 - stat_of(t, DEF) / 4); if (G && f->m) d = 125 * d / 100;   /* everybody is in the front row */
-        if (w) d = with_attrs(d, t, w->attrs); if (crit) d *= 3; else if (f->charged) d *= 2; d = vary(d, 4); if (t->guard) d /= t->m && PERSON(t->m - men)->flags & 8 ? 4 : 2; d = MAX(0, MIN(999, d));
+        if (w) d = with_attrs(d, t, w->attrs); if (crit) d *= 3; else if (f->charged) d *= 2; d = vary(d, 4); if (t->guard) d /= t->m && PERSON(t->m - men)->flags & 8 ? 4 : 2; d = MAX(0, MIN(MOST, d));
         if (crit && G) { flash_rgb[0] = flash_rgb[1] = flash_rgb[2] = 28; flash = 20; flash_time = 8; }
         if (crit) { say("%s%s", name_of(f), word(f->m ? T_ACTOR_CRITICAL : T_ENEMY_CRITICAL)); pause_(16); } hurt(t, d, 100);
         if (w && alive(t)) for (int s = 1; s < STATES; s++) if (w->states >> (s - 1) & 1 && luck(w->state_chance)) { if (w->flags & I_CURES) { states_t *st = states_of(t); *st &= ~(1ull << (s - 1)); } else if (luck(state_rate(t, s))) infect(t, s); }
@@ -128,7 +129,7 @@ static void skill_on(fighter_t *f, fighter_t *t, const skill_t *s, bool friendly
     } else {
         if (safe(f, t)) { se(SE_DODGE); g_misses(t); say("%s%s", name_of(t), word(T_DODGE)); pause_(30); return; }
         if (s->fail == 3) aim = aimed(f, t, aim);
-        if (s->flags & S_HP && luck(aim)) { int d = MIN(999, vary(e, s->vary)); if (t->guard) d /= 2; if (s->flags & S_ABSORB) d = MIN(d, t->m ? t->m->hp : t->hp); hurt(t, d, s->phys * 10); if (s->flags & S_ABSORB && alive(f)) heals(f, d, HP); any = true; }
+        if (s->flags & S_HP && luck(aim)) { int d = MIN(MOST, vary(e, s->vary)); if (t->guard) d /= 2; if (s->flags & S_ABSORB) d = MIN(d, t->m ? t->m->hp : t->hp); hurt(t, d, s->phys * 10); if (s->flags & S_ABSORB && alive(f)) heals(f, d, HP); any = true; }
         if (alive(t) && s->flags & S_SP && luck(aim)) { int d = MIN(vary(e, s->vary), t->m ? t->m->sp : t->sp); if (t->m) man_sp(t->m, -d); else t->sp -= d; if (d) { say("%s %s -%d", name_of(t), word(T_SPIRIT_POINTS), d); pause_(30); } if (s->flags & S_ABSORB) heals(f, d, SP); any = true; }
         bool missed = !any && s->flags & (S_HP | S_SP);   /* one that was to hurt and did not does nothing else */
         if (alive(t) && !missed) for (int k = ATK; k <= AGI; k++) if (s->flags & (S_ATK << (k - ATK)) && luck(aim)) { t->mod[k] -= MIN(vary(e, s->vary), stat_of(t, k) / 2); any = true; }
@@ -141,7 +142,7 @@ static void skill_on(fighter_t *f, fighter_t *t, const skill_t *s, bool friendly
 static void use_skill(fighter_t *f, int id, fighter_t *to, bool free_) {
     const skill_t *s = SKILL(id); if (!free_) { if (!can_pay(f, id)) return; if (f->m) man_sp(f->m, -skill_cost(f->m, id)); else f->sp -= s->cost; const char *a = STR(s->using1), *b = STR(s->using2); if (a[0]) say("%s%s", name_of(f), a); if (b[0]) say("%s", b); pause_(24); if (G) { g_note(STR(s->name)); g_wait(15, 50); } }
     if (G && f->m && f->act == A_SKILL && s->scope >= TO_SELF) to = to ? to : f; if (G) g_casts(f, to, id);
-    if (s->type == 3) { noise_play(s->sound); switches[s->sw % 5001] = 1; return; }
+    if (s->type == 3) { noise_play(s->sound); switches[in_(s->sw, 5001)] = 1; return; }
     bool mine = s->scope >= TO_SELF, party_ = !!f->m == mine; fighter_t *side = party_ ? us : foe; int n = party_ ? n_party : n_foe;
     if (s->scope == TO_ENEMIES || s->scope == TO_PARTY) { fighter_t *on[8] = {0}; int k = 0; for (int i = 0; i < n; i++) if (alive(&side[i])) on[k++] = &side[i]; animate(s->anim, on, k); for (int i = 0; i < n; i++) if (side[i].here && (alive(&side[i]) || (mine && s->states & 1 && side[i].m))) skill_on(f, &side[i], s, mine); }
     else { fighter_t *t = s->scope == TO_SELF ? f : to; if (!t || (!alive(t) && !(mine && s->states & 1))) t = some(side, n); if (!t) return; animate(s->anim, &t, 1); skill_on(f, t, s, mine); }
@@ -153,7 +154,7 @@ static void act(fighter_t *f) {
     switch (f->act) {
     case A_ATTACK: case A_DUAL: attack(f, t); break;
     case A_SKILL: use_skill(f, f->arg, t, false); break;
-    case A_ITEM: { int id = f->arg; const item_t *i = ITEM(id); if (!items[id] && !worn_count(id)) break; say("%s %s%s", name_of(f), STR(i->name), word(T_USE_ITEM)); if (G) { g_note(STR(i->name)); g_wait(10, 40); g_goes(f, t, g_move(f, false, id)->move); g_pose(f, P_ITEM, L_WAIT); frame(); } se(SE_ITEM); pause_(24); if (i->type == IT_SPECIAL) use_skill(f, i->skill, t, true); else if (i->type == IT_SWITCH) switches[i->sw % 5001] = 1; else for (int k = 0; k < n_party; k++) if (i->flags & I_PARTY || &us[k] == t) { man_t *m = us[k].m; int h = m->hp, s = m->sp; uint32_t was = m->states; if (!item_use(id, m)) continue; for (int q = 1; q < 31; q++) if ((was & ~m->states) >> (q - 1) & 1 && STR(STATE(q)->over)[0]) { say("%s%s", m->name, STR(STATE(q)->over)); pause_(24); } if (m->hp > h) g_number(&us[k], m->hp - h, true); if (m->hp > h && h) { say("%s%s %s %d", m->name, word(T_HP_RECOVERY), word(T_HEALTH_POINTS), m->hp - h); pause_(24); } if (m->sp > s) { say("%s%s %s %d", m->name, word(T_HP_RECOVERY), word(T_SPIRIT_POINTS), m->sp - s); pause_(24); } } if (i->uses && items[id]) item_add(id, -1); break; }
+    case A_ITEM: { int id = f->arg; const item_t *i = ITEM(id); if (!items[id] && !worn_count(id)) break; say("%s %s%s", name_of(f), STR(i->name), word(T_USE_ITEM)); if (G) { g_note(STR(i->name)); g_wait(10, 40); g_goes(f, t, g_move(f, false, id)->move); g_pose(f, P_ITEM, L_WAIT); frame(); } se(SE_ITEM); pause_(24); if (i->type == IT_SPECIAL) use_skill(f, i->skill, t, true); else if (i->type == IT_SWITCH) switches[in_(i->sw, 5001)] = 1; else for (int k = 0; k < n_party; k++) if (i->flags & I_PARTY || &us[k] == t) { man_t *m = us[k].m; int h = m->hp, s = m->sp; states_t was = m->states; if (!item_use(id, m)) continue; for (int q = 1; q < STATES; q++) if ((was & ~m->states) >> (q - 1) & 1 && STR(STATE(q)->over)[0]) { say("%s%s", m->name, STR(STATE(q)->over)); pause_(24); } if (m->hp > h) g_number(&us[k], m->hp - h, true); if (m->hp > h && h) { say("%s%s %s %d", m->name, word(T_HP_RECOVERY), word(T_HEALTH_POINTS), m->hp - h); pause_(24); } if (m->sp > s) { say("%s%s %s %d", m->name, word(T_HP_RECOVERY), word(T_SPIRIT_POINTS), m->sp - s); pause_(24); } } if (i->uses && items[id]) item_add(id, -1); break; }
     case A_GUARD: say("%s%s", name_of(f), word(T_DEFENDING)); break;
     case A_WATCH: say("%s%s", name_of(f), word(T_OBSERVING)); break;
     case A_CHARGE: say("%s%s", name_of(f), word(T_FOCUS)); f->charged = true; break;
@@ -169,10 +170,10 @@ static bool turns(int t, int base, int every) { return every ? t >= base && (t -
 /* RM2k's: of a hundred, two parts of HP and one of SP. */
 static int tired(void) { int hp = 0, hps = 0, sp = 0, sps = 0; for (int i = 0; i < n_party; i++) { man_t *m = us[i].m; hp += m->hp; hps += man_stat(m, HP); sp += m->sp; sps += man_stat(m, SP); } return hps ? 100 - (int)lround(100 * ((double)hp / hps * 2 + (double)sp / MAX(1, sps)) / 3) : 0; }
 static void think(fighter_t *f) {
-    const act_t *a = AT(db, f->e->acts); int n = MIN(16, f->e->n_acts), w[16] = {0}, best = 0, sum = 0; f->act = A_NONE; f->target = -1; f->ally = false; f->guard = false;
+    const act_t *a = AT(db, f->e->acts); int n = MIN(64, f->e->n_acts), w[64] = {0}, best = 0, sum = 0; f->act = A_NONE; f->target = -1; f->ally = false; f->guard = false;
     for (int i = 0; i < n; i++) {
         bool ok = true; int p1 = a[i].p1, p2 = a[i].p2, v = 0, c = 0; if (a[i].kind == 1 && !can_pay(f, a[i].skill)) ok = false;
-        switch (a[i].when) { case 1: ok &= switches[a[i].sw % 5001]; break; case 2: ok &= turns(turn_, p2, p1); break; case 3: for (int k = 0; k < n_foe; k++) c += alive(&foe[k]); ok &= c >= p1 && c <= p2; break; case 4: v = f->hp * 100 / MAX(1, f->e->hp); ok &= v >= p1 && v <= p2; break; case 5: v = f->sp * 100 / MAX(1, f->e->sp); ok &= v >= p1 && v <= p2; break; case 6: for (int k = 0; k < n_party; k++) v += us[k].m->level; v /= MAX(1, n_party); ok &= v >= p1 && v <= p2; break; case 7: v = tired(); ok &= v >= p1 && v <= p2; break; }
+        switch (a[i].when) { case 1: ok &= switches[in_(a[i].sw, 5001)]; break; case 2: ok &= turns(turn_, p2, p1); break; case 3: for (int k = 0; k < n_foe; k++) c += alive(&foe[k]); ok &= c >= p1 && c <= p2; break; case 4: v = f->hp * 100 / MAX(1, f->e->hp); ok &= v >= p1 && v <= p2; break; case 5: v = f->sp * 100 / MAX(1, f->e->sp); ok &= v >= p1 && v <= p2; break; case 6: for (int k = 0; k < n_party; k++) v += us[k].m->level; v /= MAX(1, n_party); ok &= v >= p1 && v <= p2; break; case 7: v = tired(); ok &= v >= p1 && v <= p2; break; }
         if (ok) { w[i] = a[i].rating; best = MAX(best, w[i]); }
     }
     for (int i = 0; i < n; i++) { if (w[i]) w[i] = MAX(0, w[i] - best + 10); sum += w[i]; } if (!sum) return;
@@ -183,14 +184,14 @@ static void think(fighter_t *f) {
 #ifdef LOG
     debugf("THINK %s: %d %d, the party tired %d\n", STR(f->e->name), f->act, f->arg, tired());
 #endif
-    if (q->on) switches[q->on % 5001] = 1; if (q->off) switches[q->off % 5001] = 0;
+    if (q->on) switches[in_(q->on, 5001)] = 1; if (q->off) switches[in_(q->off, 5001)] = 0;
 }
 /* --- the troop's own events --- */
 fighter_t *foe_at(int i) { return i >= 0 && i < n_foe ? &foe[i] : NULL; }
 image_t *load_back(int n) { int size; return load("back%03d.img", n, &size); }
 bool battle_command(interp_t *in, int code, const int32_t *p, int n) {   /* those only a battle has */
 #define PP(i) ((i) < n ? p[i] : 0)
-#define VV(i) vars[(i) % 5001]
+#define VV(i) vars[in_((i), 5001)]
     fighter_t *f = foe_at(PP(0));
     switch (code) {
     case 13110: if (f && alive(f)) { int v = PP(2) == 0 ? PP(3) : PP(2) == 1 ? VV(PP(3)) : PP(3) * f->hp / 100; if (PP(1)) v = -v; if (!PP(4) && f->hp + v < 1) v = 1 - f->hp; f_hp(f, v); g_number(f, abs(v), v > 0); if (!alive(f)) { se(SE_ENEMY_DIES); f->dying = 35; } } return true;
@@ -205,20 +206,22 @@ bool battle_command(interp_t *in, int code, const int32_t *p, int n) {   /* thos
     }
     return false;
 }
-bool battle_asks(const int32_t *p, int n) { fighter_t *f; man_t *m; switch (PP(0)) { case 0: return switches[PP(1) % 5001] == (PP(2) == 0); case 1: { int a = VV(PP(1)), b = PP(2) ? VV(PP(3)) : PP(3); switch (PP(4)) { case 0: return a == b; case 1: return a >= b; case 2: return a <= b; case 3: return a > b; case 4: return a < b; default: return a != b; } } case 2: m = &men[PP(1) & 63]; for (int i = 0; i < n_party; i++) if (us[i].m == m) return alive(&us[i]) && stops(&us[i]) != 1; return false; case 3: f = foe_at(PP(1)); return f && alive(f) && stops(f) != 1; case 4: return false; } return false; }
+bool battle_asks(const int32_t *p, int n) { fighter_t *f; man_t *m; switch (PP(0)) { case 0: return switches[in_(PP(1), 5001)] == (PP(2) == 0); case 1: { int a = VV(PP(1)), b = PP(2) ? VV(PP(3)) : PP(3); switch (PP(4)) { case 0: return a == b; case 1: return a >= b; case 2: return a <= b; case 3: return a > b; case 4: return a < b; default: return a != b; } } case 2: m = &men[PP(1) & 63]; for (int i = 0; i < n_party; i++) if (us[i].m == m) return alive(&us[i]) && stops(&us[i]) != 1; return false; case 3: f = foe_at(PP(1)); return f && alive(f) && stops(f) != 1; case 4: return false; } return false; }
 static bool done(void) { bool a = false, b = false; for (int i = 0; i < n_party; i++) a |= alive(&us[i]); for (int i = 0; i < n_foe; i++) b |= alive(&foe[i]); return over_ || fled_ || !a || !b; }
 /* A page of the fight may bring somebody to the party, or take them: who was there goes on as they were. */
+extern bool back_to_title;
 static void party_now(void) {
     static fighter_t was[4]; bool same = true; for (int i = 0; i < 4; i++) same &= i < n_party ? us[i].m == &men[party[i] & 63] : !us[i].m; if (same) return;
     memcpy(was, us, sizeof was); memset(us, 0, sizeof us);
     for (int i = 0; i < n_party; i++) { man_t *m = &men[party[i] & 63]; us[i].m = m; us[i].here = true; us[i].act = A_NONE; for (int k = 0; k < 4; k++) if (was[k].m == m) us[i] = was[k]; }
+    if (G) g_party_now(was);
 }
 /* `acted`: who has just done something: a page may ask what they were told */
 static void pages(int asked) {                      /* those that ask for something of these */
     const when_t *w = AT(troop, troop->pages);
     for (int i = 0; i < troop->n_pages && !done(); i++) {
         const when_t *q = &w[i]; if (page_done[i] || !(q->flags & asked)) continue; fighter_t *f;
-        if (q->flags & 1 && !switches[q->sw_a % 5001]) continue; if (q->flags & 2 && !switches[q->sw_b % 5001]) continue; if (q->flags & 4 && VV(q->var) < q->value) continue; if (q->flags & 8 && !turns(turn_, q->turn_b, q->turn_a)) continue;
+        if (q->flags & 1 && !switches[in_(q->sw_a, 5001)]) continue; if (q->flags & 2 && !switches[in_(q->sw_b, 5001)]) continue; if (q->flags & 4 && VV(q->var) < q->value) continue; if (q->flags & 8 && !turns(turn_, q->turn_b, q->turn_a)) continue;
         if (q->flags & 128) { f = foe_at(q->foe_who); if (!f || acted != f || !turns(f->turns, q->foe_b, q->foe_a)) continue; }
         if (q->flags & 256 && !(acted && acted->m == &men[q->us_who & 63] && turns(acted->turns, q->us_b, q->us_a))) continue;
         if (q->flags & 512 && !(acted && acted->m == &men[q->order_who & 63] && acted->told == q->order)) continue;
@@ -228,7 +231,7 @@ static void pages(int asked) {                      /* those that ask for someth
         debugf("PAGE %d turn %d\n", i + 1, turn_);
 #endif
         page_done[i] = 1; run_start(&fight_run, troop, AT(troop, q->cmds), q->n, 0, false); log_clear();
-        while (fight_run.on) { if (talking) talk_update(); run(&fight_run); frame(); } while (talking) { talk_update(); frame(); } log_clear(); party_now();
+        while (fight_run.on) { if (talking) talk_update(); run(&fight_run); party_now(); if (back_to_title) { over_ = true; fight_run.on = false; break; } frame(); } while (talking) { talk_update(); frame(); } log_clear(); party_now();
         i = -1;   /* and what it changed may call one before it */
     }
 }

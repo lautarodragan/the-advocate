@@ -64,6 +64,7 @@ int on_x(const chara_t *c), on_y(const chara_t *c);  /* where on the screen a ch
 extern int cam_x, cam_y, far_x, far_y;               /* the screen's corner on the map; and with every time it went round */
 void chipset_change(int id); int chipset_now(void); const chipset_t *chipset_row(int id); int event_tile(const page_t *p);
 enum { SAVES, FIGHTS, WINS, LOSSES, RUNS }; extern int tally[5];   /* what a variable may ask for */
+static inline int in_(int i, int n) { return i < 0 || i >= n ? 0 : i; }   /* what a variable names may not be there */
 extern uint8_t switches[5001]; extern int32_t vars[5001]; extern uint16_t items[1000]; extern int gold, party[4], n_party, timer_left; extern bool timer_on;
 typedef struct { int left; bool on, shown, fights; } clock2_t; extern clock2_t clock2;   /* RPG Maker 2003 has a second timer */
 extern bool must_refresh;
@@ -94,7 +95,7 @@ int ui_letter(int x, int y, int color, int c); int ui_text(int x, int y, int col
 void ui_draw(void); int ui_width(const char *s); extern int ui_top, ui_bottom;
 /* show.c: pictures, weather, and RM2k's battle animations over the map */
 void pic_show(const int32_t *p, int n); void pic_move(const int32_t *p, int n); void pic_erase(int id); void pics_erase(void); void show_update(void); void show_pics(int cx, int cy); void show_weather(void);
-typedef struct { int16_t x, y, cell; uint8_t zoom, tr, r, g, b, s; } cell_t; typedef struct { uint32_t cells, n; } aframe_t;
+typedef struct { int16_t x, y, cell; uint16_t zoom; uint8_t tr, r, g, b, s, pad; } cell_t; typedef struct { uint32_t cells, n; } aframe_t;
 typedef struct { uint16_t frame; int16_t sound; uint8_t volume, scope, r, g, b, power, shake, pad; } timing_t;
 typedef struct { int16_t sheet; uint8_t screen, place; uint16_t n_frames, n_timings; uint32_t frames, timings; } anim_t;
 int anim_start(int id, chara_t *on, bool everywhere); void anim_draw(int cx, int cy); void anim_draw_at(int id, int frame, int x, int y); const anim_t *anim_get(int id); void anim_timing(int id, int frame); bool anim_running(void); const image_t *anim_sheet(int n);

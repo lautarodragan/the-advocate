@@ -129,7 +129,7 @@ static void follow(chara_t *c, const uint32_t *r, int n, int *at, bool repeat, b
             case 29: c->speed = MAX(c->speed - 1, 1); break;
             case 30: c->freq = MIN(c->freq + 1, 8); break;
             case 31: c->freq = MAX(c->freq - 1, 1); break;
-            case 32: case 33: switches[a % 5001] = k == 32; changed_switches(a % 5001, a % 5001); break;
+            case 32: case 33: switches[in_(a, 5001)] = k == 32; changed_switches(a % 5001, a % 5001); break;
             case 34: c->sheet = (int16_t)(a >> 8); c->index = a & 255; c->tile = -1; break;
             case 35: noise_play((int16_t)a); break;
             case 36: c->through = c->passes = true; break;

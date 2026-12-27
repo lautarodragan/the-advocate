@@ -6,7 +6,7 @@ typedef struct { int16_t skin; uint8_t small, clear; uint16_t n_anims, n_states,
 typedef struct { int16_t top; uint16_t long_; int32_t lean; } PK grid_t; typedef struct { uint8_t move, more; } PK move_t;
 enum { P_IDLE = 1, P_RIGHT, P_LEFT, P_SKILL, P_DEAD, P_HURT, P_DAZED, P_GUARD, P_WALK_LEFT, P_WALK_RIGHT, P_WON, P_ITEM }; enum { M_NONE, M_STEP, M_JUMP, M_MOVE }; enum { L_LOOP, L_WAIT, L_BACK };
 #define FULL 300000
-static gauge_t *G; static image_t *g_skin, *g_face[4]; static fighter_t *queue[16], *turn_of; static int n_queue; static bool g_auto, grows, g_seen, can_run; static int g_at = -1, g_slide, g_order[4], n_order;
+static gauge_t *G; static image_t *g_skin, *g_face[4]; static fighter_t *queue[16], *turn_of; static int n_queue; static bool grows, g_changed, g_seen, can_run; static int g_at = -1, g_slide, g_order[4], n_order;
 static struct { image_t *img; int which, pose, loop, cycle; bool idle, hits; } body[4];
 static struct { float x, y; int time, w; uint16_t *pix; } floats[12];
 static int slot_of(const fighter_t *f) { return f - us; }
@@ -75,11 +75,16 @@ static void g_draw_over(void) {
 static void g_flash(fighter_t *f, int power, int time) { f->rgb[0] = f->rgb[1] = f->rgb[2] = 31; f->flash = power; f->flash_time = time; }
 
 /* --- where each stands: RPG Maker 2003's own table --- */
+static grid_t g_grid; static float g_tall;
+static void g_stand(grid_t g, float tall) {        /* the party */
+    static const uint8_t down[4][4] = {{50}, {0, 100}, {0, 50, 100}, {0, 33, 66, 100}}; g_grid = g; g_tall = tall;
+    for (int i = 0; i < n_party; i++) { us[i].x = 320 - ((int)((100 - down[n_party - 1][i]) * (g.lean / 1000.f) / 100) + 48); us[i].y = g.top + (int)(tall * down[n_party - 1][i] / 100) - 24; us[i].x = MAX(24, MIN(296, us[i].x)); }
+}
 static void g_places(int ground) {
-    static const uint8_t down[4][4] = {{50}, {0, 100}, {0, 50, 100}, {0, 33, 66, 100}}, foe_down[8][8] = {{50}, {0, 100}, {0, 100, 50}, {0, 75, 25, 100}, {0, 50, 100, 25, 75}, {0, 40, 80, 20, 60, 100}, {0, 33, 66, 100, 25, 50, 100}, {0, 28, 56, 84, 14, 42, 70, 98}},
+    static const uint8_t foe_down[8][8] = {{50}, {0, 100}, {0, 100, 50}, {0, 75, 25, 100}, {0, 50, 100, 25, 75}, {0, 40, 80, 20, 60, 100}, {0, 33, 66, 100, 25, 50, 100}, {0, 28, 56, 84, 14, 42, 70, 98}},
         across[8][8] = {{50}, {0, 100}, {0, 50, 100}, {0, 33, 66, 100}, {0, 25, 50, 75, 100}, {0, 0, 50, 50, 100, 100}, {0, 25, 33, 50, 66, 75, 100}, {0, 0, 33, 33, 66, 66, 100, 100}}, more[8][8] = {{0}, {24, 24}, {48, 48, 48}, {48, 48, 48, 48}, {56, 56, 56, 8, 8}, {56, 56, 56, 8, 8, 8}, {64, 64, 64, 64, 16, 16, 16}, {64, 64, 64, 64, 16, 16, 16, 16}};
     grid_t g = {112, 392, 16000}; if (ground > 0 && ground < G->n_terrains) g = ((grid_t *)AT(G, G->terrains))[ground]; float tall = sinf(g.long_ / 1000.f) * 120;
-    for (int i = 0; i < n_party; i++) { us[i].x = 320 - ((int)((100 - down[n_party - 1][i]) * (g.lean / 1000.f) / 100) + 48); us[i].y = g.top + (int)(tall * down[n_party - 1][i] / 100) - 24; us[i].x = MAX(24, MIN(296, us[i].x)); }
+    g_stand(g, tall);
     bool lined = ((uint8_t *)AT(G, G->autos))[troop_id]; int n = 0, k = 0; for (int i = 0; i < n_foe; i++) n += foe[i].here;
     for (int i = 0; i < n_foe; i++) {
         fighter_t *f = &foe[i]; int w = f->img ? f->img->w / 2 : 0, h = f->img ? f->img->h / 2 : 0;
@@ -91,8 +96,14 @@ static void g_places(int ground) {
 /* --- time --- */
 static bool g_ready(fighter_t *f) { return f->gauge >= FULL && alive(f) && stops(f) != 1; }
 static void g_push(fighter_t *f) { f->gauge = 0; f->waits = true; queue[n_queue++] = f; }
+#ifdef PLAY
+volatile int play_full;                               /* a test: the enemies' time is full now */
+#endif
 static void g_tick(void) {
     if (grows && !talking && !fight_run.on && !playing) {
+#ifdef PLAY
+        if (play_full) { play_full = 0; for (int i = 0; i < n_foe; i++) if (!foe[i].waits) foe[i].gauge = FULL; }
+#endif
         int sum = 0; for (int i = 0; i < n_foe; i++) if (foe[i].here) sum += stat_of(&foe[i], AGI); for (int i = 0; i < n_party; i++) sum += stat_of(&us[i], AGI); sum *= 100;
         for (int i = 0; i < n_foe + n_party; i++) { fighter_t *f = i < n_foe ? &foe[i] : &us[i - n_foe]; if (f->waits || !alive(f) || (f->m && stops(f) == 1)) continue; f->gauge = MIN(FULL, f->gauge + FULL / MAX(1, sum / (stat_of(f, AGI) + 1))); }
         for (int i = 0; i < n_foe; i++) if (foe[i].gauge >= FULL && !foe[i].waits && alive(&foe[i])) { think(&foe[i]); g_push(&foe[i]); }
@@ -127,14 +138,14 @@ static void g_goes(fighter_t *f, fighter_t *t, int how) {
 static void g_comes_back(fighter_t *f, bool blow) { if (!away || !f->m) return; g_pose(f, blow || away == M_MOVE ? P_WALK_RIGHT : P_WALK_LEFT, L_LOOP); g_walk(f, goes_x, goes_y, true); f->x = away_x; f->y = away_y; away = 0; g_rest(f); }
 /* A blow's, a skill's or a thing's, before what is seen of it on whoever it is for. */
 static void g_strikes(fighter_t *f, fighter_t *t, int item) { if (!G || !f->m) return; g_goes(f, t, g_move(f, false, item)->move); g_pose(f, P_RIGHT, L_WAIT); body[slot_of(f)].hits = true; frame(); }
-static void g_casts(fighter_t *f, fighter_t *t, int skill) { if (!G) return; const move_t *m = g_move(f, true, skill); if (f->m) { g_goes(f, t, m->move); if (m->more) g_pose(f, m->more + 1, L_WAIT); } frame(); }
+static void g_casts(fighter_t *f, fighter_t *t, int skill) { if (!G) return; const move_t *m = g_move(f, true, skill); if (f->m) { g_goes(f, t, m->move); g_pose(f, m->more + 1, L_WAIT); } frame(); }
 static void pages(int asked); static void act(fighter_t *f); static void wear_off(fighter_t *f);
 enum { BEFORE = 8 | 128 | 256 | 512, AFTER = 1 | 2 | 4 | 16 | 32 | 64 };
 static void g_do_all(void) {
     bool grew = grows; grows = false; g_hand = NULL;
     while (n_queue && !done()) {
         fighter_t *f = queue[0]; memmove(queue, queue + 1, --n_queue * sizeof *queue); f->waits = false; turn_++; f->turns++; memset(page_done, 0, troop->n_pages); acted = f; ui_begin();
-        pages(BEFORE); if (done()) break;
+        pages(BEFORE); if (done()) break; if (!(f = acted)) continue;   /* they left */
         if (alive(f) && f->here && !(!f->m && first_)) {
             if (f->act != A_GUARD) f->guard = false; if (!f->m && f->act != A_NONE && stops(f) != 1) g_flash(f, 32, 48);
             for (int i = 0; i < n_party; i++) wear_off(&us[i]); for (int i = 0; i < n_foe; i++) wear_off(&foe[i]);
@@ -180,7 +191,7 @@ enum { G_OPTIONS, G_WHO, G_AUTO };
 static int g_command(int i) {
     fighter_t *f = &us[i]; const char *w[8]; int kind[8], id[8], n = g_orders(f, w, kind, id), at = 0; extern bool fight_waits; dirty = true;
     while (true) {
-        grows = !fight_waits; if (n_queue) { g_do_all(); if (done() || !g_ready(f)) return G_WHO; }
+        grows = !fight_waits; if (n_queue) { g_changed = false; g_do_all(); if (done() || g_changed || !g_ready(f)) return G_WHO; }
         int grey = 0; for (int k = 0; k < n; k++) if (kind[k] == O_ESCAPE && !can_run) grey |= 1 << k;
         if (dirty || beat % 10 == 0) { dirty = false; ui_begin(); g_list(0, G_MID, 76, w, n, at, grey); }
         asking = 2; frame(); at = step(at, n, 1); if (pressed.b) { se(SE_BACK); return G_OPTIONS; } if (!pressed.a || !n) continue; int o = kind[at], k = 0, t; if (grey >> at & 1) { se(SE_NO); continue; } se(SE_OK); f->told = id[at]; f->ally = false; f->target = -1;
@@ -208,17 +219,29 @@ static int g_who(bool by_themselves) {
     }
 }
 static int g_options(void) {
-    grows = false; const char *w[3] = {word(T_BATTLE_FIGHT), word(T_BATTLE_AUTO), word(T_BATTLE_ESCAPE)}; int at = 0, r = -1, back_ = g_slide < 76; bool flee = can_run && !turn_ && first_; dirty = true; n_queue = 0;
+    grows = false; const char *w[3] = {word(T_BATTLE_FIGHT), word(T_BATTLE_AUTO), word(T_BATTLE_ESCAPE)}; int at = 0, r = -1, back_ = g_slide < 76; bool flee = can_run && !turn_ && first_; dirty = true; while (n_queue) { fighter_t *f = queue[--n_queue]; f->waits = false; f->gauge = FULL; }   /* who was about to act still is */
     for (int k = 0; back_ && k <= 8; k++) { g_slide = 76 * k / 8; ui_begin(); g_list(g_slide - 76, G_LOW, 76, w, 3, at, flee ? 0 : 4); frame(); }
     while (r < 0) { if (dirty || beat % 10 == 0) { dirty = false; ui_begin(); g_list(0, G_LOW, 76, w, 3, at, flee ? 0 : 4); } asking = 1; frame(); at = step(at, 3, 1); if (!pressed.a) continue; if (at == 2) { if (!flee) { se(SE_NO); continue; } se(SE_OK); fled_ = true; return G_WHO; } se(SE_OK); r = at ? G_AUTO : G_WHO; }
     asking = 0; for (int k = 7; k >= 0; k--) { g_slide = 76 * k / 8; ui_begin(); g_list(g_slide - 76, G_LOW, 76, w, 3, at, flee ? 0 : 4); frame(); } ui_begin(); return r;
 }
 static void g_key(void) { asking = 4; do frame(); while (!pressed.a && !pressed.b); }
+static void g_faces(void) {
+    int size; rspq_wait(); for (int i = 0; i < 4; i++) { free(g_face[i]); g_face[i] = NULL; }
+    for (int i = 0; i < n_party; i++) { man_t *m = us[i].m; if (m->face < 0) continue; image_t *all = load("face%03d.img", m->face, &size); if (!all) continue; image_t *f = memalign(16, sizeof *f + 48 * 48 + 16); if (f) { memcpy(f, all, sizeof *f); f->w = f->h = f->stride = 48; for (int y = 0; y < 48; y++) memcpy(f->pix + 48 * y, all->pix + (m->face_index / 4 * 48 + y) * all->stride + m->face_index % 4 * 48, 48); data_cache_hit_writeback(f->pix, 48 * 48); g_face[i] = f; } free(all); }
+}
+/* A page brought somebody, or took them: who was where goes with them. */
+static void g_party_now(const fighter_t *was) {
+    bool came = false; for (int i = 0; i < n_party; i++) { bool old = false; for (int k = 0; k < 4; k++) old |= was[k].m == us[i].m; came |= !old; }
+#define NOW(f) ({ fighter_t *f_ = (f), *to = NULL; if (f_ < us || f_ >= us + 4) to = f_; else for (int k_ = 0; k_ < n_party; k_++) if (us[k_].m == was[f_ - us].m) to = &us[k_]; to; })
+    int n = 0; for (int i = 0; i < n_queue; i++) { fighter_t *f = NOW(queue[i]); if (f) queue[n++] = f; } n_queue = n; if (acted) acted = NOW(acted);
+    rspq_wait(); for (int i = 0; i < 4; i++) { free(body[i].img); memset(&body[i], 0, sizeof body[i]); body[i].which = -2; } g_faces(); n_order = 0; g_at = -1; g_hand = NULL; g_changed = true;
+    if (came) g_stand(g_grid, g_tall); for (int i = 0; i < n_party; i++) g_rest(&us[i]);
+}
 static void g_start(int ground) {
     int size; n_queue = n_order = 0; g_at = -1; away = 0; g_slide = 76; g_seen = false; g_hand = NULL; memset(body, 0, sizeof body); g_skin = G->skin >= 0 ? load("gauge%03d.img", G->skin, &size) : NULL; for (int k = 0; k < 12; k++) floats[k].time = 0;
     for (int i = 0; i < n_party; i++) { body[i].which = -2; us[i].gauge = !alive(&us[i]) ? 0 : first_ || man_weapon_flag(us[i].m, I_FIRST) ? FULL : FULL / 2; } for (int i = 0; i < n_foe; i++) foe[i].gauge = first_ || !foe[i].here ? 0 : FULL / 2;
     g_places(ground); for (int i = 0; i < n_party; i++) g_rest(&us[i]);
-    for (int i = 0; i < n_party; i++) { man_t *m = us[i].m; g_face[i] = NULL; if (m->face < 0) continue; image_t *all = load("face%03d.img", m->face, &size); if (!all) continue; image_t *f = memalign(16, sizeof *f + 48 * 48 + 16); if (f) { memcpy(f, all, sizeof *f); f->w = f->h = f->stride = 48; for (int y = 0; y < 48; y++) memcpy(f->pix + 48 * y, all->pix + (m->face_index / 4 * 48 + y) * all->stride + m->face_index % 4 * 48, 48); data_cache_hit_writeback(f->pix, 48 * 48); g_face[i] = f; } free(all); }
+    g_faces();
 }
 static void g_fight(void) {
     int at = G_OPTIONS; pages(~0); g_seen = true;

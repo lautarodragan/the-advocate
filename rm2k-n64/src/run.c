@@ -155,7 +155,7 @@ void run(interp_t *in) {
             switch (P(4)) {
             case 0: v = P(5); break; case 1: v = V(P(5)); break; case 2: v = V(V(P(5))); break;
             case 3: { int lo = MIN(P(5), P(6)), hi = MAX(P(5), P(6)); v = lo + rand() % (hi - lo + 1); break; }
-            case 4: v = P(6) ? worn_count(P(5)) : items[P(5) % 1000]; break;
+            case 4: v = P(6) ? worn_count(P(5)) : items[in_(P(5), 1000)]; break;
             case 5: { man_t *m = &men[P(5) & 63]; int k = P(6); v = k == 0 ? m->level : k == 1 ? m->exp : k == 2 ? m->hp : k == 3 ? m->sp : k < 10 ? man_stat(m, k - 4) : k < 15 ? m->equip[k - 10] : 0; break; }
             case 6: { chara_t *o = who(P(5), f->event); if (o) switch (P(6)) { case 0: v = map->id; break; case 1: v = o->x; break; case 2: v = o->y; break; case 3: v = o->face == UP ? 8 : o->face == RIGHT ? 6 : o->face == DOWN ? 2 : 4; break;
                 case 4: { extern void camera(void); camera(); v = on_x(o) + 8; break; } case 5: { extern void camera(void); camera(); v = on_y(o) + 16; break; } } break; }
@@ -200,8 +200,8 @@ void run(interp_t *in) {
         case 11930: may_save = P(0); break;
         case 11950: menu_main(); if (!in->on) return; break;   /* its Debug may have gone to another map */
         case 11960: menu_ok = P(0); break;
-        case 12420: menu_over(); return;
-        case 12510: back_to_title = true; return;
+        case 12420: menu_over(); if (fighting) in->on = false; return;
+        case 12510: back_to_title = true; if (fighting) in->on = false; return;
         case 10810: if (teleport_from(in, P(0), P(1), P(2), P(3) - 1)) return; break;
         case 10820: V(P(0)) = map->id; V(P(1)) = hero.x; V(P(2)) = hero.y; mem_map = map->id; for (int i = 0; i < 3; i++) changed_vars(P(i), P(i)); break;
         case 10840: boat_on_off(); break;
@@ -246,12 +246,12 @@ void run(interp_t *in) {
         case 11610: in->key_var = P(0); in->key_p = p; in->key_n = c->n; in->key_wait = true; if (P(1)) { V(P(0)) = 0; return; } break;
         case 12010: { bool yes = false; chara_t *e;
             switch (P(0)) {
-            case 0: yes = switches[P(1) % 5001] == (P(2) == 0); break;
+            case 0: yes = switches[in_(P(1), 5001)] == (P(2) == 0); break;
             case 1: yes = cmp(V(P(1)), P(2) ? V(P(3)) : P(3), P(4)); break;
             case 10: yes = P(2) ? clock2.left / 60 <= P(1) : clock2.left / 60 >= P(1); break;
             case 2: yes = P(2) ? timer_left / 60 <= P(1) : timer_left / 60 >= P(1); break;
             case 3: yes = P(2) ? gold <= P(1) : gold >= P(1); break;
-            case 4: yes = (items[P(1) % 1000] + worn_count(P(1)) > 0) == (P(2) == 0); break;
+            case 4: yes = (items[in_(P(1), 1000)] + worn_count(P(1)) > 0) == (P(2) == 0); break;
             case 5: { man_t *m = &men[P(1) & 63]; switch (P(2)) { case 0: yes = in_party(P(1)); break; case 1: yes = !strcmp(m->name, text_of(f, c)); break; case 2: yes = m->level >= P(3); break; case 3: yes = m->hp >= P(3); break; case 4: yes = man_knows(m, P(3)); break; case 5: for (int k = 0; k < 5; k++) yes |= m->equip[k] == P(3); break; case 6: yes = P(3) > 0 && m->states >> (P(3) - 1) & 1; break; } break; }
             case 6: e = who(P(1), f->event); yes = e && e->face == P(2); break;
             case 8: yes = in->by_key; break;

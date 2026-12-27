@@ -20,6 +20,7 @@ static void side(int k, int from, int n, int16_t *to) {
 static void read_(void *ctx, samplebuffer_t *sb, int pos, int n, bool seek) {
     while (n > 0 && pos < r.len) {
         int b = pos / r.per, from = pos % r.per, many = MIN(r.per - from, r.len - pos); int16_t *to = samplebuffer_append(sb, many);
+        data_cache_hit_invalidate(block, BLOCK);     /* dma_read leaves the cache as it was: what is kept of the block before would be heard */
         dma_read(block, r.rom + b * BLOCK, BLOCK); for (int k = 0; k < r.sides; k++) side(k, from, many, to + k); pos += many; n -= many;
     }
 }
