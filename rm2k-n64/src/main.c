@@ -183,11 +183,14 @@ start:
 #define SONG_FRAMES 720
 #endif
     /* Every so many songs, some seconds each: what each costs. */
+#ifndef SONGS_VOLUME
+#define SONGS_VOLUME 100
+#endif
 #ifndef SONGS_BY
 #define SONGS_BY 6
 #endif
     { void nothing(void) { rdpq_clear(RGBA32(0, 0, 0, 255)); } extern int stolen, most_voices; extern float sound_ms; char f[24]; for (int i = SONGS; i < 1000; i += SONGS_BY) { snprintf(f, sizeof f, "song%03d.bin", i); if (dfs_rom_size(f) <= 0) { snprintf(f, sizeof f, "song%03d.rec", i); if (dfs_rom_size(f) <= 0) break; }
-        stolen = most_voices = 0; song_play(-1, 0, 100, 0); song_play(i, 100, 100, 0); for (int k = 0; k < SONG_FRAMES; k++) present(nothing); debugf("SONG %d: most voices %d, stolen %d, %.1f ms a frame, %.0f fps\n", i, most_voices, stolen, sound_ms, display_get_fps()); } debugf("ALL SUNG\n"); while (1) {} }
+        stolen = most_voices = 0; song_play(-1, 0, 100, 0); song_play(i, SONGS_VOLUME, 100, 0); for (int k = 0; k < SONG_FRAMES; k++) present(nothing); debugf("SONG %d: most voices %d, stolen %d, %.1f ms a frame, %.0f fps\n", i, most_voices, stolen, sound_ms, display_get_fps()); } debugf("ALL SUNG\n"); while (1) {} }
 #endif
 #ifdef NOISES
     /* Every noise at once and one after another, and songs under them: for listening to what comes out. */

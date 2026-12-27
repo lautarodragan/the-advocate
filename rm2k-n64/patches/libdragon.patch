@@ -1,3 +1,318 @@
+diff --git a/src/audio/mixer.c b/src/audio/mixer.c
+index 089dd47..05d8b9d 100644
+--- a/src/audio/mixer.c
++++ b/src/audio/mixer.c
+@@ -522,7 +522,8 @@ static void mixer_exec(int32_t *out, int num_samples) {
+ 			// we want to avoid it.
+ 			int wlast = (ch->pos + ch->step*(num_samples-1)) >> bps_fx64;
+ 			int wnext = (ch->pos + ch->step*num_samples) >> bps_fx64;
+-			int wlen = MAX(wlast-wpos+1, wnext-wpos);
++			// A64: and one more, which the RSP looks at to go from one to the next.
++			int wlen = MAX(wlast-wpos+2, wnext-wpos+1);
+ 
+ 			assertf(wlen >= 0, "channel %d: wpos overflow", i);
+ 			tracef("ch:%d wpos:%x wlen:%x len:%x loop_len:%x sbuf_size:%x\n", i, wpos, wlen, len, loop_len, sbuf->size);
+diff --git a/src/audio/rsp_mixer.S b/src/audio/rsp_mixer.S
+index fa4bf3e..63e4270 100644
+--- a/src/audio/rsp_mixer.S
++++ b/src/audio/rsp_mixer.S
+@@ -18,7 +18,8 @@
+ 	# in RDRAM.
+ 	#
+ 	# The ucode fetches the samples from RDRAM via DMA, resample them 
+-	# (that is, operating a frequency change using point sampling),
++	# (that is, operating a frequency change: 8-bit ones by point sampling,
++	# 16-bit ones by a line between each two, A64),
+ 	# apply volume/panning, and mix them together. The final output
+ 	# samples are sent to RDRAM via DMA.
+ 	#
+@@ -432,6 +433,7 @@ DMASettings:
+ 	#define wv_step_8x     t2
+ 	#define is_stereo      a0
+ 	#define is_16bit       a1
++	#define wv_last        a2
+ 
+ 	.func UpdateAndFetch
+ UpdateAndFetch:
+@@ -543,7 +545,9 @@ WaveDmaFetch:
+ 	#       Mono
+ 	############################################################
+ 
++	li t0, 2<<WAVEFORM_POS_FRAC_BITS
+ 	bnez is_16bit, WaveLoop16_8x
++	sub wv_last, dma_cache_end, t0
+ 
+ 	############################################################
+ 	#       Mono - 8 bit
+@@ -620,59 +624,98 @@ WaveLoop8Checks:
+ 	#       Mono - 16 bit
+ 	############################################################
+ 
++	# A64: between a sample and the next, by how far the position is into it.
++	# So a sample more than the position is read, and a position in the last
++	# one of the cache has to be fetched again. The next of a waveform's last
++	# is there too: the C code asks for more than its end, unrolled if it loops.
++	#define v_this $v01
++	#define v_next $v02
++	#define v_frac $v03
++	#define v_rest $v04
++
+ WaveLoop16_8x:
+ 	add t0, wv_pos, wv_step_8x
+-	bgt t0, dma_cache_end, WaveLoop16Checks
++	bgt t0, wv_last, WaveLoop16Checks
+ 	li t0, 8
+ 	blt ticks, t0, WaveLoop16Checks
+ 
+ 	srl t0, wv_pos, WAVEFORM_POS_FRAC_BITS+1
+ 	sll t0, 1
+-	lhu t0, 0(t0)
++	lsv v_this.e0, 0,t0
++	lsv v_next.e0, 2,t0
++	sll t1, wv_pos, 16-(WAVEFORM_POS_FRAC_BITS+1)
++	mtc2 t1, v_frac.e0
+ 	add wv_pos, wv_step
+-	sh t0, (0*MAX_CHANNELS*2)(out_ptr)
+ 
+ 	srl t0, wv_pos, WAVEFORM_POS_FRAC_BITS+1
+ 	sll t0, 1
+-	lhu t0, 0(t0)
++	lsv v_this.e1, 0,t0
++	lsv v_next.e1, 2,t0
++	sll t1, wv_pos, 16-(WAVEFORM_POS_FRAC_BITS+1)
++	mtc2 t1, v_frac.e1
+ 	add wv_pos, wv_step
+-	sh t0, (1*MAX_CHANNELS*2)(out_ptr)
+ 
+ 	srl t0, wv_pos, WAVEFORM_POS_FRAC_BITS+1
+ 	sll t0, 1
+-	lhu t0, 0(t0)
++	lsv v_this.e2, 0,t0
++	lsv v_next.e2, 2,t0
++	sll t1, wv_pos, 16-(WAVEFORM_POS_FRAC_BITS+1)
++	mtc2 t1, v_frac.e2
+ 	add wv_pos, wv_step
+-	sh t0, (2*MAX_CHANNELS*2)(out_ptr)
+ 
+ 	srl t0, wv_pos, WAVEFORM_POS_FRAC_BITS+1
+ 	sll t0, 1
+-	lhu t0, 0(t0)
++	lsv v_this.e3, 0,t0
++	lsv v_next.e3, 2,t0
++	sll t1, wv_pos, 16-(WAVEFORM_POS_FRAC_BITS+1)
++	mtc2 t1, v_frac.e3
+ 	add wv_pos, wv_step
+-	sh t0, (3*MAX_CHANNELS*2)(out_ptr)
+ 
+ 	srl t0, wv_pos, WAVEFORM_POS_FRAC_BITS+1
+ 	sll t0, 1
+-	lhu t0, 0(t0)
++	lsv v_this.e4, 0,t0
++	lsv v_next.e4, 2,t0
++	sll t1, wv_pos, 16-(WAVEFORM_POS_FRAC_BITS+1)
++	mtc2 t1, v_frac.e4
+ 	add wv_pos, wv_step
+-	sh t0, (4*MAX_CHANNELS*2)(out_ptr)
+ 
+ 	srl t0, wv_pos, WAVEFORM_POS_FRAC_BITS+1
+ 	sll t0, 1
+-	lhu t0, 0(t0)
++	lsv v_this.e5, 0,t0
++	lsv v_next.e5, 2,t0
++	sll t1, wv_pos, 16-(WAVEFORM_POS_FRAC_BITS+1)
++	mtc2 t1, v_frac.e5
+ 	add wv_pos, wv_step
+-	sh t0, (5*MAX_CHANNELS*2)(out_ptr)
+ 
+ 	srl t0, wv_pos, WAVEFORM_POS_FRAC_BITS+1
+ 	sll t0, 1
+-	lhu t0, 0(t0)
++	lsv v_this.e6, 0,t0
++	lsv v_next.e6, 2,t0
++	sll t1, wv_pos, 16-(WAVEFORM_POS_FRAC_BITS+1)
++	mtc2 t1, v_frac.e6
+ 	add wv_pos, wv_step
+-	sh t0, (6*MAX_CHANNELS*2)(out_ptr)
+ 
+ 	srl t0, wv_pos, WAVEFORM_POS_FRAC_BITS+1
+ 	sll t0, 1
+-	lhu t0, 0(t0)
++	lsv v_this.e7, 0,t0
++	lsv v_next.e7, 2,t0
++	sll t1, wv_pos, 16-(WAVEFORM_POS_FRAC_BITS+1)
++	mtc2 t1, v_frac.e7
+ 	add wv_pos, wv_step
+-	sh t0, (7*MAX_CHANNELS*2)(out_ptr)
++
++	vnor v_rest, v_frac, v_zero
++	vmudm v_this, v_this, v_rest
++	vmadm v_this, v_next, v_frac
++	addi t0, out_ptr, 2*MAX_CHANNELS*2
++	addi t1, out_ptr, 6*MAX_CHANNELS*2
++	ssv v_this.e0, -2*MAX_CHANNELS*2,t0
++	ssv v_this.e1, -1*MAX_CHANNELS*2,t0
++	ssv v_this.e2, 0*MAX_CHANNELS*2,t0
++	ssv v_this.e3, 1*MAX_CHANNELS*2,t0
++	ssv v_this.e4, -2*MAX_CHANNELS*2,t1
++	ssv v_this.e5, -1*MAX_CHANNELS*2,t1
++	ssv v_this.e6, 0*MAX_CHANNELS*2,t1
++	ssv v_this.e7, 1*MAX_CHANNELS*2,t1
+ 
+ 	add out_ptr, 8*MAX_CHANNELS*2
+ 	j WaveLoop16_8x
+@@ -681,14 +724,21 @@ WaveLoop16_8x:
+ WaveLoop16:
+ 	srl t0, wv_pos, WAVEFORM_POS_FRAC_BITS+1
+ 	sll t0, 1
+-	lhu t0, 0(t0)
++	lsv v_this.e0, 0,t0
++	lsv v_next.e0, 2,t0
++	sll t1, wv_pos, 16-(WAVEFORM_POS_FRAC_BITS+1)
++	mtc2 t1, v_frac.e0
+ 	add wv_pos, wv_step
+-	sh t0, 0(out_ptr)
++
++	vnor v_rest, v_frac, v_zero
++	vmudm v_this, v_this, v_rest
++	vmadm v_this, v_next, v_frac
++	ssv v_this.e0, 0,out_ptr
+ 	addi out_ptr, MAX_CHANNELS*2
+ 	addi ticks, -1
+ WaveLoop16Checks:
+ 	blez ticks, WaveBeforeEpilog
+-	slt t0, wv_pos, dma_cache_end
++	slt t0, wv_pos, wv_last
+ 	bnez t0, WaveLoop16
+ 	nop
+ 	j WaveStart
+@@ -700,7 +750,9 @@ WaveLoop16Checks:
+ 	############################################################
+ 
+ WaveLoopStereo:
+-	bnez is_16bit, WaveLoop16_Stereo_8x
++	li t0, 4<<WAVEFORM_POS_FRAC_BITS
++	bnez is_16bit, WaveLoop16_Stereo_4x
++	sub wv_last, dma_cache_end, t0
+ 
+ 	############################################################
+ 	#       Stereo - 8 bit
+@@ -804,76 +856,75 @@ WaveLoop8StereoChecks:
+ 	#       Stereo - 16 bit
+ 	############################################################
+ 
+-WaveLoop16_Stereo_8x:
+-	add t0, wv_pos, wv_step_8x
+-	bgt t0, dma_cache_end, WaveLoop16StereoChecks
+-	li t0, 8
++WaveLoop16_Stereo_4x:
++	sll t0, wv_step, 2
++	add t0, wv_pos
++	bgt t0, wv_last, WaveLoop16StereoChecks
++	li t0, 4
+ 	blt ticks, t0, WaveLoop16StereoChecks
+ 
+ 	srl t0, wv_pos, WAVEFORM_POS_FRAC_BITS+2
+ 	sll t0, 2
+-	lw t0, 0(t0)
+-	add wv_pos, wv_step
+-	sw t0, (0*MAX_CHANNELS*2+0)(out_ptr)
+-
+-	srl t0, wv_pos, WAVEFORM_POS_FRAC_BITS+2
+-	sll t0, 2
+-	lw t0, 0(t0)
+-	add wv_pos, wv_step
+-	sw t0, (1*MAX_CHANNELS*2+0)(out_ptr)
+-
+-	srl t0, wv_pos, WAVEFORM_POS_FRAC_BITS+2
+-	sll t0, 2
+-	lw t0, 0(t0)
+-	add wv_pos, wv_step
+-	sw t0, (2*MAX_CHANNELS*2+0)(out_ptr)
+-
+-	srl t0, wv_pos, WAVEFORM_POS_FRAC_BITS+2
+-	sll t0, 2
+-	lw t0, 0(t0)
++	llv v_this.e0, 0,t0
++	llv v_next.e0, 4,t0
++	sll t1, wv_pos, 16-(WAVEFORM_POS_FRAC_BITS+2)
++	mtc2 t1, v_frac.e0
+ 	add wv_pos, wv_step
+-	sw t0, (3*MAX_CHANNELS*2+0)(out_ptr)
+ 
+ 	srl t0, wv_pos, WAVEFORM_POS_FRAC_BITS+2
+ 	sll t0, 2
+-	lw t0, 0(t0)
++	llv v_this.e2, 0,t0
++	llv v_next.e2, 4,t0
++	sll t1, wv_pos, 16-(WAVEFORM_POS_FRAC_BITS+2)
++	mtc2 t1, v_frac.e2
+ 	add wv_pos, wv_step
+-	sw t0, (4*MAX_CHANNELS*2+0)(out_ptr)
+ 
+ 	srl t0, wv_pos, WAVEFORM_POS_FRAC_BITS+2
+ 	sll t0, 2
+-	lw t0, 0(t0)
++	llv v_this.e4, 0,t0
++	llv v_next.e4, 4,t0
++	sll t1, wv_pos, 16-(WAVEFORM_POS_FRAC_BITS+2)
++	mtc2 t1, v_frac.e4
+ 	add wv_pos, wv_step
+-	sw t0, (5*MAX_CHANNELS*2+0)(out_ptr)
+ 
+ 	srl t0, wv_pos, WAVEFORM_POS_FRAC_BITS+2
+ 	sll t0, 2
+-	lw t0, 0(t0)
++	llv v_this.e6, 0,t0
++	llv v_next.e6, 4,t0
++	sll t1, wv_pos, 16-(WAVEFORM_POS_FRAC_BITS+2)
++	mtc2 t1, v_frac.e6
+ 	add wv_pos, wv_step
+-	sw t0, (6*MAX_CHANNELS*2+0)(out_ptr)
+ 
+-	srl t0, wv_pos, WAVEFORM_POS_FRAC_BITS+2
+-	sll t0, 2
+-	lw t0, 0(t0)
+-	add wv_pos, wv_step
+-	sw t0, (7*MAX_CHANNELS*2+0)(out_ptr)
++	vnor v_rest, v_frac, v_zero
++	vmudm v_this, v_this, v_rest.q0
++	vmadm v_this, v_next, v_frac.q0
++	slv v_this.e0, 0*MAX_CHANNELS*2,out_ptr
++	slv v_this.e2, 1*MAX_CHANNELS*2,out_ptr
++	slv v_this.e4, 2*MAX_CHANNELS*2,out_ptr
++	slv v_this.e6, 3*MAX_CHANNELS*2,out_ptr
+ 
+-	add out_ptr, 8*MAX_CHANNELS*2
+-	j WaveLoop16_Stereo_8x
+-	addi ticks, -8
++	add out_ptr, 4*MAX_CHANNELS*2
++	j WaveLoop16_Stereo_4x
++	addi ticks, -4
+ 
+ WaveLoop16Stereo:
+ 	srl t0, wv_pos, WAVEFORM_POS_FRAC_BITS+2
+ 	sll t0, 2
+-	lw t0, 0(t0)
++	llv v_this.e0, 0,t0
++	llv v_next.e0, 4,t0
++	sll t1, wv_pos, 16-(WAVEFORM_POS_FRAC_BITS+2)
++	mtc2 t1, v_frac.e0
+ 	add wv_pos, wv_step
+-	sw t0, 0(out_ptr)
+ 
++	vnor v_rest, v_frac, v_zero
++	vmudm v_this, v_this, v_rest.q0
++	vmadm v_this, v_next, v_frac.q0
++	slv v_this.e0, 0,out_ptr
+ 	addi out_ptr, MAX_CHANNELS*2
+ 	addi ticks, -1
+ WaveLoop16StereoChecks:
+ 	blez ticks, WaveBeforeEpilog
+-	slt t0, wv_pos, dma_cache_end
++	slt t0, wv_pos, wv_last
+ 	bnez t0, WaveLoop16Stereo
+ 	nop
+ 	j WaveStart
 diff --git a/src/rspq/rspq.c b/src/rspq/rspq.c
 index 9b5858d..bd001c5 100644
 --- a/src/rspq/rspq.c

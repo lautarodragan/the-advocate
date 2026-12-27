@@ -33,7 +33,7 @@ static float pitch(int i) { const zone_t *z = v[i].z; float c = (v[i].key * 100 
 void song_side(int balance) { s.side = MAX(0, MIN(100, balance)); }
 static float left_(void) { return MIN(1.f, (100 - s.side) / 50.f); } static float right_(void) { return MIN(1.f, s.side / 50.f); }
 static void voice_vol(int i) {
-    int c = v[i].c; float g = ch[c].vol / 127.f * (ch[c].expr / 127.f); g = g * g * v[i].vel * s.vol * v[i].level * .55f; int p = MAX(0, MIN(1000, v[i].z->pan + (ch[c].pan - 64) * 500 / 64)); mixer_ch_set_vol(i, g * bow[1000 - p] * left_(), g * bow[p] * right_());
+    int c = v[i].c; float g = ch[c].vol / 127.f * (ch[c].expr / 127.f); g = g * g * v[i].vel * s.vol * v[i].level * .26f; int p = MAX(0, MIN(1000, v[i].z->pan + (ch[c].pan - 64) * 500 / 64)); mixer_ch_set_vol(i, g * bow[1000 - p] * left_(), g * bow[p] * right_());
 }
 static void release(int i) { if (v[i].stage < 4) { v[i].stage = 4; v[i].ms = 0; } }
 int stolen, most_voices;

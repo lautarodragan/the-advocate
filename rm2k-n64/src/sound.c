@@ -25,7 +25,7 @@ void sound_play(int n, int volume, int tempo, int balance) {
     int v = 0; for (int i = 0; i < VOICES; i++) { if (on[i] < 0 || !noise_on(on[i])) { v = i; break; } if (since[i] < since[v]) v = i; }
     hush(v); int c = song_give(); if (c < 0) return; on[v] = c; waveform_t *w = &wave[v][turn_of[v] ^= 1]; tempo = tempo <= 0 ? 100 : MIN(tempo, 140);
     *w = (waveform_t){.name = "noise", .bits = 16, .channels = 1, .frequency = 22050.f * tempo / 100, .len = snd[n][1], .read = read_rom, .ctx = (void *)(rom + snd[n][0])}; since[v] = ++turn;
-    float g = MIN(100, volume) / 100.f * .5f; mixer_ch_set_vol(c, g * MIN(1.f, (100 - balance) / 50.f), g * MIN(1.f, balance / 50.f)); mixer_ch_play(c, w); mixer_ch_set_freq(c, w->frequency);
+    float g = MIN(100, volume) / 100.f * .35f; mixer_ch_set_vol(c, g * MIN(1.f, (100 - balance) / 50.f), g * MIN(1.f, balance / 50.f)); mixer_ch_play(c, w); mixer_ch_set_freq(c, w->frequency);
 }
 /* One of a route, an animation or a skill, with its own volume, tempo and side. */
 void noise_play(int n) {
@@ -35,23 +35,32 @@ void noise_play(int n) {
 void se(int k) { sound_play(sys->se[k].n, sys->se[k].volume, sys->se[k].tempo, 50); }
 void sound_stop(void) { for (int i = 0; i < VOICES; i++) hush(i); }
 /* The mixer cuts what goes past the top, and cut sound is a crackle. So it mixes
- * at a third of the level, where a room full of explosions fits, and this brings
- * it up: when a hundredth of a second would go past the top it is turned down
- * first, at once, and comes back little by little. */
-#define UP (3 << 12)                                  /* to what the level was: .6 */
-#define TOP 31000
+ * at a tenth of the level, where a room full of explosions fits, and this brings
+ * it up, to what the songs and the noises have in their files: any lower, and
+ * the television's own hiss is what is heard. A hundredth of a second that
+ * would go past the top is turned down, and as the one before is kept until
+ * this one is known, it goes down along that one: a level that drops at once
+ * is a click. It comes back little by little. */
+#define UP (10 << 12)
+#define TOP 32000
 bool mono;                                           /* the Settings': both sides sound the same, the half of each */
-static void level(short *b, int n) {
-    static int now = UP; int most = 0; uint32_t *w = (uint32_t *)b;
-    if (mono) for (int i = 0; i < n; i++) { uint32_t v = w[i]; int m = (((int32_t)v >> 16) + (int16_t)v) >> 1; w[i] = (uint32_t)m << 16 | (m & 0xffff); }
-    for (int i = 0; i < n; i++) { uint32_t v = w[i]; int l = (int32_t)v >> 16, r = (int16_t)v; most = MAX(most, MAX(abs(l), abs(r))); }
-    int to = most * (UP >> 4) > TOP << 8 ? (TOP << 12) / most : UP, from = MIN(now, to), next = MIN(to, from + (UP >> 5));
-    for (int i = 0; i < n; i++) { uint32_t v = w[i]; int g = from + (next - from) * i / n, l = ((int32_t)v >> 16) * g >> 12, r = (int16_t)v * g >> 12; w[i] = (uint32_t)l << 16 | (r & 0xffff); }
-    now = next;
+static uint32_t held_back[SONG_STEP];
+static void level(uint32_t *w) {
+    static int from = UP, fits = UP; int most = 1;
+    if (mono) for (int i = 0; i < SONG_STEP; i++) { uint32_t v = w[i]; int m = (((int32_t)v >> 16) + (int16_t)v) >> 1; w[i] = (uint32_t)m << 16 | (m & 0xffff); }
+    for (int i = 0; i < SONG_STEP; i++) { uint32_t v = w[i]; int l = (int32_t)v >> 16, r = (int16_t)v; most = MAX(most, MAX(abs(l), abs(r))); }
+    int mine = MIN(UP, (TOP << 12) / most), to = MIN(MIN(fits, mine), from + (UP >> 5));   /* where the two meet, neither goes past */
+    for (int i = 0; i < SONG_STEP; i++) { uint32_t v = held_back[i]; held_back[i] = w[i]; int g = from + (to - from) * i / SONG_STEP, l = ((int32_t)v >> 16) * g >> 12, r = (int16_t)v * g >> 12; w[i] = (uint32_t)l << 16 | (r & 0xffff); }
+    from = to; fits = mine;
 }
-float sound_ms; static int until;                       /* samples left until the song's next hundredth of a second */
+float sound_ms;
 void sound_update(void) {
     uint32_t t = get_ticks(); int n = audio_get_buffer_length();
-    while (audio_can_write()) { short *b = audio_write_begin(); for (int i = 0; i < n;) { if (!until) { song_update(); until = SONG_STEP; } int k = MIN(until, n - i); mixer_poll(b + 2 * i, k); level(b + 2 * i, k); i += k; until -= k; } audio_write_end(); }
+    static uint32_t made[SONG_STEP] __attribute__((aligned(16))); static int left;   /* the console's buffer is not a whole number of steps */
+    while (audio_can_write()) {
+        uint32_t *to = (uint32_t *)audio_write_begin();
+        for (int i = 0; i < n;) { if (!left) { song_update(); data_cache_hit_invalidate(made, sizeof made); mixer_poll((short *)made, SONG_STEP); data_cache_hit_invalidate(made, sizeof made); level(made); left = SONG_STEP; } int k = MIN(left, n - i); memcpy(to + i, made + SONG_STEP - left, k * 4); i += k; left -= k; }
+        audio_write_end();
+    }
     sound_ms = sound_ms * .95f + .05f * TICKS_TO_US(TICKS_DISTANCE(t, get_ticks())) / 1000.f;
 }

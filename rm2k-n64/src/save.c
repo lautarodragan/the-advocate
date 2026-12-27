@@ -25,7 +25,7 @@ void sram_put(int at, void *from, int n) { setup(); data_cache_hit_writeback(fro
 typedef struct { uint32_t magic, sum, n, pad; uint8_t b[SLOT - 16]; } __attribute__((aligned(16))) box_t;
 static const uint32_t kinds[3] = {NEW, NEW_1, NEW_2}; static int io_kind; bool io_old; static box_t *box;
 #include "box.h"
-enum { SHOWN = 1, PLACE_, SWITCHES, VARIABLES, THINGS, PEOPLE, PARTY, TALK, MUSIC, RUNNING, HERO, SWAPS, SCREEN, BOATS, PICTURES, EVENTS, SONGS };   /* the numbers of the parts: none is used again for another thing */
+enum { SHOWN = 1, PLACE_, SWITCHES, VARIABLES, THINGS, PEOPLE, PARTY, TALK, MUSIC, RUNNING, HERO, SWAPS, SCREEN, BOATS, PICTURES, EVENTS, KEPT_SONG };   /* the numbers of the parts: none is used again for another thing */
 static uint32_t sum_of(const box_t *x) { uint32_t a = 1, b = 0; for (int i = 0; i < (int)MIN(x->n, sizeof x->b); i++) { a = (a + x->b[i]) % 65521; b = (b + a) % 65521; } return b << 16 | a; }
 /* People as what changed from how the game starts them. */
 static void men_io(void) {
@@ -56,7 +56,7 @@ static void everything(slot_t *shown, bool whole) {
     if (part(SWAPS)) { swaps_io(); int chips = chipset_now(); IO(chips); if (!io_writing && chips != chipset_now()) chipset_change(chips); } if (part(SCREEN)) screen_io();
     if (!io_writing) must_refresh = hero.forced = hero.through = hero.passes = false;
     if (!io_kind && part(BOATS)) boats_io();
-    if (whole && data == game->data) { if (part(PICTURES)) pics_io(); if (part(EVENTS)) map_io(); if (!io_old && part(SONGS)) song_io(); if (io_kind == 2) boats_io(); }
+    if (whole && data == game->data) { if (part(PICTURES)) pics_io(); if (part(EVENTS)) map_io(); if (!io_old && part(KEPT_SONG)) song_io(); if (io_kind == 2) boats_io(); }
     if (!io_writing) must_refresh = true;
 }
 static bool open_box(int slot) { if (!box) box = memalign(16, sizeof *box); if (!box) return false; sram_get(slot * SLOT, box, sizeof *box); io_kind = box->magic == NEW_1 ? 1 : box->magic == NEW_2 ? 2 : 0; io_old = io_kind == 1; if (box->magic != kinds[io_kind] || box->n > sizeof box->b || box->sum != sum_of(box)) return false; box_reads(box->b, box->n, !io_kind); return true; }
