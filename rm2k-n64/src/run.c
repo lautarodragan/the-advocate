@@ -3,7 +3,7 @@
 #include "db.h"
 bool timer_shown, timer_fights; extern bool back_to_title, may_save, menu_ok, fighting; extern interp_t fight_run; bool battle_command(interp_t *in, int code, const int32_t *p, int n); bool battle_asks(const int32_t *p, int n);
 #define V(i) (vars[(i) < 0 || (i) > 5000 ? 0 : (i)])
-static int mem_map; 
+static int mem_map, keyed = -1;
 void run_start(interp_t *in, const void *base, const cmd_t *cmds, int n, int event, bool by_key) {
     memset(in, 0, sizeof *in); in->on = n > 0; in->by_key = by_key; in->stack[0] = (frame_t){base, cmds, n, 0, event};
 }
@@ -36,7 +36,16 @@ void fight_leaves_map(void) {
 }
 void fight_shows(void (*draw)(void), bool comes) { shown_by = draw; if (comes) { fade = fade_to = 255; go_light(transition[3]); } else { go_dark(transition[4]); fade = fade_to = 255; } shown_by = screen_draw; }
 void fight_back(void) { fade = fade_to = 255; if (!dark) go_light(transition[5]); }
-static void teleport(int m, int x, int y, int dir) { if (!dark) go_dark(transition[0]); fade = fade_to = 255; bool other = map->id != m; map_load(m, x, y, dir); extern void map_before(void); if (other) map_before(); if (!dark) go_light(transition[1]); pressed = (joypad_buttons_t){0}; }
+/* One from a page or a common event that runs beside waits for the end of the
+ * tick, and what follows it goes on until its next wait: so RM2k's. */
+static struct { bool on; int m, x, y, dir; } put_off;
+static void teleport(int m, int x, int y, int dir) {
+    if (!dark) go_dark(transition[0]); fade = fade_to = 255; extern void map_before(void);
+    for (int again = 0;; again++) { put_off.on = false; bool other = map->id != m; map_load(m, x, y, dir); if (other) map_before(); if (!put_off.on || again > 8) break; m = put_off.m; x = put_off.x; y = put_off.y; dir = put_off.dir; }
+    if (!dark) go_light(transition[1]); pressed = (joypad_buttons_t){0};
+}
+static bool teleport_from(interp_t *in, int m, int x, int y, int dir) { if (in == &scene || in == &fight_run) { teleport(m, x, y, dir); return true; } put_off = (typeof(put_off)){true, m, x, y, dir}; return false; }
+void teleport_put_off(void) { if (put_off.on) teleport(put_off.m, put_off.x, put_off.y, put_off.dir); }
 
 /* Messages: a ShowMessage and the lines and the choice that follow it. */
 static const char *text_of(frame_t *f, const cmd_t *c) { return c->text ? AT(f->base, c->text) : ""; }
@@ -88,7 +97,7 @@ bool menu_inn(int kind, int price) {
     for (int i = 0; i < n_party; i++) man_heal(&men[party[i]]); must_refresh = true; dark = false; fade_all(0, 35); return true;
 }
 void run_io(void) { IO(transition); IO(dark); IO(timer_shown); IO(timer_fights); IO(mem_map); if (!io_writing) fade = fade_to = dark ? 255 : 0; }
-void run_reset(void) { for (int i = 0; i < 6; i++) transition[i] = sys->fades[i]; dark = false; timer_shown = timer_fights = false; }
+void run_reset(void) { put_off.on = false; for (int i = 0; i < 6; i++) transition[i] = sys->fades[i]; dark = false; timer_shown = timer_fights = false; }
 void run(interp_t *in) {
     if (!in->on) return;
     for (int done = 0; done < 5000; done++) {
@@ -102,15 +111,16 @@ void run(interp_t *in) {
             /* While it waits a press counts, and when it does not, what is held.
              * The later editors ask for each direction by itself. The highest
              * number wins. */
-            const int32_t *p = in->key_p; int k = 0, n_ = in->key_n; joypad_buttons_t j = p[1] ? pressed : held;
+            const int32_t *p = in->key_p; int k = 0, n_ = in->key_n; joypad_buttons_t j = !p[1] ? held : keyed == frames ? (joypad_buttons_t){0} : pressed;
 #define ASK(i) ((i) < n_ && p[i])
             bool one = n_ >= 10, down = one ? ASK(6) : ASK(2), left = one ? ASK(7) : ASK(2), right = one ? ASK(8) : ASK(2), up = one ? ASK(9) : ASK(2), lean = !p[1];
             if (down && (j.d_down || (lean && pad.stick_y < -40))) k = 1; if (left && (j.d_left || (lean && pad.stick_x < -40))) k = 2; if (right && (j.d_right || (lean && pad.stick_x > 40))) k = 3; if (up && (j.d_up || (lean && pad.stick_y > 40))) k = 4;
             if (ASK(3) && j.a) k = 5; if (ASK(4) && j.b) k = 6; if (one && ASK(5) && j.c_right) k = 7;
-            V(in->key_var) = k; must_refresh = true; if (!k && p[1]) return; in->key_wait = false; if (p[1]) pressed = (joypad_buttons_t){0};
+            V(in->key_var) = k; must_refresh = true; if (!k && p[1]) return; in->key_wait = false; if (p[1]) keyed = frames;   /* one press answers one question; the hero has it too, as in RM2k */
         }
         /* What the last command changed is looked at now: a parallel page that
-         * puts another in its own place, or erases itself, stops here. */
+         * puts another in its own place, or erases itself, stops here; not one
+         * that only takes itself away. */
         if (must_refresh && !fighting) { pages_refresh(); if (!in->on) return; }
         if (told_at < told_n) { if (!talking) tell(); return; } if (told_n && !talking) { told_n = told_at = 0; extern int face_sheet; face_sheet = told_face; }
         frame_t *f = &in->stack[in->depth];
@@ -188,9 +198,9 @@ void run(interp_t *in) {
         case 11960: menu_ok = P(0); break;
         case 12420: menu_over(); return;
         case 12510: back_to_title = true; return;
-        case 10810: teleport(P(0), P(1), P(2), P(3) - 1); return; /* one of an event's own that ran beside goes with its map */
+        case 10810: if (teleport_from(in, P(0), P(1), P(2), P(3) - 1)) return; break;
         case 10820: V(P(0)) = map->id; V(P(1)) = hero.x; V(P(2)) = hero.y; mem_map = map->id; break;
-        case 10830: teleport(V(P(0)), V(P(1)), V(P(2)), -1); return;
+        case 10830: if (teleport_from(in, V(P(0)), V(P(1)), V(P(2)), -1)) return; break;
         case 10860: { chara_t *e = who(P(0), f->event); if (e) { e->x = P(1) ? V(P(2)) : P(2); e->y = P(1) ? V(P(3)) : P(3); e->left = 0; e->jumping = false; } break; }
         case 10870: { chara_t *a = who(P(0), f->event), *b = who(P(1), f->event); if (a && b) { int x = a->x, y = a->y; a->x = b->x; a->y = b->y; b->x = x; b->y = y; a->left = b->left = 0; } break; }
         case 10910: V(P(3)) = terrain_at(P(0) ? V(P(1)) : P(1), P(0) ? V(P(2)) : P(2)); break;

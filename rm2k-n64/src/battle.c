@@ -317,6 +317,7 @@ void skills_try(void) {
 }
 #endif
 int battle(int id, int where, bool can_flee, bool first) {
+    extern int face_sheet; face_sheet = -1;
     int size; troop = load("troop%03d.bin", id, &size); if (!troop || !troop->n_members) { free(troop); missing("troop", id); return WON; }
     song_keep(); se(SE_BATTLE); if (sys_music[1].n >= 0) song_play(sys_music[1].n, sys_music[1].volume, sys_music[1].tempo, 0);
     extern void fight_leaves_map(void), fight_shows(void (*draw)(void), bool comes); if (!hurried) fight_leaves_map(); extern void screen_rest(void); screen_rest(); anim_sheet(-1);

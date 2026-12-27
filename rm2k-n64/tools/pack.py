@@ -5,7 +5,7 @@ event commands go with RM2k's own numbers and parameters."""
 import sys,os,re,json,struct,subprocess,collections,hashlib,tomllib
 import numpy as np
 from PIL import Image
-ROOT,OUT,WORK=[a.rstrip('/')+'/' for a in sys.argv[1:4]]; D=ROOT+'data/'; PROJECT=tomllib.load(open(ROOT+'advocate.toml','rb')); N64=tomllib.load(open(ROOT+'n64.toml','rb')) if os.path.exists(ROOT+'n64.toml') else {}; MORE=[a.rstrip('/')+'/' for a in sys.argv[4:]]
+ROOT,OUT,WORK=[a.rstrip('/')+'/' for a in sys.argv[1:4]]; D=os.environ.get('GAME_DATA',ROOT+'data').rstrip('/')+'/'; PROJECT=tomllib.load(open(ROOT+'advocate.toml','rb')); N64=tomllib.load(open(ROOT+'n64.toml','rb')) if os.path.exists(ROOT+'n64.toml') else {}; MORE=[a.rstrip('/')+'/' for a in sys.argv[4:]]
 HERE=os.path.dirname(os.path.abspath(__file__)); REPO=HERE+'/../../'; os.makedirs(OUT,exist_ok=True); os.makedirs(WORK,exist_ok=True)
 J=lambda f: json.load(open(D+f))
 # RM2k's numbers, by the names Ditto gives them: from its schema, not from memory.
@@ -53,6 +53,16 @@ class Images:
             n=sum(v>=0 for v in s.at.values()); img(*i.size,turned(i.getpalette(),hue) if hue else i.getpalette(),i.tobytes(),'%s%03d.img'%(s.kind,n)); s.at[k]=n
         return s.at[k]
 chars=Images('CharSet','char'); panos=Images('Panorama','pano'); systems=Images('System','sys'); faces=Images('FaceSet','face'); pictures=Images('Picture','pic'); battles=Images('Battle','anim')
+def linked(p):
+    """What a `<name>.link.wav` stands for: a line of text, Ineluki's MP3 patch for RM2k, with the file it plays, from the folder it is in; a "loop" at its end asks for what a song does here anyway."""
+    if not p.lower().endswith('.link.wav') or os.path.getsize(p)>=500: return p
+    line=open(p,encoding='cp1252').readline().strip().replace('\\','/'); line=line[:-4] if line.lower().endswith('loop') else line; at=os.path.dirname(p)
+    for part in line.split('/'):
+        if part=='..': at=os.path.dirname(at.rstrip('/')); continue
+        f=next((f for f in os.listdir(at) if f.lower()==part.lower()),None)
+        if not f: warn('%s links to %s, which is not there'%(os.path.basename(p),line)); return None
+        at+='/'+f
+    return at
 class Files:
     """Sounds or songs, by number; OFF is none."""
     def __init__(s,folder,ends): s.folder,s.ends,s.at,s.path=folder,ends,{},[]
@@ -64,7 +74,9 @@ class Files:
             for d in GAMES+MORE:
                 p=d+s.folder
                 for f in (os.listdir(p) if os.path.isdir(p) else ()):
-                    if os.path.splitext(f)[0].lower()==k and f.lower().endswith(s.ends) and s.at[k]<0: s.at[k]=len(s.path); s.path.append(p+'/'+f)
+                    if os.path.splitext(f)[0].lower()==k and f.lower().endswith(s.ends) and s.at[k]<0:
+                        q=linked(p+'/'+f)
+                        if q: s.at[k]=len(s.path); s.path.append(q)
             if s.at[k]<0: warn('no file %s/%s'%(s.folder,name))
         return s.at[k]
 GAMES=[os.environ['GAME'].rstrip('/')+'/'] if 'GAME' in os.environ else []; sounds=Files('Sound',('.wav',)); songs=Files('Music',('.mid','.midi','.wav','.mp3'))
@@ -133,7 +145,7 @@ ROOM=[('variables',5000,'src/rm2k.h, `vars`'),('switches',5000,'src/rm2k.h, `swi
 over=[]
 for name,room,where in ROOM:
     n=max((x['id'] for x in J('db/%s.json'%name)),default=0)
-    if n>room: over.append('  %s go up to %d and there is room for %d: %s. If the last ones are not used, take them out of data/db/%s.json; if they are, make room there'%(name,n,room,where,name))
+    if n>room: over.append('  %s go up to %d and there is room for %d: %s. If the last ones are not used, take them out of %sdb/%s.json; if they are, make room there'%(name,n,room,where,D,name))
 if over: sys.exit('this game does not fit the engine as it is:\n'+'\n'.join(over))
 chipsets=J('db/chipsets.json'); byid={c['id']:c for c in chipsets}; tree=J('maps.json'); maps={}
 for f in sorted(os.listdir(D+'maps')):

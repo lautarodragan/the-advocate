@@ -209,6 +209,7 @@ start:
             if (play_ask[0] == 3) { play_ask[0] = 0; scene.on = talking = false; n_party = 0; for (int i = 0; i < 4; i++) if (game->party[i]) party[n_party++] = game->party[i]; hero_look(); map_load(game->debug[0], game->debug[1], game->debug[2], DOWN); }
             if (play_ask[0] == 6) { save_write(play_ask[1]); play_ask[0] = 0; }
             if (play_ask[0] == 5) { save_read(play_ask[1]); play_ask[0] = 0; }
+            if (play_ask[0] == 7) { new_game(); hero = (chara_t){0}; hero.pattern = 1; hero.speed = 4; hero.freq = 8; hero_look(); map_load(PLAY_MAP, PLAY_X, PLAY_Y, DOWN); scene.on = false; play_ask[0] = 0; }   /* as good as another console */
             if (play_ask[0] == 1) { play_ask[0] = 0; scene.on = false; tone = (tone_t){100, 100, 100, 100, 100, 100, 100, 100, 0}; fade = fade_to = 0; hero.hidden = hero.through = hero.forced = pan_locked = false; hero_look(); map_load(play_ask[1], play_ask[2], play_ask[3], DOWN); }
             if (play_ask[0] == 2) { play_ask[0] = 0; hero_look(); must_refresh = true; }
 #endif

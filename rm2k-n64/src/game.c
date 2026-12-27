@@ -39,7 +39,8 @@ void pages_refresh(void) {
         chara_t *c = &events[i]; const page_t *p = NULL, *all = AT(map, c->ev->pages);
         if (!c->erased) for (int k = c->ev->n_pages - 1; k >= 0 && !p; k--) if (holds(&all[k])) p = &all[k];
         if (p == c->page) continue;
-        parallel[i].on = false; show_page(c, p, false);
+        if (p || c->erased) parallel[i].on = false;   /* one left with no page goes on as far as its next wait, as in RM2k */
+        show_page(c, p, false);
     }
 }
 void hero_look(void) {
@@ -85,12 +86,12 @@ void map_io(void) {
     }
     IO(hero.through); IO(hero.passes); IO(hero.locked); IO(hero.page_freq); io_route(&hero); io_run(&scene); io_runs(parallel, n_events); io_runs(common_run, game->n_common + 1);
 }
-extern bool fresh; void anim_stop(void);
+extern bool fresh; static int arrivals; void anim_stop(void);
 void map_load(int id, int x, int y, int dir) {
     static map_t *held; static chara_t *held_events; static interp_t *held_runs; int size;
     rspq_wait();                                     /* nobody is drawing what goes */
     bool same = map && map->id == id;
-    fresh = true; extern int fight_steps; if (!same) fight_steps = -1;
+    fresh = true; arrivals++; extern int fight_steps; if (!same) fight_steps = -1;
     if (!same) {
         extern int n_swaps; n_swaps = 0; map_t *next = load("map%04d.bin", id, &size); if (!next) { missing("map", id); return; }
         /* A scene goes on after a teleport with its own map's commands: that
@@ -135,8 +136,10 @@ void map_before(void) {
     const map_t *was = map; if (must_refresh) pages_refresh();
     for (int i = 0; i < n_events && map == was; i++) { chara_t *c = &events[i]; if (c->page && c->page->trigger == 4) { if (!parallel[i].on) run_start(&parallel[i], map, AT(map, c->page->cmds), c->page->n_cmds, c->id, false); if (!talking) run(&parallel[i]); } }
 }
-bool fresh;                                           /* a map's first frame: its own scenes start before the hero can walk */
-void map_update(void) {
+bool fresh;   /* a map's first frame: its own scenes start before the hero can walk */
+static void map_tick(void) {
+    int came = arrivals;
+    extern int face_sheet;
     extern bool back_to_title; extern int talked_at; frames++; if (talking) talked_at = frames;
     timer_tick();
     if (must_refresh) pages_refresh();
@@ -155,8 +158,8 @@ void map_update(void) {
         }
         chara_update(c);
     }
-    HEAP("charas"); hero_update(); chara_update(&hero); HEAP("hero");
-    if (talking) { talk_update(); if (talking) return; }
+    HEAP("charas"); hero_update(); HEAP("hero");
+    if (talking) { talk_update(); if (talking) { fresh = false; return; } }
     if (pressed.b && !scene.on && !hero.left && !hero.forced && menu_ok) { menu_main(); return; }
     /* When a scene ends the next one starts at once, as in RM2k: a frame in
      * between is one where the hero walks if the pad is held. One that starts
@@ -176,15 +179,18 @@ void map_update(void) {
                 if (c->by_key && c->page->trigger == 0 && !c->locked && c->anim != 2 && c->anim != 3 && c->anim != 4) c->face = (hero.face + 2) & 3;
                 c->busy = true; run_start(&scene, map, AT(map, c->page->cmds), c->page->n_cmds, c->id, c->by_key);
             }
+            if (scene.on) face_sheet = -1;
         }
         if (!scene.on || again >= 8) break;
         run(&scene); HEAP("scene"); if (scene.on) break;
+        face_sheet = -1;                              /* a face is its scene's: the next one does not find it there */
         if (n_carried) carried_free();
         if (!scene.on) for (int i = 0; i < n_events; i++) if (events[i].busy) { events[i].busy = false; if (events[i].page && !events[i].left && !events[i].locked && events[i].anim != 4) events[i].face = events[i].dir; }
         if (back_to_title) break;
     }
-    fresh = false;
+    if (arrivals == came) fresh = false;              /* not when the teleport was in this very tick */
 #ifdef PLAY
     extern volatile int play_auto; int on_ = 0; for (int i = 0; i < n_events; i++) on_ |= events[i].page && events[i].page->trigger == 3 && events[i].page->n_cmds; play_auto = on_;
 #endif
 }
+void map_update(void) { map_tick(); extern void teleport_put_off(void); teleport_put_off(); }

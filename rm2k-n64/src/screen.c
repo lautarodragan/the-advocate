@@ -95,10 +95,12 @@ int on_y(const chara_t *c) { return seen_at(at_y(c) - cam_y, map->h, LOOP_Y); }
 
 static void draw_pano(int cx, int cy) {
     if (pano_n < 0 || !pano.img) return;
+    int quake = cx - cam_x; cx = cam_x;               /* an earthquake takes it as it takes the tiles, one that stays still too */
     cx += far_x - cam_x; cy += far_y - cam_y;
     int w = pano.img->w, h = pano.img->h, x, y;
     if (sky.loop_x) x = -((cx / 2 + pano_x / 32) % w + w) % w; else x = !LOOP_X && w > SW && map->w * 16 > SW ? -MIN(cx * (w - SW) / (map->w * 16 - SW), cx) : 0;
     if (sky.loop_y) y = -((cy / 2 + pano_y / 32) % h + h) % h; else y = !LOOP_Y && h > SH && map->h * 16 > SH ? -MIN(cy * (h - SH) / (map->h * 16 - SH), cy) : 0;
+    x -= quake; if (x > 0) x -= w;
     tint(&pano, false); rdpq_tex_upload_tlut(pano.tlut[pano.turn], 0, 256);
     for (int b = y; b < SH; b += h) for (int a = x; a < SW; a += w) {
         int s = MAX(0, -a) & ~7, t = MAX(0, -b), W = MIN(w - s, SW - a - s), H = MIN(h - t, SH - b - t); if (W <= 0 || H <= 0) continue;

@@ -8,6 +8,10 @@ folder() {                                            # <folder or .zip> <a file
 }
 GAME=$(folder "${GAME_DIR:?the game}" RPG_RT.ldb game); export GAME; rtp=$(folder "${RTP_DIR:?its RTP}" CharSet rtp)
 (cd "$REPO" && cargo build --quiet --release --locked -p rm2k-n64-tiles); TILES=${CARGO_TARGET_DIR:-$REPO/target}/release/rm2k-n64-tiles; export TILES
+# The game as its author left it, where what the port changed in data/ is only for the other console: n64.toml's `data = "original"`.
+if python3 -c 'import sys,tomllib,os; f=sys.argv[1]+"/n64.toml"; d=tomllib.load(open(f,"rb")).get("data","port") if os.path.exists(f) else "port"; d in ("port","original") or sys.exit(f"n64.toml: data is \"port\" or \"original\", not {d!r}"); sys.exit(0 if d=="original" else 3)' "$PROJECT"; then
+  rm -rf "${OUT:?}/original"; mkdir -p "$OUT/original"; advocate import --project "$PROJECT" --game-dir "$GAME" --data "$OUT/original" > /dev/null; export GAME_DATA=$OUT/original
+else [ $? = 3 ] || exit 1; fi
 # Whole or not at all: what stops half way is not left where build.sh looks.
 rm -rf "${OUT:?}/fs" "${OUT:?}/fs.part"
 python3 "$N64/tools/pack.py" "$PROJECT" "$OUT/fs.part" "$OUT/work" "$rtp"

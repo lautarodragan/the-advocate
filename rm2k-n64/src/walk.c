@@ -11,7 +11,7 @@ static int chip_of(int id) {                         /* a lower tile's place in 
     return id / 1000;
 }
 static int id_at(int layer, int x, int y) { if (!kinds) return 10000; return kinds[((const uint16_t *)AT(map, map->cells))[(layer * map->h + y) * map->w + x]].id; }
-bool tile_above(int kind) { int id = kinds[kind].id; return ((id >= 10000 ? chipset->upper[id - 10000] : chipset->lower[chip_of(id)]) & 0x10) != 0; }
+bool tile_above(int kind) { int id = kinds[kind].id; return ((id >= 10000 ? chipset->upper[id - 10000] : chipset->lower[chip_of(id)]) & 0x30) != 0; }   /* a wall one goes behind is above too */
 /* A tile of the map's drawing for another, wherever it is; until one leaves the map. */
 extern int n_kinds;
 static struct { int16_t upper, was, now; } swaps[32]; int n_swaps;   /* for a saved game */
@@ -33,7 +33,11 @@ static bool open_at(const chara_t *self, int bit, int x, int y) {
     if (tile > 0 && !(chipset->upper[tile] & 0x10)) return chipset->upper[tile] & bit;
     int up = chipset->upper[id_at(1, x, y) - 10000];
     if (!(up & bit)) return false;
-    return !(up & 0x10) || (chipset->lower[chip_of(id_at(0, x, y))] & bit);
+    int id = id_at(0, x, y), low = chipset->lower[chip_of(id)];
+    /* A wall one goes behind: its lower edge is open, whatever its passages say. */
+    if (!(up & 0x10)) return true;
+    if (id >= 4000 && id < 5000 && low & 0x20) { int k = id % 50; if ((k >= 20 && k <= 23) || (k >= 33 && k <= 37) || k == 42 || k == 43 || k == 45 || k == 46) return true; }
+    return low & bit;
 }
 static bool hits(const chara_t *a, const chara_t *b) {
     if (a->through || b->through) return false;
@@ -211,21 +215,28 @@ static void step_hurts(void) {
         if (t->damage && (t->damage < 0 || !man_weapon_flag(m, I_NO_FLOOR))) { man_hp(m, -t->damage, false); red |= t->damage > 0; } }
     if (red) { flash_rgb[0] = 31; flash_rgb[1] = flash_rgb[2] = 10; flash = 20; flash_time = 6; }
 }
-static bool was_moving; void hero_arrives(void) { was_moving = false; }   /* put there and not walked: what is on that place does not start */
-void hero_update(void) {
-    if (hero.left) { was_moving = true; return; }
-    extern bool fresh; if (scene.on || talking || hero.forced || fresh) return;
-    extern bool ghosting; if (was_moving && !ghosting) step_hurts();
-    if (was_moving) { was_moving = false; if (touch(hero.x, hero.y, 1 << 1 | 1 << 2, false, false)) return; if (map_fight()) return; }
+static bool by_foot, may_fight; extern bool ghosting; void hero_arrives(void) { by_foot = may_fight = false; }   /* put there and not walked: what is on that place does not start */
+/* The tick a step ends, what is on the cell starts: at once, with a scene going
+ * on too, which it waits for. Not half way through a route a command gave: a
+ * staircase is a row of events, each with a route that ends past the last step. */
+static void hero_stepped(void) {
+    if (hero.forced) return;
+    bool walked = by_foot; by_foot = false; if (walked && !ghosting) step_hurts();
+    may_fight = !touch(hero.x, hero.y, 1 << 1 | 1 << 2, false, false) && walked;
+}
+static void hero_acts(void) {
+    if (hero.left || scene.on || talking || hero.forced) return;
+    if (may_fight) { may_fight = false; if (map_fight()) return; }
     if (touch(hero.x, hero.y, 1 << 2, false, false)) return;
     for (int i = 0; i < n_events; i++) if (events[i].starting) return;
     int d = held.d_up || pad.stick_y > 40 ? UP : held.d_down || pad.stick_y < -40 ? DOWN : held.d_left || pad.stick_x < -40 ? LEFT : held.d_right || pad.stick_x > 40 ? RIGHT : -1;
     if (d >= 0) {
         extern int dbg_speed; bool ghost = hero.through; hero.through = ghost || ghosting; if (dbg_speed) hero.speed = dbg_speed; /* C up turns it on and off, C left while it is held: walks through everything, as RM2k's Ctrl in a test */
-        if (!walk(&hero, d)) touch(hero.x + DX[d], hero.y + DY[d], 1 << 1 | 1 << 2, true, false);
+        by_foot = walk(&hero, d); if (!by_foot) touch(hero.x + DX[d], hero.y + DY[d], 1 << 1 | 1 << 2, true, false);
         hero.through = ghost;
     }
     if (!hero.left && pressed.a) {
+        if (hero.dir > 3) hero.dir = hero.face;       /* after a slanting step, what is in front is where the hero looks */
         int x = hero.x + DX[hero.dir & 3], y = hero.y + DY[hero.dir & 3];
         touch(x, y, 1 << 1 | 1 << 2, true, true); touch(hero.x, hero.y, 1 << 0, false, true);
         for (int i = 0; i < 4 && !touch(x, y, 1 << 0, true, true); i++) {
@@ -234,3 +245,5 @@ void hero_update(void) {
         }
     }
 }
+void hero_update(void) { extern bool fresh; if (fresh) return;   /* a map's first tick is its scenes': one that sends the hero somewhere takes them where they came in, not a step into the way they had */
+    hero_acts(); bool was = hero.left; chara_update(&hero); if (was && !hero.left) hero_stepped(); }
