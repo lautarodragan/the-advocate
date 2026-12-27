@@ -88,7 +88,7 @@ void *load(const char *fmt, int n, int *size); void missing(const char *what, in
 /* ui.c: windows and letters, painted by the CPU on a sheet the size of the
  * screen, only when they change, and laid over the rest every frame. */
 void ui_init(void); void ui_skin(int n); int ui_skin_now(void); void ui_begin(void); void ui_end(void); void ui_clear(void); void ui_window(int x, int y, int w, int h); void ui_cursor(int x, int y, int w, int h, int phase);
-int ui_letter(int x, int y, int color, int c); int ui_text(int x, int y, int color, const char *s); void ui_right(int x, int y, int color, const char *s); void ui_num(int x, int y, int color, int n); void ui_face(int sheet, int index, int x, int y); void ui_arrow(int x, int y, int up);
+int ui_letter(int x, int y, int color, int c); int ui_text(int x, int y, int color, const char *s); void ui_right(int x, int y, int color, const char *s); void ui_num(int x, int y, int color, int n); void ui_face(int sheet, int index, int x, int y, bool turned); void ui_arrow(int x, int y, int up);
 void ui_draw(void); int ui_width(const char *s); extern int ui_top, ui_bottom;
 /* show.c: pictures, weather, and RM2k's battle animations over the map */
 void pic_show(const int32_t *p, int n); void pic_move(const int32_t *p, int n); void pic_erase(int id); void pics_erase(void); void show_update(void); void show_pics(int cx, int cy); void show_weather(void);
@@ -104,7 +104,7 @@ typedef struct { int16_t n; uint8_t volume, tempo; } noise_t; typedef struct { i
 enum { SE_CURSOR, SE_OK, SE_BACK, SE_NO, SE_BATTLE, SE_ESCAPE, SE_ENEMY_HITS, SE_ENEMY_HURT, SE_HURT, SE_DODGE, SE_ENEMY_DIES, SE_ITEM };
 void sound_init(void); void sound_play(int n, int volume, int tempo, int balance); void se(int k); void sound_update(void); void sound_stop(void);
 void song_play(int n, int volume, int tempo, int fadein); void song_side(int balance); void song_fade(int ms); void song_keep(void); void song_kept(void); void song_update(void);
-extern int face_sheet, face_index, box_place, cam_x, cam_y; extern bool face_right, box_clear, box_fixed, pad_up, pad_down, pad_left, pad_right; void arrow_draw(int x, int y); const char *actor_name(int id);
+extern int face_sheet, face_index, box_place, cam_x, cam_y; extern bool face_right, face_turned, box_clear, box_fixed, pad_up, pad_down, pad_left, pad_right; void arrow_draw(int x, int y); const char *actor_name(int id);
 
 #if defined HEAPS
 void heap_look(const char *where);

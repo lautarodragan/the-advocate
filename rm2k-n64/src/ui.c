@@ -69,10 +69,10 @@ void ui_chara(int k, int n, int index, int pose, int x, int y, bool grey) {
 void ui_charas_free(void) { for (int k = 0; k < 4; k++) ui_chara(k, 0x7fff, 0, 0, 0, 0, false); }
 /* The System's marks beside who may wear a thing: 0 it is better, 1 the same, 2 worse, 3 it is on. */
 void ui_mark(int row, int phase, int x, int y) { part(x, y, 8, 8, 128 + 8 * phase, 8 * row, 8, 8, true); }
-void ui_face(int n, int index, int x, int y) {
+void ui_face(int n, int index, int x, int y, bool turned) {
     static image_t *f; static int was = -1; int size; if (n < 0) return;
     if (n != was) { free(f); f = load("face%03d.img", n, &size); was = n; } if (!f) return;
-    for (int j = 0; j < 48; j++) { const uint8_t *s = f->pix + (index / 4 * 48 + j) * f->stride + index % 4 * 48; uint16_t *d = on(x, y + j); for (int i = 0; i < 48; i++) if (s[i]) { const uint8_t *c = f->pal + 3 * s[i]; d[i] = (c[0] >> 3) << 11 | (c[1] >> 3) << 6 | (c[2] >> 3) << 1 | 1; } }
+    for (int j = 0; j < 48; j++) { const uint8_t *s = f->pix + (index / 4 * 48 + j) * f->stride + index % 4 * 48; uint16_t *d = on(x, y + j); for (int i = 0; i < 48; i++) if (s[i]) { const uint8_t *c = f->pal + 3 * s[i]; d[turned ? 47 - i : i] = (c[0] >> 3) << 11 | (c[1] >> 3) << 6 | (c[2] >> 3) << 1 | 1; } }
 }
 void ui_draw(void) {
     if (ui_bottom <= ui_top) return;

@@ -1,6 +1,6 @@
 /* The message box: RM2k's letters, codes and pace. */
 #include "rm2k.h"
-bool talking; int chosen = -1; int face_sheet = -1, face_index; bool face_right; int box_place = 2; bool box_clear, box_fixed;
+bool talking; int chosen = -1; int face_sheet = -1, face_index; bool face_right, face_turned; int box_place = 2; bool box_clear, box_fixed;
 static char text[512]; static int len, at, lines, choices, cancel, pick, wait, speed, x, y, color, counter, top, blink, held_at; static bool fast, kill, waiting, ended; static int digits, num, num_at, num_var; static void again(void); extern bool nav_up, nav_down, nav_left, nav_right;
 int icon_of(int dollar, int c), ui_icon(int x, int y, int color, int k);
 static void line_x(void) { x = face_sheet >= 0 && !face_right ? 80 : 8; }                 /* past a face and its sixteen pixels */
@@ -35,7 +35,7 @@ void talk_start(const char *const *l, int n, int picks, int back) {
     if (!box_fixed && !hero.hidden) { if (place == 0) place = hy > 112 ? 0 : 2; else if (place == 1) place = hy <= 112 ? 2 : hy >= 160 ? 0 : 1; else place = hy >= 160 ? 0 : 2; }
     top = place * 80; at = 0; wait = 0; speed = 1; color = 0; y = 0; counter = 0; pick = 0; blink = 0; held_at = 0; fast = kill = waiting = ended = false; talking = true; chosen = -1; line_x();
     box();
-    if (face_sheet >= 0) ui_face(face_sheet, face_index, face_right ? 256 : 16, top + 16);
+    if (face_sheet >= 0) ui_face(face_sheet, face_index, face_right ? 256 : 16, top + 16, face_turned);
 }
 /* Digits to put in, each its own: up and down change it, left and right go to another. */
 
@@ -48,7 +48,7 @@ static void number_ask(void) {
     if (pressed.a) { se(SE_OK); vars[num_var % 5001] = num; must_refresh = true; talking = false; digits = 0; }
 }
 static void again(void) {                            /* the choice, painted with its cursor */
-    int upto = at; box(); if (face_sheet >= 0) ui_face(face_sheet, face_index, face_right ? 256 : 16, top + 16);
+    int upto = at; box(); if (face_sheet >= 0) ui_face(face_sheet, face_index, face_right ? 256 : 16, top + 16, face_turned);
     line_x(); if (digits) number_draw(); else ui_cursor(x - 4 + 4, top + 8 + 16 * (lines - choices + pick), SW - x - 8 - (face_sheet >= 0 && face_right ? 72 : 0), 16, blink); y = 0; int c = 0;
     for (int i = 0; i < upto; i++) { if (y >= lines - choices && talk_poor >> (y - lines + choices) & 1) c = 3; if (text[i] == '\n') { y++; c = y >= lines - choices ? 0 : c; line_x(); continue; } if (text[i] == '\\') { char k = text[++i] | 32; if (k == 'c' || k == 's') { i++; int v = number(&i); i--; if (k == 'c') c = v < 0 || v > 19 ? 0 : v; } continue; } int ic = icon_of(text[i], i + 1 < upto ? text[i + 1] : 0); if (ic >= 0) { i++; x += ui_icon(x, top + 10 + 16 * y, c, ic); continue; } x += ui_letter(x, top + 10 + 16 * y, c, (uint8_t)text[i]); }
 }

@@ -17,7 +17,8 @@ sprites per line, the banks, are not this console's.
 **It began as one game's**, A Blurred Line, on 2026-12-26. Ib came the day
 after, and is played on it from its beginning to each of its endings; and
 Vampires Dawn, whose chapters are played each from its own beginning; and
-then Desert Nightmare and Sunset over Imdahl. The commands it does not know it says once, in
+then Desert Nightmare, Sunset over Imdahl, LISA: The First, El Dorado and The
+Longing Ribbon. The commands it does not know it says once, in
 the log of a ROM built with `-DLOG`, and goes on. A game with more variables,
 items or people than there is room for is refused by `pack.py`, which says
 where the room is made.

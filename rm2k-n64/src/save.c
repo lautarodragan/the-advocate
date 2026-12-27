@@ -39,7 +39,7 @@ static void everything(slot_t *shown, bool whole) {
     IO(*shown); uint32_t data = game->data; IO(data); IO(whole); int16_t m = map ? map->id : 0, x = hero.x, y = hero.y; IO(m); IO(x); IO(y);
     for (int i = 0; i < 5001; i += 8) { uint8_t k = 0; for (int j = 0; j < 8 && i + j < 5001; j++) k |= switches[i + j] << j; IO(k); for (int j = 0; j < 8 && i + j < 5001; j++) switches[i + j] = k >> j & 1; }
     IO(vars); IO(items); men_io(); IO(gold); IO(timer_left); IO(timer_on); IO(n_party); IO(party); IO(may_save); IO(menu_ok); IO(tally); IO(steps_walked);
-    IO(face_sheet); IO(face_index); IO(face_right); IO(box_place); IO(box_clear); IO(box_fixed); IO(events_go_on); int skin = ui_skin_now(); IO(skin); ui_skin(skin);
+    IO(face_sheet); IO(face_index); uint8_t side = face_right | face_turned << 1; IO(side); face_right = side & 1; face_turned = side >> 1 & 1; IO(box_place); IO(box_clear); IO(box_fixed); IO(events_go_on); int skin = ui_skin_now(); IO(skin); ui_skin(skin);
     int song, volume, tempo; bool on = song_now(&song, &volume, &tempo); if (!on) song = -1;
     if (!io_writing) { map = NULL; map_load(m, x, y, -1); }
     IO(song); IO(volume); IO(tempo); if (!io_writing) song_play(song, volume, tempo, 0); IO(sys_music); IO(fight_steps); IO(weather); IO(weather_power); IO(tone); run_io(); hero_io();

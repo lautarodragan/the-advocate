@@ -1,5 +1,5 @@
 # Part of pack.py: db.bin. Its C side is db.h, and the two go together.
-E=lambda kind,v: v if isinstance(v,int) else ENUM[kind][v]
+E=lambda kind,v: v if isinstance(v,int) else v['Other'] if isinstance(v,dict) else ENUM[kind][v]   # Other: a number RM2k has no name for, as RM2k3's kinds of skill
 def mask(l): return sum(1<<i for i,x in enumerate(l[:32]) if x)
 def mask64(l): return sum(1<<i for i,x in enumerate((list(l)+[True]*64)[:64]) if x)
 def ranks(l,n): return bytes((list(l)+[2]*n)[:n])

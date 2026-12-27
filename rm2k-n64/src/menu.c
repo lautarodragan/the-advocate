@@ -22,7 +22,7 @@ static void level_of(const man_t *m, int x, int y) { ui_text(x, y, 1, word(T_LVL
 static void party_window(int x, int y, int w, int h, int at) {
     ui_window(x, y, w, h); if (at >= 0) ui_cursor(x + 4 + 52, y + 8 + at * 58, w - 64, 48, beat); if (at == -2) for (int i = 0; i < n_party; i++) ui_cursor(x + 56, y + 8 + i * 58, w - 64, 48, beat);
     for (int i = 0; i < n_party; i++) {
-        man_t *m = &men[party[i]]; int id = party[i], Y = y + 8 + i * 58, X = x + 8 + 56; ui_face(m->face, m->face_index, x + 12, Y);
+        man_t *m = &men[party[i]]; int id = party[i], Y = y + 8 + i * 58, X = x + 8 + 56; ui_face(m->face, m->face_index, x + 12, Y, false);
         ui_text(X, Y + 2, 0, m->name); if (w > 200) ui_text(X + 88, Y + 2, 0, m->title); level_of(m, X, Y + 18); state_of(m, X + 42, Y + 18);
         if (w > 200) { text(X, Y + 34, 1, "%s", word(T_EXP_SHORT)); if (m->level < PERSON(id)->top) text(X + 12, Y + 34, 0, "%6ld/%6d", m->exp, man_exp_for(id, m->level + 1)); else text(X + 12, Y + 34, 0, "------/------"); gauge(X + 106, Y + 18, word(T_HP_SHORT), m->hp, man_stat(m, HP)); gauge(X + 106, Y + 34, word(T_SP_SHORT), m->sp, man_stat(m, SP)); }
         else { gauge(X, Y + 34, word(T_HP_SHORT), m->hp, man_stat(m, HP)); gauge(X + 58, Y + 34, word(T_SP_SHORT), m->sp, man_stat(m, SP)); }
@@ -115,7 +115,7 @@ extern volatile int play_screen, play_at;
 static int slots(const char *title, bool load_) {
     int at = 0; slot_t s[3]; for (int i = 0; i < 3; i++) s[i] = save_look(i); dirty = true;
     while (true) {
-        if (turn()) { ui_begin(); help(title); for (int i = 0; i < 3; i++) { int y = 40 + 64 * i, c = s[i].there || !load_ ? 0 : 3; ui_window(0, y, SW, 64); if (i == at) ui_cursor(8, y + 8, ui_width(word(T_FILE)) + 24, 16, beat); text(12, y + 10, c, "%s %d", word(T_FILE), i + 1); if (s[i].there) { ui_text(12, y + 26, 0, s[i].name); ui_text(12, y + 42, 1, word(T_LVL_SHORT)); text(24, y + 42, 0, "%2d", s[i].level); ui_text(54, y + 42, 1, word(T_HP_SHORT)); text(66, y + 42, 0, "%3d", s[i].hp); for (int k = 0; k < s[i].n; k++) ui_face(s[i].face[k], s[i].index[k], 100 + 56 * k, y + 8); } } }
+        if (turn()) { ui_begin(); help(title); for (int i = 0; i < 3; i++) { int y = 40 + 64 * i, c = s[i].there || !load_ ? 0 : 3; ui_window(0, y, SW, 64); if (i == at) ui_cursor(8, y + 8, ui_width(word(T_FILE)) + 24, 16, beat); text(12, y + 10, c, "%s %d", word(T_FILE), i + 1); if (s[i].there) { ui_text(12, y + 26, 0, s[i].name); ui_text(12, y + 42, 1, word(T_LVL_SHORT)); text(24, y + 42, 0, "%2d", s[i].level); ui_text(54, y + 42, 1, word(T_HP_SHORT)); text(66, y + 42, 0, "%3d", s[i].hp); for (int k = 0; k < s[i].n; k++) ui_face(s[i].face[k], s[i].index[k], 100 + 56 * k, y + 8, false); } } }
         at = step(at, 3, 1); if (pressed.b) { se(SE_BACK); return -1; } if (pressed.a) { if (load_ && !s[at].there) { se(SE_NO); continue; } se(SE_OK); return at; }
     }
 }
@@ -218,7 +218,7 @@ void menu_over(void) {
 void menu_name(int id, bool letters) {
     static const char *const set = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,-!? <>"; man_t *m = &men[id & 63]; char name[14]; snprintf(name, 13, "%s", letters ? m->name : ""); int at = 0, n = strlen(set); dirty = true; SCREEN(1);
     while (true) {
-        if (turn()) { ui_begin(); ui_window(32, 8, 64, 64); ui_face(m->face, m->face_index, 40, 16); ui_window(96, 40, 192, 32); text(104, 50, 0, "%s_", name); ui_window(32, 72, 256, 160); for (int i = 0; i < n; i++) { int x = 48 + i % 10 * 22, y = 84 + i / 10 * 18; if (i == at) ui_cursor(x - 4, y - 2, 16, 16, beat); ui_letter(x, y, 0, set[i]); } }
+        if (turn()) { ui_begin(); ui_window(32, 8, 64, 64); ui_face(m->face, m->face_index, 40, 16, false); ui_window(96, 40, 192, 32); text(104, 50, 0, "%s_", name); ui_window(32, 72, 256, 160); for (int i = 0; i < n; i++) { int x = 48 + i % 10 * 22, y = 84 + i / 10 * 18; if (i == at) ui_cursor(x - 4, y - 2, 16, 16, beat); ui_letter(x, y, 0, set[i]); } }
         at = step(at, n, 10); int l = strlen(name);
 #ifdef PLAY
         play_at = at;

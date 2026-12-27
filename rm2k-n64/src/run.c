@@ -134,7 +134,7 @@ void run(interp_t *in) {
         case 10150: { const char *none[1]; talk_number(none, 0, P(0), P(1)); return; }
         case 0: case 10: case 12410: case 22410: case 12110: case 20110: case 22011: case 20141: break;
         case 10120: box_clear = P(0); box_place = P(1); box_fixed = !P(2); { extern bool events_go_on; events_go_on = P(3); } break;
-        case 10130: face_sheet = P(c->n - 1); face_index = P(0); face_right = P(1); break;
+        case 10130: face_sheet = P(c->n - 1); face_index = P(0); face_right = P(1); face_turned = P(2) && c->n > 3; break;   /* the last of all is the sheet */
         case 10680: ui_skin(P(c->n - 1)); break;
         case 10110: message(in, f, c); return;
         case 10140: { f->at--; const cmd_t *q = c; const char *lines[4]; int n = 0; f->at++;   /* a choice with no message before */

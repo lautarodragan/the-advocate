@@ -93,7 +93,7 @@ static bool jump(chara_t *c, const uint32_t *r, int n, int *at) {
     if (x != c->x || y != c->y) {
         look(c, abs(y - c->y) >= abs(x - c->x) ? (y < c->y ? UP : DOWN) : (x < c->x ? LEFT : RIGHT));   /* it turns, even if it cannot */
         if (!lands(c, x, y)) return false;
-    }
+    } else c->dir = DOWN;                             /* one on the spot points down, though it looks the same way */
     int dx = x - c->x, dy = y - c->y; c->x = round_x(x); c->y = round_y(y); c->from_x = c->x - dx; c->from_y = c->y - dy; c->left = STEP; c->jumping = true; c->max_stop = after_step(c->freq); *at = i; return true;
 }
 /* The orders of a route, until one takes time. */
