@@ -1,11 +1,17 @@
 #include <unistd.h>
+#include <malloc.h>
 #include "stamp.h"                                    /* STAMP, when it was built: tools/build.sh writes it */
 #include "db.h"
 void game_open(void);
 joypad_buttons_t pressed, held; joypad_inputs_t pad; bool pad_up, pad_down, pad_left, pad_right; float cpu, all; const char *stamp = STAMP;
 /* What comes compressed is undone by the CPU, in its cache: it goes to the
  * memory at once, where the graphics' chip looks for it. */
-static void *asset(const char *name, int *size) { void *p = asset_load(name, size); if (p) data_cache_hit_writeback(p, *size); return p; }
+static void *asset(const char *name, int *size) {
+    /* The library stops the console if one does not fit: it is asked for first.
+     * Its header says how much it takes undone, and how much more on the way. */
+    static uint32_t h[8] __attribute__((aligned(16))); data_cache_hit_invalidate(h, sizeof h); dma_read(h, dfs_rom_addr(name + 5) & 0x1fffffff, sizeof h);
+    if (h[0] >> 8 == 0x444341) { void *room = memalign(32, h[3] + h[4] + 64); if (!room) { *size = h[3]; return NULL; } free(room); }
+    void *p = asset_load(name, size); if (p) data_cache_hit_writeback(p, *size); return p; }
 void *load(const char *fmt, int n, int *size) {
     char name[40] = "rom:/"; snprintf(name + 5, sizeof name - 5, fmt, n); FILE *f = fopen(name, "rb"); if (!f) return NULL; fclose(f); void *p = asset(name, size); if (p || !*size) return p;
     /* No room, or none in one piece: what can come back from the cartridge
@@ -98,7 +104,7 @@ void heap_look(const char *where) {
 #endif
 volatile int play_map, play_from_start, play_ready, play_ask[4], play_tough, play_pics, play_heard[65], play_screen, play_auto, play_talks, play_at;   /* the screen that is up: 1 the name's, 2 the saved games', 3 the end, 4 it went back to the title; whether a page starts by itself; the boxes so far; the letter under the cursor */
 #endif
-extern bool menu_ok; static void new_game(void) { memset(switches, 0, sizeof switches); memset(vars, 0, sizeof vars); memset(items, 0, sizeof items); gold = timer_left = 0; timer_on = false; may_save = true; extern void run_reset(void); run_reset(); scene.on = talking = pan_locked = false; pics_erase(); weather = 0; tone = (tone_t){100, 100, 100, 100, 100, 100, 100, 100, 0}; fade = fade_to = 0; box_place = 2; box_clear = box_fixed = false; { extern bool events_go_on; events_go_on = false; } face_sheet = -1; flash = 0; flash_time = shake_time = 0; menu_ok = true; n_party = 0; sys_music_reset(); party_start(); map = NULL; song_play(-1, 0, 100, 0); }
+extern bool menu_ok; void new_game(void) { memset(tally, 0, sizeof tally); ui_skin(sys->skin); memset(switches, 0, sizeof switches); memset(vars, 0, sizeof vars); memset(items, 0, sizeof items); gold = timer_left = 0; timer_on = false; may_save = true; extern void run_reset(void); run_reset(); scene.on = talking = pan_locked = false; pics_erase(); weather = 0; tone = (tone_t){100, 100, 100, 100, 100, 100, 100, 100, 0}; fade = fade_to = 0; box_place = 2; box_clear = box_fixed = false; { extern bool events_go_on; events_go_on = false; } face_sheet = -1; flash = 0; flash_time = shake_time = 0; menu_ok = true; n_party = 0; sys_music_reset(); party_start(); map = NULL; song_play(-1, 0, 100, 0); }
 int main(void) {
     debug_init_isviewer(); display_init(RESOLUTION_320x240, DEPTH_16_BPP, 3, GAMMA_NONE, FILTERS_RESAMPLE); dfs_init(DFS_DEFAULT_LOCATION); joypad_init(); timer_init(); rdpq_init();
 #ifdef CHECK
@@ -160,7 +166,7 @@ start:
     { extern uint32_t rspq_missed_wakes __attribute__((weak)); static uint16_t px[64 * 64] __attribute__((aligned(64))); surface_t to_ = surface_make_linear(px, FMT_RGBA16, 64, 64); uint32_t t0_ = get_ticks(); for (int i = 0; i < 400000; i++) { rdpq_attach(&to_, NULL); rdpq_set_mode_fill(RGBA32(i, 0, 0, 255)); rdpq_fill_rectangle(0, 0, 4, 4); for (volatile int d = i % 97; d > 0; d--) {} rdpq_detach(); for (volatile int d = i % 61; d > 0; d--) {} rspq_wait(); if (i % 50000 == 0 || i == 399999) debugf("STRESS %d, woken again %d\n", i, &rspq_missed_wakes ? (int)rspq_missed_wakes : -1); } debugf("STRESS OVER in %d ms\n", (int)(TICKS_TO_US(TICKS_DISTANCE(t0_, get_ticks())) / 1000)); while (1) {} }
 #endif
 #ifdef FIGHT
-    party[0] = 1; n_party = 1; for (int i = FIGHT; i < FIGHT + 100 && i < 301; i++) { gold = 0; man_heal(&men[1]); debugf("FIGHT %d\n", i); int r_ = battle(i, -1, true, false); heap_stats_t h; sys_get_heap_stats(&h); debugf("RESULT %d heap %d of %d\n", r_, h.used, h.total); } debugf("ALL FOUGHT\n");
+    party[0] = 1; n_party = 1; for (int i = FIGHT; i < FIGHT + 50; i++) { gold = 0; man_heal(&men[1]); debugf("FIGHT %d\n", i); int r_ = battle(i, -1, true, false); heap_stats_t h; sys_get_heap_stats(&h); debugf("RESULT %d heap %d of %d\n", r_, h.used, h.total); } debugf("ALL FOUGHT\n");
 #endif
 #ifdef ALIKE
     /* Every map from a new game that starts on it, by its door, and its screen after some frames: to be put beside the original's. */
@@ -201,6 +207,8 @@ start:
 #ifdef PLAY
             { extern int pics_on(void); play_pics = pics_on(); }
             if (play_ask[0] == 3) { play_ask[0] = 0; scene.on = talking = false; n_party = 0; for (int i = 0; i < 4; i++) if (game->party[i]) party[n_party++] = game->party[i]; hero_look(); map_load(game->debug[0], game->debug[1], game->debug[2], DOWN); }
+            if (play_ask[0] == 6) { save_write(play_ask[1]); play_ask[0] = 0; }
+            if (play_ask[0] == 5) { save_read(play_ask[1]); play_ask[0] = 0; }
             if (play_ask[0] == 1) { play_ask[0] = 0; scene.on = false; tone = (tone_t){100, 100, 100, 100, 100, 100, 100, 100, 0}; fade = fade_to = 0; hero.hidden = hero.through = hero.forced = pan_locked = false; hero_look(); map_load(play_ask[1], play_ask[2], play_ask[3], DOWN); }
             if (play_ask[0] == 2) { play_ask[0] = 0; hero_look(); must_refresh = true; }
 #endif

@@ -129,7 +129,7 @@ class Blob:
         return s.add(rows) if rows else 0,len(r['move_commands'])
 def tiles_of(f): return [int(x) for l in open(f) if not l.startswith('#') for x in l.split()]
 # What the engine has room for. Past any of these it would lose something without a word: better to stop here.
-ROOM=[('variables',400,'src/save.c, VARS'),('switches',5000,'src/save.c, `sw`'),('items',511,'src/save.c, ITEMS'),('actors',60,'src/save.c, `men`'),('skills',415,'src/db.h, man_t.skills'),('states',30,'src/db.h, man_t.states'),('attributes',31,'src/db.h, `attrs`')]
+ROOM=[('variables',5000,'src/rm2k.h, `vars`'),('switches',5000,'src/rm2k.h, `switches`'),('items',999,'src/rm2k.h, `items`'),('actors',63,'src/db.h, `men`'),('skills',415,'src/db.h, man_t.skills'),('states',30,'src/db.h, man_t.states'),('attributes',31,'src/db.h, `attrs`')]
 over=[]
 for name,room,where in ROOM:
     n=max((x['id'] for x in J('db/%s.json'%name)),default=0)
@@ -144,8 +144,14 @@ def swapped(events):
     """The tiles a TileSubstitution puts where another was: no map may have them as it comes."""
     return {(10000 if c['parameters'][0] else 5000)+c['parameters'][2] for c in events if c['code'] in('TileSubstitution',11750)}
 anywhere=swapped(c for x in J('db/commonevents.json') for c in x['event_commands'])
+def dressed(events):
+    """The ChipSets a map is given while it is played."""
+    return {c['parameters'][0] for c in events if c['code'] in('ChangeMapTileset',11710)}
+everywhere=dressed(c for x in J('db/commonevents.json') for c in x['event_commands'])
 for m,t in maps.values():
     s=byid[m['chipset_id']]['chipset_name'].lower(); used[s]|=set(t)|anywhere
+    for o in everywhere|dressed(c for e in m['events'] for p in e['pages'] for c in p['event_commands']):
+        if o in byid: used[byid[o]['chipset_name'].lower()]|=set(t)|anywhere|{10000}|{10000+p['character_index'] for e in m['events'] for p in e['pages'] if not p['character_name']}
     for e in m['events']:
         for p in e['pages']:
             used[s]|=swapped(p['event_commands'])
@@ -164,7 +170,7 @@ for k,s in enumerate(sheets):
     ix=look[raw[:,0].astype('i4')<<16|raw[:,1].astype('i4')<<8|raw[:,2]]; ix[raw[:,3]==0]=0; bad=(ix<0).sum(); ix[ix<0]=0
     if bad: warn('%s: %d pixels of the key colour'%(s,bad))
     img(16,16*n,pal,ix.astype('u1').tobytes(),'chip%03d.img'%k)
-    rows=[list(map(int,l.split())) for l in open(WORK+'%d.txt'%k)]; kind[s]={r[0]:i for i,r in enumerate(rows)}
+    rows=[list(map(int,l.split())) for l in open(WORK+'%d.txt'%k)]; len(rows)<=1024 or sys.exit('%s is drawn in %d ways and src/screen.c, `looks`, has room for 1024'%(s,len(rows))); kind[s]={r[0]:i for i,r in enumerate(rows)}
     open(OUT+'chip%03d.tab'%k,'wb').write(struct.pack('>I',len(rows))+b''.join(struct.pack('>5H',*r) for r in rows))
 b=Blob(); b.b+=struct.pack('>I',max(byid)+1)
 for i in range(max(byid)+1):
@@ -231,7 +237,8 @@ exec(open(HERE+'/pack_db.py').read())
 # RM2k's letters, as EasyRPG draws them, and the game's System. They are in
 # rm2k-snes/, though they are no console's: the one thing taken from there.
 g=re.search(r'pub const %s: \[\[u8; 12\]; 95\] = \[(.*?)\n\];'%('MINCHO' if sy['font_id']=='mincho' else 'GOTHIC'),open(REPO+'rm2k-snes/text/src/glyphs.rs').read(),re.S)[1]
-rows=[int(x,0) for x in re.findall(r'0x[0-9a-fA-F]+|0b[01_]+|\b\d+\b',re.sub(r'//.*','',g))]; assert len(rows)==95*12,len(rows); open(OUT+'font.bin','wb').write(bytes(rows))
+rows=[int(x,0) for x in re.findall(r'0x[0-9a-fA-F]+|0b[01_]+|\b\d+\b',re.sub(r'//.*','',g))]; assert len(rows)==95*12,len(rows)
+rows+=[int(x) for l in open(HERE+'/latin/%s.txt'%sy['font_id']) if not l.startswith('#') for x in l.split()[1:]]; assert len(rows)==(95+96)*12; open(OUT+'font.bin','wb').write(bytes(rows))
 # The game's icons, a `$` and a letter in a text: 52 of 12 by 12, a row in 16 bits.
 p=PROJECT.get('text',{}).get('exfont'); ic=np.array(Image.open(ROOT+p).convert('L'))>127 if p else None
 if ic is None: warn('no [text] exfont in the project: a `$` and a letter draw nothing'); open(OUT+'icons.bin','wb').write(bytes(52*24))
@@ -266,6 +273,10 @@ open(OUT+'sounds.bin','wb').write(head or bytes(8)); open(OUT+'sounds.raw','wb')
 for i,p in enumerate(songs.path):
     if not p.lower().endswith(('.mid','.midi')): RECORDED.append((p,'song%03d'%i,False))
 exec(open(HERE+'/pack_movie.py').read())
+import zlib
+n=zlib.crc32(json.dumps([[os.path.basename(p) for p in songs.path]]+[sorted((k,v) for k,v in x.at.items() if k) for x in(chars,panos,pictures,faces,systems)]).encode()); g=bytearray(open(OUT+'game.bin','rb').read())
+for f in [bytes(g)]+[open(OUT+'map%04d.bin'%k,'rb').read() for k in sorted(maps)]: n=zlib.crc32(f,n)
+g[40:44]=struct.pack('>I',n); open(OUT+'game.bin','wb').write(g)   # a saved game of other data keeps no scene halfway, nor where anybody stands
 json.dump({'songs':songs.path,'sounds':sounds.path,'recorded':RECORDED},open(WORK+'files.json','w'))
 print(len(maps),'maps, %.1f MB;'%(total/1e6),len(sheets),'ChipSets',sum(v>=0 for v in chars.at.values()),'CharSets',sum(v>=0 for v in panos.at.values()),'panoramas; %.1f MB in all'%(sum(os.path.getsize(OUT+f) for f in os.listdir(OUT))/1e6))
 for k,v in said.most_common(20): print(' ',v,'x',k)

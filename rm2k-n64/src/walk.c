@@ -14,11 +14,14 @@ static int id_at(int layer, int x, int y) { if (!kinds) return 10000; return kin
 bool tile_above(int kind) { int id = kinds[kind].id; return ((id >= 10000 ? chipset->upper[id - 10000] : chipset->lower[chip_of(id)]) & 0x10) != 0; }
 /* A tile of the map's drawing for another, wherever it is; until one leaves the map. */
 extern int n_kinds;
+static struct { int16_t upper, was, now; } swaps[32]; int n_swaps;   /* for a saved game */
 void tile_swap(bool upper, int was, int now) {
+    if (n_swaps < 32) { swaps[n_swaps].upper = upper; swaps[n_swaps].was = was; swaps[n_swaps++].now = now; }
     int from = -1, to = -1, base = upper ? 10000 : 5000; for (int k = 0; k < n_kinds; k++) { if (kinds[k].id == base + was) from = k; if (kinds[k].id == base + now) to = k; }
     if (from < 0) return; if (to < 0) { missing("tile", base + now); return; }
     uint16_t *c = (uint16_t *)AT(map, map->cells) + upper * map->w * map->h; for (int i = 0; i < map->w * map->h; i++) if (c[i] == from) c[i] = to;
 }
+void swaps_io(void) { int n = n_swaps; IO(n); for (int i = 0; i < MIN(n, 32); i++) { if (io_writing) IO(swaps[i]); else { int16_t s[3]; IO(s); tile_swap(s[0], s[1], s[2]); } } }
 int terrain_at(int x, int y) { return x < 0 || y < 0 || x >= map->w || y >= map->h ? 1 : chipset->terrain[chip_of(id_at(0, x, y))]; }
 /* How many of a character's thirty-two rows the ground hides by half. */
 int bush_at(int x, int y) { int d = TERRAIN(terrain_at(x, y))->bush; return d == 1 ? 10 : d == 2 ? 16 : d >= 3 ? 32 : 0; }
@@ -38,7 +41,7 @@ static bool hits(const chara_t *a, const chara_t *b) {
     return a->layer == b->layer;
 }
 static bool way(chara_t *c, int x, int y, int dir) {
-    int nx = x + DX[dir], ny = y + DY[dir];
+    x = round_x(x); y = round_y(y); int nx = round_x(x + DX[dir]), ny = round_y(y + DY[dir]);
     if (nx < 0 || ny < 0 || nx >= map->w || ny >= map->h) return false;
     if (c->through) return true;
     if (!open_at(c, BIT[dir], x, y) || !open_at(c, BIT[(dir + 2) & 3], nx, ny)) return false;
@@ -57,18 +60,19 @@ bool walk(chara_t *c, int dir) {
     if (!ok) {
         /* Whoever is to start on touching the hero does as a step is stopped by
          * them, however they were walking: RM2k's CheckCollisonOnMoveFailure. */
-        if (c != &hero && c->page && c->page->trigger == 2 && c->page->n_cmds && c->layer == SAME && !scene.on && x + DX[dir] == hero.x && y + DY[dir] == hero.y) { c->starting = true; c->by_key = false; c->stop = 0; }
+        if (c != &hero && c->page && c->page->trigger == 2 && c->page->n_cmds && c->layer == SAME && !scene.on && round_x(x + DX[dir]) == hero.x && round_y(y + DY[dir]) == hero.y) { c->starting = true; c->by_key = false; c->stop = 0; }
         return false;
     }
-    c->from_x = x; c->from_y = y; c->x += DX[dir]; c->y += DY[dir]; c->left = STEP; return true;
+    c->x = round_x(x + DX[dir]); c->y = round_y(y + DY[dir]); c->from_x = c->x - DX[dir]; c->from_y = c->y - DY[dir]; c->left = STEP; return true;   /* past an edge it comes from outside */
 }
 static int after_step(int f) { return f >= 8 ? 0 : 1 << (9 - f); }
 static int after_turn(int f) { return f >= 8 ? 0 : 1 << (8 - f); }
-static int towards(chara_t *c, chara_t *o) { int dx = o->x - c->x, dy = o->y - c->y; return abs(dx) > abs(dy) ? (dx < 0 ? LEFT : RIGHT) : (dy < 0 ? UP : DOWN); }
+static int towards(chara_t *c, chara_t *o) { int dx = o->x - c->x, dy = o->y - c->y; if (LOOP_X && abs(dx) > map->w / 2) dx += dx > 0 ? -map->w : map->w; if (LOOP_Y && abs(dy) > map->h / 2) dy += dy > 0 ? -map->h : map->h; return abs(dx) > abs(dy) ? (dx < 0 ? LEFT : RIGHT) : (dy < 0 ? UP : DOWN); }
 static bool rests(chara_t *c) { return c->stop < c->max_stop; }
 
 /* Where a jump may land: a tile open on some side, and nobody there. */
 static bool lands(chara_t *c, int x, int y) {
+    x = round_x(x); y = round_y(y);
     if (x < 0 || y < 0 || x >= map->w || y >= map->h) return false; if (c->through) return true; if (!open_at(c, 15, x, y)) return false;
     for (int i = 0; i < n_events; i++) if (&events[i] != c && events[i].page && events[i].x == x && events[i].y == y && hits(c, &events[i])) return false;
     return c == &hero || hero.x != x || hero.y != y || !hits(c, &hero);
@@ -86,7 +90,7 @@ static bool jump(chara_t *c, const uint32_t *r, int n, int *at) {
         look(c, abs(y - c->y) >= abs(x - c->x) ? (y < c->y ? UP : DOWN) : (x < c->x ? LEFT : RIGHT));   /* it turns, even if it cannot */
         if (!lands(c, x, y)) return false;
     }
-    c->from_x = c->x; c->from_y = c->y; c->x = x; c->y = y; c->left = STEP; c->jumping = true; c->max_stop = after_step(c->freq); *at = i; return true;
+    int dx = x - c->x, dy = y - c->y; c->x = round_x(x); c->y = round_y(y); c->from_x = c->x - dx; c->from_y = c->y - dy; c->left = STEP; c->jumping = true; c->max_stop = after_step(c->freq); *at = i; return true;
 }
 /* The orders of a route, until one takes time. */
 static void follow(chara_t *c, const uint32_t *r, int n, int *at, bool repeat, bool skippable, bool forced) {
@@ -155,7 +159,7 @@ static void on_its_own(chara_t *c) {
     case 3: to = dir == LEFT || dir == RIGHT ? dir : RIGHT; break;
     case 4: case 5: {
         /* In sight is on the screen or two tiles from it; one time of ten straight on, and one anywhere. */
-        extern int chara_x(const chara_t *c), chara_y(const chara_t *c), cam_x, cam_y; int sx = chara_x(c) - cam_x + 8, sy = chara_y(c) - cam_y + 16, r = rand() % 10; bool near = sx >= -32 && sx <= SW + 32 && sy >= -32 && sy <= SH + 32;
+        int sx = on_x(c) + 8, sy = on_y(c) + 16, r = rand() % 10; bool near = sx >= -32 && sx <= SW + 32 && sy >= -32 && sy <= SH + 32;
         to = !near || r == 1 ? rand() & 3 : r == 0 ? dir : p->move == 4 ? towards(c, &hero) : (towards(c, &hero) + 2) & 3; break; }
     default: follow(c, AT(map, p->route), p->n_route, &c->own_at, p->repeat, p->skippable, false); return;
     }
@@ -192,7 +196,7 @@ void chara_update(chara_t *c) {
     if (c->count >= on_f[c->speed] || (walks && c->count >= walk_f[c->speed])) { c->pattern = (c->pattern + 1) & 3; c->count = 0; }
 }
 static bool touch(int x, int y, int triggers, bool same, bool key) {
-    bool any = false;
+    bool any = false; x = round_x(x); y = round_y(y);
     for (int i = 0; i < n_events; i++) { chara_t *e = &events[i]; if (e->page && e->x == x && e->y == y && (e->layer == SAME) == same && triggers >> e->page->trigger & 1 && e->page->n_cmds) { e->starting = any = true; e->by_key = key; } }
     return any;
 }
@@ -207,8 +211,8 @@ static void step_hurts(void) {
         if (t->damage && (t->damage < 0 || !man_weapon_flag(m, I_NO_FLOOR))) { man_hp(m, -t->damage, false); red |= t->damage > 0; } }
     if (red) { flash_rgb[0] = 31; flash_rgb[1] = flash_rgb[2] = 10; flash = 20; flash_time = 6; }
 }
+static bool was_moving; void hero_arrives(void) { was_moving = false; }   /* put there and not walked: what is on that place does not start */
 void hero_update(void) {
-    static bool was_moving;
     if (hero.left) { was_moving = true; return; }
     extern bool fresh; if (scene.on || talking || hero.forced || fresh) return;
     extern bool ghosting; if (was_moving && !ghosting) step_hurts();
@@ -225,7 +229,7 @@ void hero_update(void) {
         int x = hero.x + DX[hero.dir & 3], y = hero.y + DY[hero.dir & 3];
         touch(x, y, 1 << 1 | 1 << 2, true, true); touch(hero.x, hero.y, 1 << 0, false, true);
         for (int i = 0; i < 4 && !touch(x, y, 1 << 0, true, true); i++) {
-            if (x < 0 || y < 0 || x >= map->w || y >= map->h || !(chipset->upper[id_at(1, x, y) - 10000] & 0x40)) break;
+            x = round_x(x); y = round_y(y); if (x < 0 || y < 0 || x >= map->w || y >= map->h || !(chipset->upper[id_at(1, x, y) - 10000] & 0x40)) break;
             x += DX[hero.dir & 3]; y += DY[hero.dir & 3];
         }
     }

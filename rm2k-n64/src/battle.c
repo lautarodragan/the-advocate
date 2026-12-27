@@ -347,6 +347,7 @@ int battle(int id, int where, bool can_flee, bool first) {
         for (int i = 0; i < n && !done(); i++) wear_off(all[i]); turn_++; memset(page_done, 0, troop->n_pages); if (!done()) pages();   /* each page once a turn */
     }
     int left = 0; for (int i = 0; i < n_party; i++) left += alive(&us[i]); int r = fled_ ? FLED : !left ? LOST : WON;
+    tally[FIGHTS]++; tally[r == WON ? WINS : r == FLED ? RUNS : LOSSES]++;
     if (r == WON && !over_) won(); else if (r == LOST) { log_clear(); say("%s", word(T_DEFEAT)); pause_(120); }
     for (int i = 0; i < n_party; i++) { man_t *m = us[i].m; for (int s = 2; s < 31; s++) if (m->states >> (s - 1) & 1 && !STATE(s)->stays) m->states &= ~(1u << (s - 1)); }
     fight_shows(fighter_draw, false); ui_begin(); rspq_wait(); for (int i = 0; i < n_foe; i++) free(foe[i].img); free(back); back = NULL; free(troop); free(page_done); anim_sheet(-1); n_foe = 0; fighting = false; tone = was_tone; weather = was_weather; flash = 0; flash_time = 0; talking = false; song_kept(); pressed = (joypad_buttons_t){0}; must_refresh = true; return r;

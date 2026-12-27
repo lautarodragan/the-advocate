@@ -12,7 +12,11 @@ typedef struct { uint32_t t; uint8_t what, a, b, pad; } note_t;
 static const uint8_t *bank; static const uint16_t (*progs)[2]; static const zone_t *zones; static const sample_t *samples; static uint32_t rom;
 static struct { uint8_t prog, vol, expr, pan, range, rpn, rpn_hi; bool pedal; int bend; } ch[16];
 static struct { const zone_t *z; int c, key; float vel, freq, level, cb, from; int stage, ms; bool held; waveform_t w[2]; int turn; } v[VOICES];
-static struct { uint32_t *file; const note_t *ev; int n, count, at, back; float ms, tempo, vol, fade, to; bool on, rec, looped; int side; } s, kept; static waveform_t rec; static bool rec_open; static char rec_name[24];   /* a recording: record.c, on the first two channels */
+static struct { uint32_t file, head[4]; int n, count, at, back; float ms, tempo, vol, fade, to; bool on, rec, looped; int side; } s, kept; static waveform_t rec; static bool rec_open; static char rec_name[24];   /* a recording: record.c, on the first two channels */
+/* A song is read from the cartridge as it goes, so many notes at a time: a long
+ * one takes a third of a megabyte. */
+#define NOTES 128
+static note_t *note(int i) { static note_t page[NOTES] __attribute__((aligned(16))); static uint32_t have; uint32_t at = s.file + 16 + i / NOTES * sizeof page; if (at != have) { data_cache_hit_invalidate(page, sizeof page); dma_read(page, at, sizeof page); have = at; } return &page[i % NOTES]; }
 bool record_open(waveform_t *w, const char *name, bool loops); static float loud[1441], bow[1001];
 
 extern bool noise_on(int i);
@@ -83,12 +87,12 @@ static void envelope(int i, int ms) {
 static void stop(void) { quiet(); if (rec_open) { mixer_ch_stop(0); rec_open = false; } s.on = s.rec = false; }
 extern void song_room(void);
 static bool open_song(int n) {
-    int size; stop(); if (s.file && s.file != kept.file) free(s.file); s.file = NULL; s.n = n; if (n < 0) return false;
-    s.file = load("song%03d.bin", n, &size);
+    char name[16]; stop(); s.n = n; if (n < 0) return false;
+    snprintf(name, sizeof name, "song%03d.bin", n); s.file = dfs_rom_addr(name) & 0x1fffffff;
     if (!s.file) {                                   /* a recording, over and over */
 snprintf(rec_name, sizeof rec_name, "song%03d.rec", n); song_room(); if (!record_open(&rec, rec_name, true)) return false;
         mixer_ch_set_vol(0, 0, 0); mixer_ch_play(0, &rec); rec_open = s.rec = s.on = true; return true; }
-    s.looped = false; s.count = s.file[0]; s.back = s.file[1]; s.ev = (const note_t *)(s.file + 4); s.at = 0; s.ms = 0; s.on = s.count > 0; reset(); return true;
+    s.looped = false; { static uint32_t h[4] __attribute__((aligned(16))); data_cache_hit_invalidate(h, sizeof h); dma_read(h, s.file, sizeof h); memcpy(s.head, h, sizeof h); } s.count = s.head[0]; s.back = s.head[1]; s.at = 0; s.ms = 0; s.on = s.count > 0; reset(); return true;
 }
 void song_play(int n, int volume, int tempo, int fadein) {
     float vol = volume / 100.f; s.side = 50;
@@ -102,7 +106,7 @@ void song_film(const char *name) {
     stop(); s.n = -1; if (on) song_play(was, vol * 100, tempo * 100, 0);
 }
 void song_fade(int ms) { s.to = 0; s.fade = -s.vol / MAX(1, ms); }
-void song_keep(void) { if (kept.file && kept.file != s.file) free(kept.file); kept = s; }
+void song_keep(void) { kept = s; }
 void song_kept(void) { if (!kept.on) return;
 #ifdef LOG
     debugf("KEPT song %d at %d ms, now %d at %d\n", kept.n, (int)kept.ms, s.n, (int)s.ms);
@@ -112,14 +116,14 @@ void song_kept(void) { if (!kept.on) return;
     if (goes_on) debugf("  and goes on at %d\n", (int)s.ms);
 #endif
     if (goes_on) return;   /* the same one all along: it was never cut */
-    if (!s.rec && at < s.count) { for (int i = 0; i < at; i++) if (s.ev[i].what >> 4 != 9 && s.ev[i].what >> 4 != 8) event(&s.ev[i]); s.at = at; s.ms = ms; } }
+    if (!s.rec && at < s.count) { for (int i = 0; i < at; i++) { const note_t *e = note(i); if (e->what >> 4 != 9 && e->what >> 4 != 8) event(e); } s.at = at; s.ms = ms; } }
 void song_update(void) {                             /* ten milliseconds */
     if (!s.on) return;
     if (s.fade) { s.vol += s.fade * 10; if (s.fade > 0 ? s.vol >= s.to : s.vol <= .001f) { s.vol = s.to; s.fade = 0; if (s.vol <= 0) { stop(); s.n = -1; return; } } }
     if (s.rec) { mixer_ch_set_vol(0, s.vol * .5f * left_(), s.vol * .5f * right_()); return; }
     extern float song_step; s.ms += song_step * s.tempo;
-    while (s.at < s.count && s.ev[s.at].t <= s.ms) event(&s.ev[s.at++]);
-    if (s.at >= s.count && s.ms >= s.file[2]) { s.looped = true; s.at = s.back < s.count ? s.back : 0; s.ms = s.at ? s.file[3] : 0; for (int i = 0; i < VOICES; i++) if (v[i].z) release(i); }
+    while (s.at < s.count && note(s.at)->t <= s.ms) event(note(s.at++));
+    if (s.at >= s.count && s.ms >= s.head[2]) { s.looped = true; s.at = s.back < s.count ? s.back : 0; s.ms = s.at ? s.head[3] : 0; for (int i = 0; i < VOICES; i++) if (v[i].z) release(i); }
     int sounding = 0; for (int i = 0; i < VOICES; i++) sounding += v[i].z != NULL; most_voices = MAX(most_voices, sounding);
     for (int i = 0; i < VOICES; i++) if (v[i].z) { if (!mixer_ch_playing(i)) { v[i].z = NULL; continue; } envelope(i, 10); if (v[i].z) voice_vol(i); }
 }

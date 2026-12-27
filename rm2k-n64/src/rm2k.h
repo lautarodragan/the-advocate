@@ -22,7 +22,11 @@ typedef struct { char magic[4]; uint16_t id, w, h, chipset; uint32_t cells, even
     uint8_t loop_x, loop_y, auto_x, auto_y; int8_t sx, sy; uint8_t scroll, music; int16_t song; uint8_t volume, tempo, pad[28]; } map_t;
 typedef struct { uint32_t cmds; uint16_t n; uint8_t trigger, asks; uint16_t sw, pad; } common_t;
 typedef struct { int16_t sheet; uint8_t index, transparent; uint16_t level, pad; uint32_t name; } actor_t;
-typedef struct { char magic[4]; uint16_t map, x, y, n_common; uint32_t common, actors; uint16_t n_actors, pad, party[4], debug[3], walker; } game_t;   /* `debug`: the map and the cell a [Debug] game starts on, 0 for none; `walker`: who is put to walk where nobody would be seen */
+typedef struct { char magic[4]; uint16_t map, x, y, n_common; uint32_t common, actors; uint16_t n_actors, pad, party[4], debug[3], walker; uint32_t data; } game_t;   /* `debug`: the map and the cell a [Debug] game starts on, 0 for none; `walker`: who is put to walk where nobody would be seen; `data`: a number of its data, which a saved game keeps */
+/* A saved game is written and read by the same functions, each for what it
+ * has: `IO` puts a thing in, or takes it out. save.c. */
+extern bool io_writing; void io(void *p, int n);
+#define IO(x) io(&(x), sizeof(x))
 typedef struct { int16_t sheet; uint8_t cyclic, fast, lower[162], upper[144]; uint16_t terrain[162]; } __attribute__((packed)) chipset_t;
 typedef struct { uint16_t id, draw[4]; } __attribute__((packed)) kind_t;
 #define AT(base, off) ((const void *)((const uint8_t *)(base) + (off)))
@@ -50,6 +54,16 @@ typedef struct interp {
 
 extern const game_t *game; extern const map_t *map; extern const chipset_t *chipset;
 extern chara_t hero, *events; extern int n_events, frames;
+/* A map may go on from its other side: its places are counted round. */
+#define LOOP_X (map->scroll & 2)
+#define LOOP_Y (map->scroll & 1)
+static inline int round_to(int v, int n) { v %= n; return v < 0 ? v + n : v; }
+static inline int round_x(int x) { return LOOP_X ? round_to(x, map->w) : x; }
+static inline int round_y(int y) { return LOOP_Y ? round_to(y, map->h) : y; }
+int on_x(const chara_t *c), on_y(const chara_t *c);  /* where on the screen a character's tile is, by the camera */
+extern int cam_x, cam_y, far_x, far_y;               /* the screen's corner on the map; and with every time it went round */
+void chipset_change(int id); int chipset_now(void); const chipset_t *chipset_row(int id); int event_tile(const page_t *p);
+enum { SAVES, FIGHTS, WINS, LOSSES, RUNS }; extern int tally[5];   /* what a variable may ask for */
 extern uint8_t switches[5001]; extern int32_t vars[5001]; extern uint16_t items[1000]; extern int gold, party[4], n_party, timer_left; extern bool timer_on;
 extern bool must_refresh;
 extern interp_t scene;                               /* the one in the foreground */
@@ -73,7 +87,7 @@ extern joypad_buttons_t pressed, held; extern joypad_inputs_t pad;
 void *load(const char *fmt, int n, int *size); void missing(const char *what, int n);
 /* ui.c: windows and letters, painted by the CPU on a sheet the size of the
  * screen, only when they change, and laid over the rest every frame. */
-void ui_init(void); void ui_skin(int n); void ui_begin(void); void ui_end(void); void ui_clear(void); void ui_window(int x, int y, int w, int h); void ui_cursor(int x, int y, int w, int h, int phase);
+void ui_init(void); void ui_skin(int n); int ui_skin_now(void); void ui_begin(void); void ui_end(void); void ui_clear(void); void ui_window(int x, int y, int w, int h); void ui_cursor(int x, int y, int w, int h, int phase);
 int ui_letter(int x, int y, int color, int c); int ui_text(int x, int y, int color, const char *s); void ui_right(int x, int y, int color, const char *s); void ui_num(int x, int y, int color, int n); void ui_face(int sheet, int index, int x, int y); void ui_arrow(int x, int y, int up);
 void ui_draw(void); int ui_width(const char *s); extern int ui_top, ui_bottom;
 /* show.c: pictures, weather, and RM2k's battle animations over the map */

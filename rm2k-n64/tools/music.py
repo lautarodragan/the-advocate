@@ -38,7 +38,7 @@ def midi(path):
             v=0
             while True:
                 x=b[i]; i+=1; v=v<<7|x&127
-                if not x&128: return v
+                if not x&128: return v if v<1<<31 else 0        # some editor wrote a time below nothing, in 32 bits
         try:
             while i<end:
                 t+=var(); x=b[i]

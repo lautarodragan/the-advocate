@@ -56,6 +56,21 @@ choice: for (int i = f->at; i < f->n && !(f->cmds[i].code == 20141 && f->cmds[i]
     talk_start(lines, n, choices, cancel);
 }
 
+/* What a level given by an event brings, told as after a fight: a box for each
+ * who went up, or more if they learn much. No face is by it. */
+static char told[32][64]; static int8_t told_page[32]; static int told_n, told_at, told_face;
+static void tell_level(man_t *m, const uint8_t *knew) {
+    int page = told_n ? told_page[told_n - 1] + 1 : 0, k = 0;
+#define LINE(...) do { if (told_n < 32) { snprintf(told[told_n], sizeof *told, __VA_ARGS__); told_page[told_n++] = page + k++ / 4; } } while (0)
+    LINE("%s %s %d%s", m->name, word(T_LEVEL), m->level, word(T_LEVEL_UP));
+    for (int s = 1; s < 416; s++) if (man_knows(m, s) && !(knew[s >> 3] >> (s & 7) & 1)) LINE("%s%s", STR(SKILL(s)->name), word(T_SKILL_LEARNED));
+}
+static void tell(void) {
+    extern int face_sheet; if (!told_at) { told_face = face_sheet; face_sheet = -1; }
+    const char *l[4]; int n = 0, page = told_page[told_at]; for (; told_at < told_n && told_page[told_at] == page && n < 4; told_at++) l[n++] = told[told_at];
+    talk_start(l, n, 0, 0);
+}
+
 /* Who a command is for: everybody, one by number, or one by a variable. */
 #define MEN(...) do { int who_ = P(0) == 1 ? P(1) : P(0) == 2 ? V(P(1)) : 0; for (int i_ = 0; i_ < (P(0) ? 1 : n_party); i_++) { man_t *m = &men[(P(0) ? who_ : party[i_]) & 63]; __VA_ARGS__ } must_refresh = true; } while (0)
 #define OPER(i) (P(i) ? V(P((i) + 1)) : P((i) + 1))
@@ -72,6 +87,7 @@ bool menu_inn(int kind, int price) {
     if (sys_music[3].n >= 0) { song_keep(); song_play(sys_music[3].n, sys_music[3].volume, sys_music[3].tempo, 0); for (int i = 0; i < 600 && !song_once(); i++) present(screen_draw); song_kept(); }
     for (int i = 0; i < n_party; i++) man_heal(&men[party[i]]); must_refresh = true; dark = false; fade_all(0, 35); return true;
 }
+void run_io(void) { IO(transition); IO(dark); IO(timer_shown); IO(timer_fights); IO(mem_map); if (!io_writing) fade = fade_to = dark ? 255 : 0; }
 void run_reset(void) { for (int i = 0; i < 6; i++) transition[i] = sys->fades[i]; dark = false; timer_shown = timer_fights = false; }
 void run(interp_t *in) {
     if (!in->on) return;
@@ -96,6 +112,7 @@ void run(interp_t *in) {
         /* What the last command changed is looked at now: a parallel page that
          * puts another in its own place, or erases itself, stops here. */
         if (must_refresh && !fighting) { pages_refresh(); if (!in->on) return; }
+        if (told_at < told_n) { if (!talking) tell(); return; } if (told_n && !talking) { told_n = told_at = 0; extern int face_sheet; face_sheet = told_face; }
         frame_t *f = &in->stack[in->depth];
         if (f->at >= f->n) { if (!in->depth) { in->on = false; return; } in->depth--; continue; }
         const cmd_t *c = &f->cmds[f->at++]; const int32_t *p = AT(f->base, c->params); int ind = c->indent;
@@ -127,8 +144,8 @@ void run(interp_t *in) {
             case 4: v = P(6) ? worn_count(P(5)) : items[P(5) % 1000]; break;
             case 5: { man_t *m = &men[P(5) & 63]; int k = P(6); v = k == 0 ? m->level : k == 1 ? m->exp : k == 2 ? m->hp : k == 3 ? m->sp : k < 10 ? man_stat(m, k - 4) : k < 15 ? m->equip[k - 10] : 0; break; }
             case 6: { chara_t *o = who(P(5), f->event); if (o) switch (P(6)) { case 0: v = map->id; break; case 1: v = o->x; break; case 2: v = o->y; break; case 3: v = o->face == UP ? 8 : o->face == RIGHT ? 6 : o->face == DOWN ? 2 : 4; break;
-                case 4: v = o->x * 16 + 8 - pan_x / 16; break; case 5: v = o->y * 16 + 16 - pan_y / 16; break; } break; }
-            case 7: switch (P(5)) { case 0: v = gold; break; case 1: v = timer_left / 60; break; case 2: v = n_party; break; } break;
+                case 4: { extern void camera(void); camera(); v = on_x(o) + 8; break; } case 5: { extern void camera(void); camera(); v = on_y(o) + 16; break; } } break; }
+            case 7: switch (P(5)) { case 0: v = gold; break; case 1: v = timer_left / 60; break; case 2: v = n_party; break; case 3: case 4: case 5: case 6: case 7: v = tally[P(5) - 3]; break; default: missing("a count", P(5)); } break;
             default: missing("a variable's source", P(4)); }
             int a = P(1), b = P(0) == 1 ? P(2) : P(1); if (P(0) == 2) a = b = V(P(1));
             for (int i = MAX(a, 1); i <= MIN(b, 5000); i++) set_var(i, P(3), v);
@@ -140,8 +157,8 @@ void run(interp_t *in) {
             if (!P(0)) { if (!in_party(id) && n_party < 4) party[n_party++] = id; }
             else for (int i = 0; i < n_party; i++) if (party[i] == id) { memmove(&party[i], &party[i + 1], (3 - i) * sizeof *party); n_party--; break; }
             hero_look(); must_refresh = true; break; }
-        case 10410: MEN({ man_gain(m, P(2) ? -OPER(3) : OPER(3)); }); break;
-        case 10420: MEN({ man_level(m, m->level + (P(2) ? -OPER(3) : OPER(3))); }); break;
+        case 10410: case 10420: { bool more = c->code == 10410; if (P(5) && talking) { f->at--; return; } if (P(5)) told_n = told_at = 0;
+            MEN({ int was = m->level, by = P(2) ? -OPER(3) : OPER(3); uint8_t knew[52]; memcpy(knew, m->skills, 52); if (more) man_gain(m, by); else man_level(m, m->level + by); if (P(5) && m->level > was) tell_level(m, knew); }); break; }
         case 10430: MEN({ int v = OPER(4); m->mod[P(3) % 6] += P(2) ? -v : v; }); break;
         case 10440: MEN({ man_learn(m, OPER(3), !P(2)); }); break;
         case 10450: MEN({ if (!P(2)) { int id = P(3) ? V(P(4)) : P(4); int t = ITEM(id)->type; if (t >= IT_WEAPON && t <= IT_OTHER) { if (!items[id]) item_add(id, 1); man_wear(m, t - 1, id); } } else for (int k = 0; k < 5; k++) if (P(3) == 5 || P(3) == k) man_wear(m, k, 0); }); break;
@@ -204,6 +221,7 @@ void run(interp_t *in) {
         case 11740: { extern int fight_steps; fight_steps = MAX(0, P(0)); break; }
         case 11720: { extern void screen_pano(int n, const int32_t *p); screen_pano(P(c->n - 1), p); break; }
         case 11560: { extern void movie_play(int n, int x, int y, int w, int h); movie_play(P(c->n - 1), P(0) ? V(P(1)) : P(1), P(0) ? V(P(2)) : P(2), P(3), P(4)); break; }
+        case 11710: chipset_change(P(0)); break;
         case 11750: { extern void tile_swap(bool upper, int was, int now); tile_swap(P(0), P(1), P(2)); break; }
         case 11310: hero.hidden = !P(0); break;
         case 11330: { chara_t *e = who(P(0), f->event); if (e) route_force(e, c, p); break; }

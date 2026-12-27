@@ -5,6 +5,7 @@ void ui_init(void) {
     int n; for (int i = 0; i < 2; i++) { sheet[i] = malloc_uncached(SW * SH * 2); memset(sheet[i], 0, SW * SH * 2); }
     font = load("font.bin", 0, &n); ui_skin(sys->skin);
 }
+int ui_skin_now(void) { return now_skin; }
 void ui_skin(int n) {
     if (n < 0 || n == now_skin) return;
     int size; image_t *i = load("sys%03d.img", n, &size); if (!i) return;
@@ -15,17 +16,20 @@ void ui_skin(int n) {
 void ui_begin(void) { rspq_wait(); cur ^= 1; ui_clear(); }
 void ui_end(void) {}
 void ui_clear(void) { memset(sheet[cur], 0, SW * SH * 2); ui_top = SH; ui_bottom = 0; }
+static int from;                                     /* where in it a tiled piece begins */
 static void part(int x, int y, int w, int h, int sx, int sy, int sw, int sh, bool keyed) {  /* tiled */
     for (int j = 0; j < h; j++) {
         if (y + j < 0 || y + j >= SH) continue;
-        const uint8_t *s = skin->pix + (sy + j % sh) * skin->stride + sx; uint16_t *d = on(x, y + j);
-        for (int i = 0; i < w; i++) { int k = s[i % sw]; if ((k || !keyed) && x + i >= 0 && x + i < SW) d[i] = pal[k]; }
+        const uint8_t *s = skin->pix + (sy + (j + from) % sh) * skin->stride + sx; uint16_t *d = on(x, y + j);
+        for (int i = 0; i < w; i++) { int k = s[(i + from) % sw]; if ((k || !keyed) && x + i >= 0 && x + i < SW) d[i] = pal[k]; }
     }
 }
 static void frame(int x, int y, int w, int h, int sx) {
+    from = 8;                                        /* RM2k's sides begin by the middle of the drawing */
     part(x + 8, y, w - 16, 8, sx + 8, 0, 16, 8, true); part(x + 8, y + h - 8, w - 16, 8, sx + 8, 24, 16, 8, true);
     if (h > 16) { part(x, y + 8, 8, h - 16, sx, 8, 8, 16, true); part(x + w - 8, y + 8, 8, h - 16, sx + 24, 8, 8, 16, true); }
     part(x, y, 8, 8, sx, 0, 8, 8, true); part(x + w - 8, y, 8, 8, sx + 24, 0, 8, 8, true); part(x, y + h - 8, 8, 8, sx, 24, 8, 8, true); part(x + w - 8, y + h - 8, 8, 8, sx + 24, 24, 8, 8, true);
+    from = 0;
 }
 void ui_window(int x, int y, int w, int h) {
     ui_top = MIN(ui_top, y); ui_bottom = MAX(ui_bottom, y + h);
@@ -33,10 +37,10 @@ void ui_window(int x, int y, int w, int h) {
     else part(x, y, w, h, 0, 0, 32, 32, false);
     frame(x, y, w, h, 32);
 }
-void ui_cursor(int x, int y, int w, int h, int phase) { int sx = phase / 10 & 1 ? 96 : 64; if (h > 16) part(x + 8, y + 8, w - 16, h - 16, sx + 8, 8, 16, 16, true); frame(x, y, w, h, sx); }
+void ui_cursor(int x, int y, int w, int h, int phase) { int sx = phase / 10 & 1 ? 96 : 64; from = 8; if (h > 16) part(x + 8, y + 8, w - 16, h - 16, sx + 8, 8, 16, 16, true); frame(x, y, w, h, sx); }
 void ui_arrow(int x, int y, int up) { part(x, y, 16, 8, 40, up ? 8 : 16, 16, 8, true); }
 int ui_letter(int x, int y, int color, int c) {
-    if (c < 32 || c > 126) c = c == 0x92 || c == 0x91 ? '\'' : c == 0x93 || c == 0x94 ? '"' : c == 0x85 ? '.' : '?';
+    if (c >= 0xa0 && c <= 0xff) c += 127 - 0xa0; else if (c < 32 || c > 126) c = c == 0x92 || c == 0x91 ? '\'' : c == 0x93 || c == 0x94 ? '"' : c == 0x85 ? '.' : '?';
     const uint8_t *g = font + (c - 32) * 12; if (y < 0 || y + 13 > SH || x < 0 || x + 7 > SW) return 6;
     for (int j = 0; j < 12; j++) if (g[j]) { uint16_t *d = on(x + 1, y + 1 + j); const uint8_t *s = skin->pix + (32 + j) * skin->stride + 16; for (int i = 0; i < 6; i++) if (g[j] >> i & 1) d[i] = pal[s[i]]; }
     for (int j = 0; j < 12; j++) if (g[j]) { uint16_t *d = on(x, y + j); const uint8_t *s = skin->pix + (color / 10 * 16 + 52 + j) * skin->stride + color % 10 * 16 + 2; for (int i = 0; i < 6; i++) if (g[j] >> i & 1) d[i] = pal[s[i]]; }

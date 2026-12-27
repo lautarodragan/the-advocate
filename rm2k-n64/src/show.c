@@ -7,19 +7,26 @@ static pic_t pics[51]; int weather, weather_power; static float wave_of[256];
  * is behind by up to two. */
 static uint16_t *pals; static int pal_at;
 void show_init(void) { if (!pals) pals = malloc_uncached(512 * 192); }   /* at the start: later there may be no room */
+#define HL(t, c) ((t) < 128 ? 2 * (t) * (c) / 255 : 255 - 2 * (255 - (t)) * (255 - (c)) / 255)
+static void toned(int *R, int *G, int *B, int r, int g, int b, int s) { if (s != 128) { int l = (*R * 299 + *G * 587 + *B * 114) / 1000; *R = MAX(0, MIN(255, l + (*R - l) * s / 128)); *G = MAX(0, MIN(255, l + (*G - l) * s / 128)); *B = MAX(0, MIN(255, l + (*B - l) * s / 128)); } *R = HL(r, *R); *G = HL(g, *G); *B = HL(b, *B); }
+/* What is drawn with no picture —the weather— has the screen's tone too. */
+static color_t in_tone(int R, int G, int B, int a) { int r = tone.r * 1.28, g = tone.g * 1.28, b = tone.b * 1.28, s = tone.s * 1.28; if (r != 128 || g != 128 || b != 128 || s != 128) toned(&R, &G, &B, r, g, b, s); return RGBA32(R, G, B, a); }
 uint16_t *tint_pal(const image_t *img, int r, int g, int b, int s, bool keyed) {
     show_init();
     uint16_t *to = pals + 256 * (pal_at++ % 192); r = r * 128 / 100; g = g * 128 / 100; b = b * 128 / 100; s = s * 128 / 100;
     bool plain = r == 128 && g == 128 && b == 128 && s == 128;
-#define HL(t, c) ((t) < 128 ? 2 * (t) * (c) / 255 : 255 - 2 * (255 - (t)) * (255 - (c)) / 255)
     for (int i = 0; i < 256; i++) {
         int R = img->pal[3 * i], G = img->pal[3 * i + 1], B = img->pal[3 * i + 2];
-        if (!plain) { if (s != 128) { int l = (R * 299 + G * 587 + B * 114) / 1000; R = MAX(0, MIN(255, l + (R - l) * s / 128)); G = MAX(0, MIN(255, l + (G - l) * s / 128)); B = MAX(0, MIN(255, l + (B - l) * s / 128)); } R = HL(r, R); G = HL(g, G); B = HL(b, B); }
+        if (!plain) toned(&R, &G, &B, r, g, b, s);
         to[i] = (R >> 3) << 11 | (G >> 3) << 6 | (B >> 3) << 1 | (i || !keyed);
     }
     return to;
 }
 void pic_erase(int id) { if (id < 1 || id > 50) return; pic_t *p = &pics[id]; if (p->img) { rspq_wait(); free(p->img); } memset(p, 0, sizeof *p); }
+void pics_io(void) {
+    int n = 0, size; if (io_writing) for (int i = 1; i <= 50; i++) n += pics[i].on; IO(n); int i = 0;
+    for (; n > 0; n--) { if (io_writing) do i++; while (!pics[i].on); IO(i); if (i < 1 || i > 50) return; pic_t q = pics[i]; q.img = NULL; IO(q); if (!io_writing) { pic_erase(i); q.img = load("pic%03d.img", q.n, &size); if (q.img) pics[i] = q; } }
+}
 int pics_on(void) { int n = 0; for (int i = 1; i <= 50; i++) n += pics[i].on; return n; }
 void pics_erase(void) { for (int i = 1; i <= 50; i++) if (pics[i].on) pic_erase(i); }
 #define PV(i) (p[1] ? vars[p[i] % 5001] : p[i])
@@ -27,7 +34,7 @@ void pic_show(const int32_t *p, int n) {
     int id = p[0], size; if (id < 1 || id > 50) return; pic_t *q = &pics[id]; int img = p[n - 1];
     if (!(q->on && q->n == img)) { pic_erase(id); if (img < 0) return; q->img = load("pic%03d.img", img, &size); if (!q->img) return; }
     q->n = img; q->on = true; q->x = q->fx = PV(2); q->y = q->fy = PV(3); q->fixed = p[4]; q->zoom = q->fzoom = p[5]; q->tr = q->ftr = p[6]; q->keyed = p[7];
-    extern void camera(void); if (q->fixed) { camera(); q->x = q->fx += cam_x; q->y = q->fy += cam_y; }
+    extern void camera(void); if (q->fixed) { camera(); q->x = q->fx += far_x; q->y = q->fy += far_y; }
     q->r = q->fr = p[8]; q->g = q->fg = p[9]; q->b = q->fb = p[10]; q->s = q->fs = p[11]; q->effect = p[12]; q->power = q->fpower = p[13]; q->turn = 0; q->wave = 0; q->time = 0;
 }
 void pic_move(const int32_t *p, int n) {
@@ -68,7 +75,7 @@ static void blend(int alpha) { rdpq_set_mode_standard(); rdpq_mode_tlut(TLUT_RGB
 void show_pics(int cx, int cy) {
     for (int i = 1; i <= 50; i++) {
         pic_t *p = &pics[i]; if (!p->on || !p->img || p->zoom <= 0) continue; int alpha = 255 * (100 - (int)p->tr) / 100; if (alpha <= 0) continue;
-        image_t *m = p->img; surface_t s = surface_make(m->pix, FMT_CI8, m->w, m->h, m->stride); double x = p->x - (p->fixed ? cx : 0), y = p->y - (p->fixed ? cy : 0);
+        image_t *m = p->img; surface_t s = surface_make(m->pix, FMT_CI8, m->w, m->h, m->stride); double x = p->x - (p->fixed ? cx - cam_x + far_x : 0), y = p->y - (p->fixed ? cy - cam_y + far_y : 0);
         blend(alpha); rdpq_tex_upload_tlut(tint_pal(m, p->r, p->g, p->b, p->s, p->keyed), 0, 256);
         if (p->effect == 2 && p->power > 0) {
             if (!wave_of[64]) for (int k = 0; k < 256; k++) wave_of[k] = 4 * sinf(k * (float)M_PI / 128);
@@ -82,11 +89,11 @@ void show_weather(void) {
     if (!weather) return;
     static const int many[3] = {20, 60, 100}; int n = many[MIN(2, weather_power)];
     rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
-    if (weather >= 3) { int a = 30 + 30 * weather_power; rdpq_set_prim_color(weather == 3 ? RGBA32(128, 128, 128, a) : RGBA32(192, 160, 128, a)); rdpq_fill_rectangle(0, 0, SW, SH); return; }
+    if (weather >= 3) { int a = 30 + 30 * weather_power; rdpq_set_prim_color(weather == 3 ? in_tone(128, 128, 128, a) : in_tone(192, 160, 128, a)); rdpq_fill_rectangle(0, 0, SW, SH); return; }
     for (int i = 0; i < n; i++) {
         drop_t *q = &drops[i]; if (q->t <= 0 || q->t > 30) continue;
-        if (weather == 1) { if (q->t > 12) continue; rdpq_set_prim_color(RGBA32(255, 255, 255, (5 + weather_power) * q->t)); for (int k = 0; k < 6; k++) { int x = (q->x + 5 - k + SW) % SW, y = (q->y + 4 * k) % SH; rdpq_fill_rectangle(x, y, x + 1, y + 4); } }
-        else { rdpq_set_prim_color(RGBA32(255, 255, 255, MIN(255, (6 + weather_power) * q->t))); int x = (q->x + SW) % SW, y = q->y % SH; rdpq_fill_rectangle(x, y, x + 2, y + 2); }
+        if (weather == 1) { if (q->t > 12) continue; rdpq_set_prim_color(in_tone(255, 255, 255, (5 + weather_power) * q->t)); for (int k = 0; k < 6; k++) { int x = (q->x + 5 - k + SW) % SW, y = (q->y + 4 * k) % SH; rdpq_fill_rectangle(x, y, x + 1, y + 4); } }
+        else { rdpq_set_prim_color(in_tone(255, 255, 255, MIN(255, (6 + weather_power) * q->t))); int x = (q->x + SW) % SW, y = q->y % SH; rdpq_fill_rectangle(x, y, x + 2, y + 2); }
     }
 }
 void anim_draw_at(int id, int frame, int x, int y) {
@@ -102,5 +109,5 @@ void anim_draw(int cx, int cy) {
     if (!an.id) return; const anim_t *a = anim_get(an.id); int f = an.frame / 2;
     if (an.everywhere) { for (int j = -1; j < 2; j++) for (int i = -1; i < 2; i++) anim_draw_at(an.id, f, SW / 2 + SW * i, SH / 2 + SH * j); return; }
     if (a->screen) { anim_draw_at(an.id, f, SW / 2, SH / 2); return; }
-    if (an.on) anim_draw_at(an.id, f, chara_x(an.on) - cx + 8, chara_y(an.on) - cy + 16 - 12 + (a->place == 0 ? -12 : a->place == 2 ? 12 : 0));
+    if (an.on) anim_draw_at(an.id, f, on_x(an.on) + cam_x - cx + 8, on_y(an.on) + cam_y - cy + 16 - 12 + (a->place == 0 ? -12 : a->place == 2 ? 12 : 0));
 }

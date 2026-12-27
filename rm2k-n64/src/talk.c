@@ -31,7 +31,7 @@ void talk_start(const char *const *l, int n, int picks, int back) {
         text[len++] = '\n';
     }
     /* It keeps off the hero, unless the game says not to. */
-    extern void camera(void); camera(); int hy = chara_y(&hero) - cam_y + 16, place = box_place;
+    extern void camera(void); camera(); int hy = on_y(&hero) + 16, place = box_place;
     if (!box_fixed && !hero.hidden) { if (place == 0) place = hy > 112 ? 0 : 2; else if (place == 1) place = hy <= 112 ? 2 : hy >= 160 ? 0 : 1; else place = hy >= 160 ? 0 : 2; }
     top = place * 80; at = 0; wait = 0; speed = 1; color = 0; y = 0; counter = 0; pick = 0; blink = 0; held_at = 0; fast = kill = waiting = ended = false; talking = true; chosen = -1; line_x();
     box();

@@ -26,7 +26,13 @@ for l in log:
     m=re.match(r'SKILL (\d+) hits (\d+) hp (-?\d+) (-?\d+) sp (-?\d+) (-?\d+) mods (.*) got (\w+) cured (\w+) up (\w+) down (\w+) drained (-?\d+)',l)
     if m:
         n[0]+=1; s=S[int(m[1])]; hits,h0,h1,p0,p1=(int(m[i]) for i in range(2,7)); mod=list(map(int,m[7].split())); got,cured,up,down=(int(m[i],16) for i in range(8,12)); why=[]
-        src=men[0]; self=s['scope']=='self'; mine=s['scope'] in('self','ally','party'); dead=mine and s['state_effects'][:1]==[True] and not self
+        src=list(men[0]); self=s['scope']=='self'
+        if self:                                     # on themselves, with all it cures still on them as it is worked out
+            on=[ST[i+1] for i,q in enumerate(s['state_effects']) if q and i]
+            for k,f in((3,'affect_attack'),(5,'affect_spirit')):
+                how={x['affect_type'] for x in on if x[f]}
+                if how&{'half'} and not how&{'double'}: src[k]=max(1,src[k]//2)
+        mine=s['scope'] in('self','ally','party'); dead=mine and s['state_effects'][:1]==[True] and not self
         e=s['power']+s['physical_rate']*src[3]//20+s['magical_rate']*src[5]//40
         if not mine and not s['ignore_defense']: e-=s['physical_rate']*F[3]//40+s['magical_rate']*F[4]//80
         e=max(0,e); who=AC[men[0 if self else 1][0]] if mine else foe

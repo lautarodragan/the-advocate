@@ -37,20 +37,38 @@ void screen_init(void) {}
 /* The characters' sheets go while something else needs the room: each comes
  * back when it is drawn. */
 void screen_rest(void) { rspq_wait(); for (int i = 0; i < SHEETS; i++) if (sheet[i].img) close_tex(&sheet[i]); }
-void screen_map(void) {
-    int size; loads++;
-    for (int i = 0; i < SHEETS; i++) if (sheet[i].img && sheet[i].used < loads - 2) close_tex(&sheet[i]);
-    if (map->pano != pano_n && pano.img) { close_tex(&pano); pano_n = -1; }   /* first, so that both are never there at once */
+static void chips_open(void) {
+    int size;
     if (chipset->sheet != chip_n) {
         if (chip.img) close_tex(&chip); 
         free((void *)kinds); kinds = NULL; n_kinds = 0; chip_n = chipset->sheet; uint32_t *t = load("chip%03d.tab", chip_n, &size); if (!t || !open_tex(&chip, "chip%03d.img", chip_n)) { missing("ChipSet", chip_n); free(t); chip_n = -1; return; }
         n_kinds = t[0]; kinds = (const kind_t *)(t + 1); memmove(t, t + 1, size - 4); kinds = (const kind_t *)t;
     }
-
+    for (int k = 0; k < n_kinds && k < 1024; k++) { look_t *l = &looks[k]; int id = kinds[k].id; for (int i = 0; i < 4; i++) l->draw[i] = kinds[k].draw[i]; l->above = tile_above(k); l->water = id < 3000; l->blank = id == 10000; }
+}
+/* The map with another ChipSet, until one leaves it: the same tiles by their
+ * numbers, which may be elsewhere in the new one's drawing. */
+static int kind_of(int id) { for (int k = 0; k < n_kinds; k++) if (kinds[k].id == id) return k; return 0; }
+void chipset_change(int id) {
+    static uint16_t was[1024], to[1024]; int n = MIN(n_kinds, 1024), old = chip_n; for (int k = 0; k < n; k++) was[k] = kinds[k].id;
+    rspq_wait(); chipset = chipset_row(id); chips_open(); if (chip_n == old || chip_n < 0) return;
+    for (int k = 0; k < n; k++) to[k] = kind_of(was[k]);
+    uint16_t *c = (uint16_t *)AT(map, map->cells); for (int i = 0; i < 2 * map->w * map->h; i++) c[i] = to[c[i]];
+    for (int i = 0; i < n_events; i++) if (events[i].page && events[i].tile >= 0) events[i].tile = to[events[i].tile];
+}
+int event_tile(const page_t *p) { return chipset == chipset_row(map->chipset) ? p->index : kind_of(10000 + p->tile); }
+void screen_map(void) {
+    int size; loads++;
+    for (int i = 0; i < SHEETS; i++) if (sheet[i].img && sheet[i].used < loads - 2) close_tex(&sheet[i]);
+    if (map->pano != pano_n && pano.img) { close_tex(&pano); pano_n = -1; }   /* first, so that both are never there at once */
+    chips_open();
     sky.loop_x = map->loop_x; sky.loop_y = map->loop_y; sky.auto_x = map->auto_x; sky.auto_y = map->auto_y; sky.sx = map->sx; sky.sy = map->sy;
     if (map->pano != pano_n) { if (pano.img) close_tex(&pano); pano_n = map->pano; if (pano_n >= 0) open_tex(&pano, "pano%03d.img", pano_n); }
-    for (int k = 0; k < n_kinds && k < 1024; k++) { look_t *l = &looks[k]; int id = kinds[k].id; for (int i = 0; i < 4; i++) l->draw[i] = kinds[k].draw[i]; l->above = tile_above(k); l->water = id < 3000; l->blank = id == 10000; }
     pano_x = pano_y = 0;
+}
+void screen_io(void) {
+    int n = pano_n; IO(n); if (!io_writing && n != pano_n) { rspq_wait(); if (pano.img) close_tex(&pano); pano_n = n; if (n >= 0) open_tex(&pano, "pano%03d.img", n); }
+    IO(sky); IO(pano_x); IO(pano_y); IO(lock_x); IO(lock_y); IO(pan_x); IO(pan_y); IO(pan_to_x); IO(pan_to_y); IO(pan_speed); IO(pan_locked);
 }
 void screen_pano(int n, const int32_t *p) { if (n < 0) { rspq_wait(); if (pano.img) close_tex(&pano); pano_n = -1; return; }   /* one with no name is none */
     if (n != pano_n) { rspq_wait(); if (pano.img) close_tex(&pano); pano_n = n; open_tex(&pano, "pano%03d.img", n); } sky.loop_x = p[0]; sky.loop_y = p[1]; sky.auto_x = p[2]; sky.sx = p[3]; sky.auto_y = p[4]; sky.sy = p[5]; pano_x = pano_y = 0; }
@@ -67,15 +85,20 @@ void screen_update(void) {
     if (sky.auto_x && sky.sx) pano_x += sky.sx < 0 ? 1 << -sky.sx : -(1 << sky.sx);   /* RM2k's: a speed over 0 takes the picture right, or down */
     if (sky.auto_y && sky.sy) pano_y += sky.sy < 0 ? 1 << -sky.sy : -(1 << sky.sy);
 }
-int cam_x, cam_y; int chara_x(const chara_t *c) { return c->x * 16 - (c->x - c->from_x) * c->left / 16; } int chara_y(const chara_t *c) { return c->y * 16 - (c->y - c->from_y) * c->left / 16; }
+int cam_x, cam_y, far_x, far_y; static int laps_x, laps_y; static bool cam_new;
 static int at_x(const chara_t *c) { return c->x * 16 - (c->x - c->from_x) * c->left / 16; }
 static int at_y(const chara_t *c) { return c->y * 16 - (c->y - c->from_y) * c->left / 16; }
 
+static int seen_at(int v, int size, bool loops) { return loops ? round_to(v + 24, size * 16) - 24 : v; }   /* a character half out of one side is not drawn at the other: no map that goes round is as narrow as the screen */
+int on_x(const chara_t *c) { return seen_at(at_x(c) - cam_x, map->w, LOOP_X); }
+int on_y(const chara_t *c) { return seen_at(at_y(c) - cam_y, map->h, LOOP_Y); }
+
 static void draw_pano(int cx, int cy) {
     if (pano_n < 0 || !pano.img) return;
+    cx += far_x - cam_x; cy += far_y - cam_y;
     int w = pano.img->w, h = pano.img->h, x, y;
-    if (sky.loop_x) x = -((cx / 2 + pano_x / 32) % w + w) % w; else x = w > SW && map->w * 16 > SW ? -MIN(cx * (w - SW) / (map->w * 16 - SW), cx) : 0;
-    if (sky.loop_y) y = -((cy / 2 + pano_y / 32) % h + h) % h; else y = h > SH && map->h * 16 > SH ? -MIN(cy * (h - SH) / (map->h * 16 - SH), cy) : 0;
+    if (sky.loop_x) x = -((cx / 2 + pano_x / 32) % w + w) % w; else x = !LOOP_X && w > SW && map->w * 16 > SW ? -MIN(cx * (w - SW) / (map->w * 16 - SW), cx) : 0;
+    if (sky.loop_y) y = -((cy / 2 + pano_y / 32) % h + h) % h; else y = !LOOP_Y && h > SH && map->h * 16 > SH ? -MIN(cy * (h - SH) / (map->h * 16 - SH), cy) : 0;
     tint(&pano, false); rdpq_tex_upload_tlut(pano.tlut[pano.turn], 0, 256);
     for (int b = y; b < SH; b += h) for (int a = x; a < SW; a += w) {
         int s = MAX(0, -a) & ~7, t = MAX(0, -b), W = MIN(w - s, SW - a - s), H = MIN(h - t, SH - b - t); if (W <= 0 || H <= 0) continue;
@@ -95,13 +118,14 @@ static void load_tile(int k) { rdpq_set_texture_image_raw(0, PhysicalAddr(chip.i
 static void draw_cells(bool above, int cx, int cy) { /* both layers: what is under goes first */
     if (!chip.img) return;
     static int16_t head[2][1024], next[2][21 * 16]; static int8_t col[2][21 * 16], row[2][21 * 16]; static const uint8_t back[4] = {0, 1, 2, 1}; int n[2] = {0, 0}, last[2] = {0, 0};
-    memset(head, -1, sizeof head); int w = frames / (chipset->fast ? 12 : 24), water = chipset->cyclic ? w % 3 : back[w % 4], step = frames / 6 % 4, left = cx >> 4, up = cy >> 4, X = MIN(21, map->w - left), Y = MIN(16, map->h - up);   /* past the map's edge, as a shake goes, there is nothing */
+    memset(head, -1, sizeof head); int w = frames / (chipset->fast ? 12 : 24), water = chipset->cyclic ? w % 3 : back[w % 4], step = frames / 6 % 4, left = cx >> 4, up = cy >> 4;
+    int cols[21]; for (int x = 0; x < 21; x++) { int v = round_x(left + x); cols[x] = v < 0 || v >= map->w ? -1 : v; }   /* past the map's edge, as a shake goes, there is nothing */
     for (int l = 0; l < 2; l++) {
-        const uint16_t *cells = (const uint16_t *)AT(map, map->cells) + (l * map->h + up) * map->w + left; int m = 0, top = 0;
-        for (int y = 0; y < Y; y++, cells += map->w) for (int x = MAX(0, -left); x < X; x++) {
-            const look_t *q = &looks[cells[x]]; if (q->blank || q->above != above) continue;
+        int m = 0, top = 0;
+        for (int y = 0; y < 16; y++) { int r = round_y(up + y); if (r < 0 || r >= map->h) continue; const uint16_t *cells = (const uint16_t *)AT(map, map->cells) + (l * map->h + r) * map->w; for (int x = 0; x < 21; x++) {
+            if (cols[x] < 0) continue; const look_t *q = &looks[cells[cols[x]]]; if (q->blank || q->above != above) continue;
             int d = q->draw[q->water ? water : step]; col[l][m] = x; row[l][m] = y; next[l][m] = head[l][d]; head[l][d] = m++; if (d >= top) top = d + 1;
-        }
+        } }
         n[l] = m; last[l] = top;
     }
     if (!n[0] && !n[1]) return;
@@ -109,18 +133,18 @@ static void draw_cells(bool above, int cx, int cy) { /* both layers: what is und
     for (int l = 0; l < 2; l++) for (int k = 0; k < last[l]; k++) if (head[l][k] >= 0) { load_tile(k); for (int i = head[l][k]; i >= 0; i = next[l][i]) { int x = col[l][i] * 16 - ox, y = row[l][i] * 16 - oy; rdpq_texture_rectangle(TILE0, x, y, x + 16, y + 16, 0, 0); } }
 }
 static int by_place(const void *a, const void *b) {
-    const chara_t *p = *(chara_t *const *)a, *q = *(chara_t *const *)b; int d = at_y(p) - at_y(q); if (d) return d; d = at_x(p) - at_x(q); return d ? d : p->id - q->id;
+    const chara_t *p = *(chara_t *const *)a, *q = *(chara_t *const *)b; int d = on_y(p) - on_y(q); if (d) return d; d = on_x(p) - on_x(q); return d ? d : p->id - q->id;
 }
 extern int bush_at(int x, int y);
 static void draw_charas(int layer, int cx, int cy) {
     static chara_t *list[1024]; int n = 0; const void *held_lut = NULL;
     for (int i = -1; i < n_events && n < 1023; i++) {
         chara_t *c = i < 0 ? &hero : &events[i]; if (c->layer != layer || c->hidden || (c->sheet < 0 && c->tile < 0) || (i >= 0 && !c->page)) continue;
-        int x = at_x(c) - cx, y = at_y(c) - cy; if (x > -24 && x < SW + 8 && y > -16 && y < SH + 16) list[n++] = c;
+        int x = on_x(c) + cam_x - cx, y = on_y(c) + cam_y - cy; if (x > -24 && x < SW + 8 && y > -16 && y < SH + 16) list[n++] = c;
     }
     qsort(list, n, sizeof *list, by_place);
     for (int i = 0; i < n; i++) {
-        chara_t *c = list[i]; int x = at_x(c) - cx, y = at_y(c) - cy; tex_t *t = &chip;
+        chara_t *c = list[i]; int x = on_x(c) + cam_x - cx, y = on_y(c) + cam_y - cy; tex_t *t = &chip;
         /* The hero who walks through walls is half seen and beats with a light
          * blue: a game may do the one or a flash, but not one that goes on. */
         extern bool ghosting; bool ghost = c == &hero && ghosting; int seen = 255 - 32 * c->transparency, light = MIN(31, (int)c->flash), beat = frames % 60; const int *rgb = c->flash_rgb; static const int blue[3] = {8, 26, 31};
@@ -148,11 +172,16 @@ static void veil(int r, int g, int b, int a) {
 }
 int hero_sx, hero_sy;                                 /* the hero's middle on the screen: a zoom goes to it */
 void camera_here(void) { lock_x = at_x(&hero); lock_y = at_y(&hero); }
+void camera_new(void) { laps_x = laps_y = 0; cam_new = true; }   /* a teleport is not walking there */
 /* Where the screen is, now: a message or a picture may ask before a map is first drawn. */
 void camera(void) {
     int hx = at_x(&hero), hy = at_y(&hero); if (!pan_locked) { lock_x = hx; lock_y = hy; }
-    int cx = MAX(0, MIN(map->w * 16 - SW, lock_x - 144)) + pan_x / 16, cy = MAX(0, MIN(map->h * 16 - SH, lock_y - 112)) + pan_y / 16;
-    cam_x = MAX(0, MIN(map->w * 16 - SW, cx)); cam_y = MAX(0, MIN(map->h * 16 - SH, cy)); hero_sx = MAX(0, MIN(SW, hx - cam_x + 8)); hero_sy = MAX(0, MIN(SH, hy - cam_y + 8));
+    int W = map->w * 16, H = map->h * 16, was_x = cam_x, was_y = cam_y;
+    if (LOOP_X) cam_x = round_to(lock_x - 144 + pan_x / 16, W); else cam_x = MAX(0, MIN(W - SW, MAX(0, MIN(W - SW, lock_x - 144)) + pan_x / 16));
+    if (LOOP_Y) cam_y = round_to(lock_y - 112 + pan_y / 16, H); else cam_y = MAX(0, MIN(H - SH, MAX(0, MIN(H - SH, lock_y - 112)) + pan_y / 16));
+    /* What goes with the map —a picture, the panorama— does not jump when it goes round. */
+    if (!cam_new) { int dx = cam_x - was_x, dy = cam_y - was_y; if (LOOP_X) laps_x += dx > W / 2 ? -1 : dx < -W / 2; if (LOOP_Y) laps_y += dy > H / 2 ? -1 : dy < -H / 2; }
+    cam_new = false; far_x = cam_x + laps_x * W; far_y = cam_y + laps_y * H; hero_sx = MAX(0, MIN(SW, on_x(&hero) + 8)); hero_sy = MAX(0, MIN(SH, on_y(&hero) + 8));
 }
 void screen_draw(void) {
     camera(); int cx = cam_x, cy = cam_y; cx += shake_time ? shake_x : 0; drawn_tiles = drawn_charas = 0;
