@@ -3,11 +3,14 @@
 #include "db.h"
 void game_open(void);
 joypad_buttons_t pressed, held; joypad_inputs_t pad; bool pad_up, pad_down, pad_left, pad_right; float cpu, all; const char *stamp = STAMP;
+/* What comes compressed is undone by the CPU, in its cache: it goes to the
+ * memory at once, where the graphics' chip looks for it. */
+static void *asset(const char *name, int *size) { void *p = asset_load(name, size); if (p) data_cache_hit_writeback(p, *size); return p; }
 void *load(const char *fmt, int n, int *size) {
-    char name[40] = "rom:/"; snprintf(name + 5, sizeof name - 5, fmt, n); FILE *f = fopen(name, "rb"); if (!f) return NULL; fclose(f); void *p = asset_load(name, size); if (p || !*size) return p;
+    char name[40] = "rom:/"; snprintf(name + 5, sizeof name - 5, fmt, n); FILE *f = fopen(name, "rb"); if (!f) return NULL; fclose(f); void *p = asset(name, size); if (p || !*size) return p;
     /* No room, or none in one piece: what can come back from the cartridge
      * goes, and once more. */
-    extern void screen_rest(void); screen_rest(); anim_sheet(-1); p = asset_load(name, size); debugf("TIGHT %s of %d: %s\n", name, *size, p ? "in the end" : "does not fit"); return p;
+    extern void screen_rest(void); screen_rest(); anim_sheet(-1); p = asset(name, size); debugf("TIGHT %s of %d: %s\n", name, *size, p ? "in the end" : "does not fit"); return p;
 }
 void missing(const char *what, int n) {               /* once each */
     static struct { const char *what; int n; } said[64]; static int k;
@@ -93,7 +96,7 @@ void heap_look(const char *where) {
 #ifndef PLAY_MAP
 #error "-DPLAY wants -DPLAY_MAP, -DPLAY_X and -DPLAY_Y: somewhere quiet to be sent from"
 #endif
-volatile int play_map, play_from_start, play_ready, play_ask[4], play_tough, play_pics, play_heard[65];
+volatile int play_map, play_from_start, play_ready, play_ask[4], play_tough, play_pics, play_heard[65], play_screen, play_auto, play_talks, play_at;   /* the screen that is up: 1 the name's, 2 the saved games', 3 the end, 4 it went back to the title; whether a page starts by itself; the boxes so far; the letter under the cursor */
 #endif
 extern bool menu_ok; static void new_game(void) { memset(switches, 0, sizeof switches); memset(vars, 0, sizeof vars); memset(items, 0, sizeof items); gold = timer_left = 0; timer_on = false; may_save = true; extern void run_reset(void); run_reset(); scene.on = talking = pan_locked = false; pics_erase(); weather = 0; tone = (tone_t){100, 100, 100, 100, 100, 100, 100, 100, 0}; fade = fade_to = 0; box_place = 2; box_clear = box_fixed = false; { extern bool events_go_on; events_go_on = false; } face_sheet = -1; flash = 0; flash_time = shake_time = 0; menu_ok = true; n_party = 0; sys_music_reset(); party_start(); map = NULL; song_play(-1, 0, 100, 0); }
 int main(void) {
@@ -113,7 +116,7 @@ int main(void) {
 #endif
 start:
     new_game();
-#if !defined TOUR && !defined MAP && !defined FIGHT && !defined NOISES && !defined SONGS && !defined PLAY
+#if !defined TOUR && !defined MAP && !defined FIGHT && !defined ALIKE && !defined NOISES && !defined SONGS && !defined PLAY
     if (!menu_title()) 
 #endif
         game_start();
@@ -149,6 +152,9 @@ start:
 #endif
     { int r_ = battle(DUEL, -1, true, false); debugf("RESULT %d, hp %d %d %d\n", r_, men[1].hp, men[2].hp, men[3].hp); extern void fight_back(void); fight_back(); }
 #endif
+#ifdef MOVIE
+    { extern void movie_play(int n, int x, int y, int w, int h); movie_play(MOVIE, 0, 0, 320, 240); debugf("MOVIE OVER\n"); }
+#endif
 #ifdef STRESS
     /* The race of an RSP that goes to sleep as it is called: a bit of work and a wait, at every distance. */
     { extern uint32_t rspq_missed_wakes __attribute__((weak)); static uint16_t px[64 * 64] __attribute__((aligned(64))); surface_t to_ = surface_make_linear(px, FMT_RGBA16, 64, 64); uint32_t t0_ = get_ticks(); for (int i = 0; i < 400000; i++) { rdpq_attach(&to_, NULL); rdpq_set_mode_fill(RGBA32(i, 0, 0, 255)); rdpq_fill_rectangle(0, 0, 4, 4); for (volatile int d = i % 97; d > 0; d--) {} rdpq_detach(); for (volatile int d = i % 61; d > 0; d--) {} rspq_wait(); if (i % 50000 == 0 || i == 399999) debugf("STRESS %d, woken again %d\n", i, &rspq_missed_wakes ? (int)rspq_missed_wakes : -1); } debugf("STRESS OVER in %d ms\n", (int)(TICKS_TO_US(TICKS_DISTANCE(t0_, get_ticks())) / 1000)); while (1) {} }
@@ -156,12 +162,26 @@ start:
 #ifdef FIGHT
     party[0] = 1; n_party = 1; for (int i = FIGHT; i < FIGHT + 100 && i < 301; i++) { gold = 0; man_heal(&men[1]); debugf("FIGHT %d\n", i); int r_ = battle(i, -1, true, false); heap_stats_t h; sys_get_heap_stats(&h); debugf("RESULT %d heap %d of %d\n", r_, h.used, h.total); } debugf("ALL FOUGHT\n");
 #endif
+#ifdef ALIKE
+    /* Every map from a new game that starts on it, by its door, and its screen after some frames: to be put beside the original's. */
+    { uint32_t *doors = load("doors.bin", 0, &size); const uint16_t *d = (const uint16_t *)(doors + 1); static uint16_t shot[SW * SH] __attribute__((aligned(64))); surface_t to = surface_make_linear(shot, FMT_RGBA16, SW, SH);
+      for (int k = ALIKE_FROM; k < (int)doors[0]; k += ALIKE) {
+        new_game(); hero = (chara_t){0}; for (int i = 0; i < 4; i++) if (game->party[i]) party[n_party++] = game->party[i]; hero.pattern = 1; hero.speed = 4; hero.freq = 8; hero_look(); map_load(d[3 * k], d[3 * k + 1], d[3 * k + 2], DOWN); pressed = held = (joypad_buttons_t){0}; frames = 0;
+        for (int i = 0; i < 150; i++) { map_update(); screen_update(); sound_update(); }
+        data_cache_hit_writeback_invalidate(shot, sizeof shot); rdpq_attach(&to, NULL); screen_draw(); rdpq_detach_wait(); debugf("SHOT %d %d %d %d\n", d[3 * k], map->id, hero.x, hero.y); static char row[SW * 4 + 2]; static const char hx[] = "0123456789abcdef"; const uint16_t *q = UncachedAddr(shot);
+        for (int y = 0; y < SH; y++) { for (int x = 0; x < SW; x++) { uint16_t v = q[y * SW + x]; for (int n = 0; n < 4; n++) row[4 * x + n] = hx[v >> (12 - 4 * n) & 15]; } for (int n = 0; n < 1280; n += 160) debugf("%.160s%s", row + n, n == 1120 ? "\n" : ""); }
+      } debugf("ALL SHOT\n"); while (1) {} }
+#endif
 #ifdef SONGS
 #ifndef SONG_FRAMES
 #define SONG_FRAMES 720
 #endif
-    /* Some of the songs, twelve seconds each. */
-    { void nothing(void) { rdpq_clear(RGBA32(0, 0, 0, 255)); } extern int stolen, most_voices; for (int i = SONGS; i < 115; i += 6) { debugf("SONG %d\n", i); stolen = most_voices = 0; song_play(-1, 0, 100, 0); song_play(i, 100, 100, 0); for (int k = 0; k < SONG_FRAMES; k++) present(nothing); debugf("VOICES song %d most %d stolen %d\n", i, most_voices, stolen); } debugf("ALL HEARD\n"); while (1) {} }
+    /* Every so many songs, some seconds each: what each costs. */
+#ifndef SONGS_BY
+#define SONGS_BY 6
+#endif
+    { void nothing(void) { rdpq_clear(RGBA32(0, 0, 0, 255)); } extern int stolen, most_voices; extern float sound_ms; char f[24]; for (int i = SONGS; i < 1000; i += SONGS_BY) { snprintf(f, sizeof f, "song%03d.bin", i); if (dfs_rom_size(f) <= 0) { snprintf(f, sizeof f, "song%03d.rec", i); if (dfs_rom_size(f) <= 0) break; }
+        stolen = most_voices = 0; song_play(-1, 0, 100, 0); song_play(i, 100, 100, 0); for (int k = 0; k < SONG_FRAMES; k++) present(nothing); debugf("SONG %d: most voices %d, stolen %d, %.1f ms a frame, %.0f fps\n", i, most_voices, stolen, sound_ms, display_get_fps()); } debugf("ALL SUNG\n"); while (1) {} }
 #endif
 #ifdef NOISES
     /* Every noise at once and one after another, and songs under them: for listening to what comes out. */
@@ -208,5 +228,9 @@ start:
         static int was; if (frames / 60 != was) { was = frames / 60; heap_stats_t h; sys_get_heap_stats(&h); extern float sound_ms; extern int song_voices(void); debugf("t %d map %d at %d,%d fps %.1f cpu %.1f heap %d scene %d talk %d sound %.1f voices %d | logic %lu update %lu draw %lu us\n", was, map->id, hero.x, hero.y, display_get_fps(), cpu, h.used, scene.on, talking, sound_ms, song_voices(), TICKS_TO_US(spent[0]) / MAX(1, n_spent), TICKS_TO_US(spent[1]) / MAX(1, n_spent), TICKS_TO_US(spent[2]) / MAX(1, n_spent)); memset(spent, 0, sizeof spent); n_spent = 0; }
 #endif
     }
+    
+#ifdef PLAY
+    play_screen = 4;
+#endif
     goto start;
 }

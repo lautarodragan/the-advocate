@@ -14,8 +14,8 @@ sprites per line, the banks, are not this console's.
     tests/     what tries a whole game on an emulated console
     patches/   what libdragon and the emulator need
 
-**It began as one game's**, A Blurred Line, on 2026-12-26, and that is the
-only one it has played through. The commands it does not know it says once, in
+**It began as one game's**, A Blurred Line, on 2026-12-26. Ib came the day
+after, and is played on it from its beginning to each of its endings. The commands it does not know it says once, in
 the log of a ROM built with `-DLOG`, and goes on. A game with more variables,
 items or people than there is room for is refused by `pack.py`, which says
 where the room is made.
@@ -48,8 +48,16 @@ The packer is Python because it was written in a day; its place is
 `GAME_DIR` and `RTP_DIR` are folders or `.zip`; `N64_OUT` puts what is made
 somewhere else than `build/n64`. From the project it reads `[rom] name` and
 `title`, `[text] exfont` and `[maps] debug_start`, which gives the title a
-"[Debug]" that starts there. `WALKER` is the actor who walks when one goes to
-a map with nobody in the party; without it, the first with a CharSet.
+"[Debug]" that starts there. What is otherwise only on this console is in an
+`n64.toml` beside it, which may say `walker`, the actor who walks when one goes
+to a map with nobody in the party, and `[words]`, what a text says in another
+way here: the name of a button.
+
+**The cartridge has 64 MB.** The pictures go in it compressed, without losing
+anything, and of the SoundFont the instruments the songs play. The recorded
+songs, and a movie's sound, take what is left: in ADPCM, as many samples a
+second as fit, up to the 32,000 that are heard. If they do not fit at 22,050
+the movies are left out, and then the longest songs; `pack.sh` says so.
 
 `build.sh <project> <name> "<defines>"` builds others beside it: `-DLOG`,
 with a log; `-DCHECK`, with libdragon's validator; `-DHOG=<bytes>`, with less

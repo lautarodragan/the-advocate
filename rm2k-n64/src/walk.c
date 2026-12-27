@@ -12,6 +12,13 @@ static int chip_of(int id) {                         /* a lower tile's place in 
 }
 static int id_at(int layer, int x, int y) { if (!kinds) return 10000; return kinds[((const uint16_t *)AT(map, map->cells))[(layer * map->h + y) * map->w + x]].id; }
 bool tile_above(int kind) { int id = kinds[kind].id; return ((id >= 10000 ? chipset->upper[id - 10000] : chipset->lower[chip_of(id)]) & 0x10) != 0; }
+/* A tile of the map's drawing for another, wherever it is; until one leaves the map. */
+extern int n_kinds;
+void tile_swap(bool upper, int was, int now) {
+    int from = -1, to = -1, base = upper ? 10000 : 5000; for (int k = 0; k < n_kinds; k++) { if (kinds[k].id == base + was) from = k; if (kinds[k].id == base + now) to = k; }
+    if (from < 0) return; if (to < 0) { missing("tile", base + now); return; }
+    uint16_t *c = (uint16_t *)AT(map, map->cells) + upper * map->w * map->h; for (int i = 0; i < map->w * map->h; i++) if (c[i] == from) c[i] = to;
+}
 int terrain_at(int x, int y) { return x < 0 || y < 0 || x >= map->w || y >= map->h ? 1 : chipset->terrain[chip_of(id_at(0, x, y))]; }
 /* How many of a character's thirty-two rows the ground hides by half. */
 int bush_at(int x, int y) { int d = TERRAIN(terrain_at(x, y))->bush; return d == 1 ? 10 : d == 2 ? 16 : d >= 3 ? 32 : 0; }
@@ -113,8 +120,8 @@ static void follow(chara_t *c, const uint32_t *r, int n, int *at, bool repeat, b
             case 32: case 33: switches[a % 5001] = k == 32; must_refresh = true; break;
             case 34: c->sheet = (int16_t)(a >> 8); c->index = a & 255; c->tile = -1; break;
             case 35: noise_play((int16_t)a); break;
-            case 36: c->through = true; break;
-            case 37: c->through = false; break;
+            case 36: c->through = c->passes = true; break;
+            case 37: c->through = c->passes = false; break;
             case 38: c->still = true; break;
             case 39: c->still = false; break;
             case 40: c->transparency = MIN(c->transparency + 1, 7); break;

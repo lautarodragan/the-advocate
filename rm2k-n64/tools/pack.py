@@ -5,7 +5,7 @@ event commands go with RM2k's own numbers and parameters."""
 import sys,os,re,json,struct,subprocess,collections,hashlib,tomllib
 import numpy as np
 from PIL import Image
-ROOT,OUT,WORK=[a.rstrip('/')+'/' for a in sys.argv[1:4]]; D=ROOT+'data/'; PROJECT=tomllib.load(open(ROOT+'advocate.toml','rb')); MORE=[a.rstrip('/')+'/' for a in sys.argv[4:]]
+ROOT,OUT,WORK=[a.rstrip('/')+'/' for a in sys.argv[1:4]]; D=ROOT+'data/'; PROJECT=tomllib.load(open(ROOT+'advocate.toml','rb')); N64=tomllib.load(open(ROOT+'n64.toml','rb')) if os.path.exists(ROOT+'n64.toml') else {}; MORE=[a.rstrip('/')+'/' for a in sys.argv[4:]]
 HERE=os.path.dirname(os.path.abspath(__file__)); REPO=HERE+'/../../'; os.makedirs(OUT,exist_ok=True); os.makedirs(WORK,exist_ok=True)
 J=lambda f: json.load(open(D+f))
 # RM2k's numbers, by the names Ditto gives them: from its schema, not from memory.
@@ -93,7 +93,13 @@ def inline_route(p):
         out.append(k<<24|a&0xffffff)
     return [v-2**32 if v>=2**31 else v for v in out]
 backdrops=Images('Backdrop','back')                    # a fight that an event starts may name its own
-EXTRA={10710:backdrops,11110:pictures,11550:sounds,11510:songs,10130:faces,11720:panos,10680:systems,10660:songs,10670:sounds}
+MOVIES={}
+def movie(name): return MOVIES.setdefault(name.lower(),len(MOVIES)) if name else -1
+WORDS=N64.get('words',{})                             # what a text says otherwise here: the name of a button
+def said_here(t):
+    for was,now in WORDS.items(): t=t.replace(was,now)
+    return t
+EXTRA={11560:movie,10640:faces,10710:backdrops,11110:pictures,11550:sounds,11510:songs,10130:faces,11720:panos,10680:systems,10660:songs,10670:sounds}
 class Blob:
     """A file: a header, and after it what the header points to."""
     def __init__(s): s.b=bytearray(); s.strings={}
@@ -111,7 +117,7 @@ class Blob:
             if code==11330: p=p[:4]+inline_route(p[4:])
             if code in EXTRA: p=p+[EXTRA[code](c['string'])]
             if code==10630: p=(p+[0]*4)[:4]+[chars(c['string'])]
-            rows+=struct.pack('>HBBII',code,min(c['indent'],255),len(p),s.add(struct.pack('>%di'%len(p),*p)) if p else 0,s.text(c['string']) if c['string'] else 0)
+            rows+=struct.pack('>HBBII',code,min(c['indent'],255),len(p),s.add(struct.pack('>%di'%len(p),*p)) if p else 0,s.text(said_here(c['string'])) if c['string'] else 0)
         return s.add(rows+struct.pack('>HBBII',0,0,0,0,0)),len(cmds)
     def route(s,r):
         rows=b''
@@ -134,10 +140,15 @@ for f in sorted(os.listdir(D+'maps')):
     if f.endswith('.json'): maps[int(f[3:7])]=(J('maps/'+f),tiles_of(D+'maps/'+f[:-5]+'.tiles'))
 # The tiles each ChipSet's drawing is asked for, and their drawings.
 used=collections.defaultdict(set)
+def swapped(events):
+    """The tiles a TileSubstitution puts where another was: no map may have them as it comes."""
+    return {(10000 if c['parameters'][0] else 5000)+c['parameters'][2] for c in events if c['code'] in('TileSubstitution',11750)}
+anywhere=swapped(c for x in J('db/commonevents.json') for c in x['event_commands'])
 for m,t in maps.values():
-    s=byid[m['chipset_id']]['chipset_name'].lower(); used[s]|=set(t)
+    s=byid[m['chipset_id']]['chipset_name'].lower(); used[s]|=set(t)|anywhere
     for e in m['events']:
         for p in e['pages']:
+            used[s]|=swapped(p['event_commands'])
             if not p['character_name']: used[s].add(10000+p['character_index'])
 sheets=sorted(used); path={s:image_path('ChipSet',s) for s in sheets}; jobs=''
 for k,s in enumerate(sheets):
@@ -211,8 +222,8 @@ co=b.add(rows); act=J('db/actors.json'); ab={a['id']:a for a in act}; rows=b''
 for i in range(max(ab)+1):
     a=ab.get(i); rows+=struct.pack('>hBBHHI',chars(a['character_name']) if a else -1,a['character_index'] if a else 0,a['transparent'] if a else 0,a['initial_level'] if a else 1,0,b.text(a['name'] if a else ''))
 ao=b.add(rows); st=tree['start']; sy=J('db/system.json'); party=(sy['party']+[0]*4)[:4]
-# Where a [Debug] game starts, and who walks when nobody would be seen: the first with a CharSet, or WALKER.
-de=PROJECT.get('maps',{}).get('debug_start') or {}; walker=int(os.environ.get('WALKER') or next((i for i in sorted(ab) if ab[i]['character_name']),1))
+# Where a [Debug] game starts, and who walks when nobody would be seen: the first with a CharSet, or n64.toml's `walker`.
+de=PROJECT.get('maps',{}).get('debug_start') or {}; walker=int(N64.get('walker') or next((i for i in sorted(ab) if ab[i]['character_name']),1))
 b.b[:64]=struct.pack('>4sHHHHIIHH4H4H',b'GAM1',st['party_map_id'],st['party_x'],st['party_y'],max(by or [0]),co,ao,max(ab)+1,0,*party,de.get('map',0),de.get('x',0),de.get('y',0),walker).ljust(64,b'\0')
 open(OUT+'game.bin','wb').write(b.b)
 # The database: a table per kind, by RM2k's numbers, row 0 unused.
@@ -248,11 +259,13 @@ def raw_sound(p):
     w=WORK+'snd/%s.raw'%hashlib.sha1((p+str(os.path.getmtime(p))).encode()).hexdigest()[:16]
     if not os.path.exists(w): subprocess.run(['ffmpeg','-v','error','-y','-i',p,'-ac','1','-ar','22050','-c:a','pcm_s16be','-f','s16be',w+'.part'],check=True); os.rename(w+'.part',w)
     return open(w,'rb').read()
+RECORDED=[]                                         # what fit_recordings.py makes once the rest's size is known: the file, the name it goes by, whether it is a movie's
 os.makedirs(WORK+'snd',exist_ok=True); head=b''; body=bytearray()
 for p in sounds.path: r=raw_sound(p); head+=struct.pack('>II',len(body),len(r)//2); body+=r+bytes(-len(r)%8+64)
 open(OUT+'sounds.bin','wb').write(head or bytes(8)); open(OUT+'sounds.raw','wb').write(body)
 for i,p in enumerate(songs.path):
-    if not p.lower().endswith(('.mid','.midi')): open(OUT+'song%03d.raw'%i,'wb').write(raw_sound(p))
-json.dump({'songs':songs.path,'sounds':sounds.path},open(WORK+'files.json','w'))
+    if not p.lower().endswith(('.mid','.midi')): RECORDED.append((p,'song%03d'%i,False))
+exec(open(HERE+'/pack_movie.py').read())
+json.dump({'songs':songs.path,'sounds':sounds.path,'recorded':RECORDED},open(WORK+'files.json','w'))
 print(len(maps),'maps, %.1f MB;'%(total/1e6),len(sheets),'ChipSets',sum(v>=0 for v in chars.at.values()),'CharSets',sum(v>=0 for v in panos.at.values()),'panoramas; %.1f MB in all'%(sum(os.path.getsize(OUT+f) for f in os.listdir(OUT))/1e6))
 for k,v in said.most_common(20): print(' ',v,'x',k)

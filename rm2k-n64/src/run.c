@@ -90,7 +90,7 @@ void run(interp_t *in) {
 #define ASK(i) ((i) < n_ && p[i])
             bool one = n_ >= 10, down = one ? ASK(6) : ASK(2), left = one ? ASK(7) : ASK(2), right = one ? ASK(8) : ASK(2), up = one ? ASK(9) : ASK(2), lean = !p[1];
             if (down && (j.d_down || (lean && pad.stick_y < -40))) k = 1; if (left && (j.d_left || (lean && pad.stick_x < -40))) k = 2; if (right && (j.d_right || (lean && pad.stick_x > 40))) k = 3; if (up && (j.d_up || (lean && pad.stick_y > 40))) k = 4;
-            if (ASK(3) && j.a) k = 5; if (ASK(4) && j.b) k = 6; if (one && ASK(5) && j.c_down) k = 7;
+            if (ASK(3) && j.a) k = 5; if (ASK(4) && j.b) k = 6; if (one && ASK(5) && j.c_right) k = 7;
             V(in->key_var) = k; must_refresh = true; if (!k && p[1]) return; in->key_wait = false; if (p[1]) pressed = (joypad_buttons_t){0};
         }
         /* What the last command changed is looked at now: a parallel page that
@@ -153,7 +153,7 @@ void run(interp_t *in) {
         case 10610: snprintf(men[P(0) & 63].name, 14, "%s", text_of(f, c)); break;
         case 10620: snprintf(men[P(0) & 63].title, 14, "%s", text_of(f, c)); break;
         case 10630: { man_t *m = &men[P(0) & 63]; m->sheet = P(4); m->sheet_index = P(1); m->faint = P(2); hero_look(); break; }
-        case 10640: { man_t *m = &men[P(0) & 63]; m->face_index = P(1); break; }
+        case 10640: { man_t *m = &men[P(0) & 63]; m->face = P(c->n - 1); m->face_index = P(1); break; }
         case 10710: { int t = P(0) ? V(P(1)) : P(1), r = battle(t, P(2) == 1 ? P(c->n - 1) : -1, P(3), P(5)); bool other = back_to_title; if (other) return;
             if (r == LOST && !P(4)) { menu_over(); return; } fight_back();
             if (r == FLED && P(3) == 1) { in->on = false; return; }
@@ -203,6 +203,8 @@ void run(interp_t *in) {
         case 10670: case 11840: break;
         case 11740: { extern int fight_steps; fight_steps = MAX(0, P(0)); break; }
         case 11720: { extern void screen_pano(int n, const int32_t *p); screen_pano(P(c->n - 1), p); break; }
+        case 11560: { extern void movie_play(int n, int x, int y, int w, int h); movie_play(P(c->n - 1), P(0) ? V(P(1)) : P(1), P(0) ? V(P(2)) : P(2), P(3), P(4)); break; }
+        case 11750: { extern void tile_swap(bool upper, int was, int now); tile_swap(P(0), P(1), P(2)); break; }
         case 11310: hero.hidden = !P(0); break;
         case 11330: { chara_t *e = who(P(0), f->event); if (e) route_force(e, c, p); break; }
         case 11340: in->wait_routes = true; break;

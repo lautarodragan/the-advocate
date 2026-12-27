@@ -5,7 +5,7 @@
 #include <math.h>
 #define SHEETS 256
 typedef struct { image_t *img; surface_t surf; uint16_t *tlut[3]; int tinted, turn, used; } tex_t;
-static tex_t chip, pano, sheet[SHEETS]; const kind_t *kinds; static int n_kinds, chip_n = -1, pano_n = -1, loads;
+static tex_t chip, pano, sheet[SHEETS]; const kind_t *kinds; int n_kinds; static int chip_n = -1, pano_n = -1, loads;
 tone_t tone = {100, 100, 100, 100, 100, 100, 100, 100, 0}; double flash; int flash_rgb[3], flash_time;
 int pan_x, pan_y, pan_to_x, pan_to_y, pan_speed; bool pan_locked, numbers; static int lock_x, lock_y; int fade, fade_to; int shake_power, shake_speed, shake_time, shake_x;
 static struct { bool loop_x, loop_y, auto_x, auto_y; int sx, sy; } sky; static int pano_x, pano_y, drawn_tiles, drawn_charas;
@@ -52,7 +52,8 @@ void screen_map(void) {
     for (int k = 0; k < n_kinds && k < 1024; k++) { look_t *l = &looks[k]; int id = kinds[k].id; for (int i = 0; i < 4; i++) l->draw[i] = kinds[k].draw[i]; l->above = tile_above(k); l->water = id < 3000; l->blank = id == 10000; }
     pano_x = pano_y = 0;
 }
-void screen_pano(int n, const int32_t *p) { if (n < 0) return; if (n != pano_n) { rspq_wait(); if (pano.img) close_tex(&pano); pano_n = n; open_tex(&pano, "pano%03d.img", n); } sky.loop_x = p[0]; sky.loop_y = p[1]; sky.auto_x = p[2]; sky.sx = p[3]; sky.auto_y = p[4]; sky.sy = p[5]; pano_x = pano_y = 0; }
+void screen_pano(int n, const int32_t *p) { if (n < 0) { rspq_wait(); if (pano.img) close_tex(&pano); pano_n = -1; return; }   /* one with no name is none */
+    if (n != pano_n) { rspq_wait(); if (pano.img) close_tex(&pano); pano_n = n; open_tex(&pano, "pano%03d.img", n); } sky.loop_x = p[0]; sky.loop_y = p[1]; sky.auto_x = p[2]; sky.sx = p[3]; sky.auto_y = p[4]; sky.sy = p[5]; pano_x = pano_y = 0; }
 static double towards(double a, double b, int left) { return left > 0 ? a + (b - a) / left : b; }
 void screen_update(void) {
     if (tone.time > 0) { tone.r = towards(tone.r, tone.to_r, tone.time); tone.g = towards(tone.g, tone.to_g, tone.time); tone.b = towards(tone.b, tone.to_b, tone.time); tone.s = towards(tone.s, tone.to_s, tone.time); tone.time--; }

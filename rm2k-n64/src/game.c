@@ -23,7 +23,7 @@ static void show_page(chara_t *c, const page_t *p, bool first) {
     if (!p) { c->sheet = -1; c->tile = -1; c->layer = SAME; c->through = true; c->forced = false; return; }
     c->sheet = p->look == 1 ? p->sheet : -1; c->index = p->index; c->tile = p->look == 2 ? p->index : -1;
     c->layer = p->layer; c->speed = p->speed; c->freq = c->page_freq = p->freq; c->anim = p->anim; c->no_overlap = p->no_overlap;
-    c->transparency = p->translucent ? 3 : 0; c->through = false;
+    c->transparency = p->translucent ? 3 : 0; c->through = c->passes;
     /* It turns only if the page says another way or another step than the one
      * before; one whose looks are fixed always faces its page's way. */
     if (first || (!c->left && (!was || was->dir != p->dir || was->pattern != p->pattern))) c->dir = c->face = p->dir;
@@ -67,6 +67,8 @@ void map_load(int id, int x, int y, int dir) {
          * file stays until it ends. */
         bool wanted = false; if (scene.on) for (int i = 0; i <= scene.depth; i++) wanted |= scene.stack[i].base == held; if (held && hero.forced) { const char *r = (const char *)hero.route; wanted |= r >= (char *)held && r < (char *)held + malloc_usable_size(held); }   /* and so does the hero, if they were on their way */
         if (wanted) { if (n_carried < 32) carried[n_carried++] = held; } else free(held);
+        /* On another map "this event" is nobody: what a scene does to itself after a teleport is not done to whoever has its number here. */
+        for (int i = 0; i <= scene.depth; i++) scene.stack[i].event = 0;
         HEAP("map loaded"); held = next;
         anim_stop(); free(held_events); free(held_runs);   /* an animation is over somebody of the map that goes */
         map = held; chipset = (const chipset_t *)(chipsets + 4) + map->chipset; n_events = map->n_events;
@@ -152,4 +154,7 @@ void map_update(void) {
         if (back_to_title) break;
     }
     fresh = false;
+#ifdef PLAY
+    extern volatile int play_auto; int on_ = 0; for (int i = 0; i < n_events; i++) on_ |= events[i].page && events[i].page->trigger == 3 && events[i].page->n_cmds; play_auto = on_;
+#endif
 }

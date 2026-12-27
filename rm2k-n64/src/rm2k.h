@@ -34,7 +34,8 @@ typedef struct {
     int id;                                          /* 0 is the hero */
     const event_t *ev; const page_t *page;
     int x, y, from_x, from_y, left, dir, face, layer, sheet, index, tile, pattern, count, stop, max_stop, speed, freq, transparency;
-    bool through, locked, still, erased, jumping, no_overlap, hidden, starting, by_key, busy;
+    bool through, locked, still, erased, jumping, no_overlap, hidden, starting, by_key, busy, passes;   /* the last: a route let it through everything, which outlives its page */
+   
     int anim; double flash; int flash_time, flash_rgb[3];
     const uint32_t *route; int n_route, at; bool repeat, skippable, forced; /* a MoveEvent's */
     int own_at, page_freq, page_dir;                 /* the page's own route; what to go back to */

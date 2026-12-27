@@ -10,7 +10,7 @@ float song_step = 10;                                 /* and how many millisecon
 const system_t *sys; noise_t sys_music[8]; void sys_music_reset(void) { memcpy(sys_music, sys->music, sizeof sys_music); } static const uint32_t (*snd)[2]; static uint32_t rom; static int n_snd; static waveform_t wave[VOICES][2]; static uint8_t turn_of[VOICES]; static uint32_t since[VOICES], turn; static int on[VOICES] = {-1, -1, -1, -1, -1, -1, -1, -1}; extern int song_give(void);
 bool noise_on(int c) { for (int i = 0; i < VOICES; i++) if (on[i] == c) { if (mixer_ch_playing(c)) return true; on[i] = -1; } return false; }
 static void hush(int i) { if (on[i] >= 0) { if (noise_on(on[i])) mixer_ch_stop(on[i]); on[i] = -1; } }
-void song_room(void) { for (int i = 0; i < VOICES; i++) if (on[i] == 0) hush(i); }   /* the first channel, for a recording */
+void song_room(void) { for (int i = 0; i < VOICES; i++) if (on[i] == 0 || on[i] == 1) hush(i); }   /* the first two channels, for a recording */
 /* 16-bit samples from the cartridge at `ctx` into the mixer's own memory. */
 void read_rom(void *ctx, samplebuffer_t *sb, int pos, int n, bool seek) { uint8_t *to = samplebuffer_append(sb, n); dma_read(to, (uint32_t)ctx + pos * 2, n * 2); }
 void sound_init(void) {

@@ -4,21 +4,23 @@
  * are looked at a hundred times a second. */
 #include "rm2k.h"
 #include <math.h>
-#define VOICES 32                                    /* all of them, but those a noise has; a recording takes the first */
+#define RECORDED 72000.f                             /* the fastest a recording is played: half again */
+#define VOICES 32                                    /* all of them, but those a noise has; a recording takes the first two */
 typedef struct { uint8_t lo, hi, vlo, vhi; uint16_t sample; int16_t root, atten; uint8_t excl, until; uint16_t pan; int16_t scale; uint16_t attack, hold, decay, sustain, release, pad; } zone_t;
 typedef struct { uint32_t at, len, loop, rate; } sample_t;
 typedef struct { uint32_t t; uint8_t what, a, b, pad; } note_t;
 static const uint8_t *bank; static const uint16_t (*progs)[2]; static const zone_t *zones; static const sample_t *samples; static uint32_t rom;
 static struct { uint8_t prog, vol, expr, pan, range, rpn, rpn_hi; bool pedal; int bend; } ch[16];
 static struct { const zone_t *z; int c, key; float vel, freq, level, cb, from; int stage, ms; bool held; waveform_t w[2]; int turn; } v[VOICES];
-static struct { uint32_t *file; const note_t *ev; int n, count, at, back; float ms, tempo, vol, fade, to; bool on, rec, looped; int side; } s, kept; static waveform_t rec[2]; static int rec_turn; static bool rec_open; static char rec_name[24]; static float loud[1441], bow[1001];
+static struct { uint32_t *file; const note_t *ev; int n, count, at, back; float ms, tempo, vol, fade, to; bool on, rec, looped; int side; } s, kept; static waveform_t rec; static bool rec_open; static char rec_name[24];   /* a recording: record.c, on the first two channels */
+bool record_open(waveform_t *w, const char *name, bool loops); static float loud[1441], bow[1001];
 
 extern bool noise_on(int i);
 extern void read_rom(void *ctx, samplebuffer_t *sb, int pos, int n, bool seek);
 void song_init(void) {
     int size; bank = load("bank.bin", 0, &size); const uint32_t *h = (const uint32_t *)bank; progs = (const void *)(bank + h[0]); zones = (const void *)(bank + h[1]); samples = (const void *)(bank + h[2]); rom = dfs_rom_addr("samples.raw") & 0x1fffffff;
     for (int i = 0; i <= 1440; i++) loud[i] = powf(10, -i / 200.f); for (int i = 0; i <= 1000; i++) bow[i] = sinf(i * (float)M_PI / 2000);
-    for (int i = 0; i < VOICES; i++) mixer_ch_set_limits(i, 16, 48000, 0);
+    for (int i = 0; i < VOICES; i++) mixer_ch_set_limits(i, 16, i < 2 ? RECORDED : 48000, 0);
 }
 static void quiet(void) { for (int i = 0; i < VOICES; i++) if (v[i].z) { mixer_ch_stop(i); v[i].z = NULL; } }
 static void reset(void) { for (int i = 0; i < 16; i++) { ch[i].prog = 0; ch[i].vol = 100; ch[i].expr = 127; ch[i].pan = 64; ch[i].range = 2; ch[i].rpn = ch[i].rpn_hi = 127; ch[i].pedal = false; ch[i].bend = 0; } }
@@ -35,7 +37,7 @@ int stolen, most_voices;
 static float missed(int i) { if (!v[i].z) return -1; float l = (v[i].stage == 0 ? 1 : v[i].level) * v[i].vel * ch[v[i].c].vol * ch[v[i].c].expr / 16129.f; return (v[i].stage == 4 ? l * .1f : l) * (v[i].c == 9 ? 2 : 1); }
 /* A channel for a noise: a free one, or the song's least missed. -1 with a recording and nothing else. */
 int song_give(void) {
-    int best = -1; float low = 1e9; for (int i = VOICES - 1; i >= 0; i--) { if (noise_on(i) || (rec_open && i == 0)) continue; float w = missed(i); if (w < low) { low = w; best = i; } }
+    int best = -1; float low = 1e9; for (int i = VOICES - 1; i >= 0; i--) { if (noise_on(i) || (rec_open && i < 2)) continue; float w = missed(i); if (w < low) { low = w; best = i; } }
     if (best >= 0) { mixer_ch_stop(best); v[best].z = NULL; } return best;
 }
 static void note_on(int c, int key, int vel) {
@@ -84,15 +86,20 @@ static bool open_song(int n) {
     int size; stop(); if (s.file && s.file != kept.file) free(s.file); s.file = NULL; s.n = n; if (n < 0) return false;
     s.file = load("song%03d.bin", n, &size);
     if (!s.file) {                                   /* a recording, over and over */
-        snprintf(rec_name, sizeof rec_name, "song%03d.raw", n); uint32_t at = dfs_rom_addr(rec_name); int len = dfs_rom_size(rec_name) / 2; if (!at || len <= 0) return false; len &= ~7;
-        waveform_t *w = &rec[rec_turn ^= 1]; *w = (waveform_t){.name = "song", .bits = 16, .channels = 1, .frequency = 22050, .len = len, .loop_len = len, .read = read_rom, .ctx = (void *)(at & 0x1fffffff)}; song_room(); mixer_ch_set_vol(0, 0, 0); mixer_ch_play(0, w); rec_open = s.rec = s.on = true; return true; }
+snprintf(rec_name, sizeof rec_name, "song%03d.rec", n); song_room(); if (!record_open(&rec, rec_name, true)) return false;
+        mixer_ch_set_vol(0, 0, 0); mixer_ch_play(0, &rec); rec_open = s.rec = s.on = true; return true; }
     s.looped = false; s.count = s.file[0]; s.back = s.file[1]; s.ev = (const note_t *)(s.file + 4); s.at = 0; s.ms = 0; s.on = s.count > 0; reset(); return true;
 }
 void song_play(int n, int volume, int tempo, int fadein) {
     float vol = volume / 100.f; s.side = 50;
     if (n < 0) { stop(); s.n = -1; return; }
     if (n != s.n || !s.on) if (!open_song(n)) return;
-    s.tempo = tempo / 100.f; s.to = vol; if (fadein > 0) { s.vol = 0; s.fade = vol / fadein; } else { s.vol = vol; s.fade = 0; }
+    s.tempo = tempo / 100.f; s.to = vol; if (s.rec) mixer_ch_set_freq(0, MIN(RECORDED, rec.frequency * s.tempo)); if (fadein > 0) { s.vol = 0; s.fade = vol / fadein; } else { s.vol = vol; s.fade = 0; }
+}
+/* A movie's sound, once, in the place of the song; and with none, the song again. */
+void song_film(const char *name) {
+    static int was; static float vol, tempo; static bool on; if (name) { was = s.n; vol = s.to; tempo = s.tempo; on = s.on; stop(); s.n = -1; song_room(); if (!record_open(&rec, name, false)) return; mixer_ch_set_vol(0, .5f, .5f); mixer_ch_play(0, &rec); rec_open = true; return; }
+    stop(); s.n = -1; if (on) song_play(was, vol * 100, tempo * 100, 0);
 }
 void song_fade(int ms) { s.to = 0; s.fade = -s.vol / MAX(1, ms); }
 void song_keep(void) { if (kept.file && kept.file != s.file) free(kept.file); kept = s; }

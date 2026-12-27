@@ -106,6 +106,12 @@ static int choose(const char *title, const char *const *what, int n, int x, int 
     int at = 0; dirty = true;
     while (true) { if (turn()) { ui_begin(); if (title) { int tw = ui_width(title) + 16; ui_window((SW - tw) / 2, 72, tw, 32); ui_text((SW - tw) / 2 + 8, 82, 0, title); } ui_window(x, y, w, 16 * n + 16); for (int i = 0; i < n; i++) { if (i == at) ui_cursor(x + 4, y + 8 + 16 * i, w - 8, 16, beat); ui_text(x + 8, y + 10 + 16 * i, 0, what[i]); } } at = step(at, n, 1); if (pressed.b) { se(SE_BACK); return -1; } if (pressed.a) { se(SE_OK); return at; } }
 }
+#ifdef PLAY
+extern volatile int play_screen, play_at;
+#define SCREEN(n) (play_screen = (n))
+#else
+#define SCREEN(n) ((void)0)
+#endif
 static int slots(const char *title, bool load_) {
     int at = 0; slot_t s[3]; for (int i = 0; i < 3; i++) s[i] = save_look(i); dirty = true;
     while (true) {
@@ -113,7 +119,7 @@ static int slots(const char *title, bool load_) {
         at = step(at, 3, 1); if (pressed.b) { se(SE_BACK); return -1; } if (pressed.a) { if (load_ && !s[at].there) { se(SE_NO); continue; } se(SE_OK); return at; }
     }
 }
-bool menu_save(void) { int k = slots(word(T_SAVE_GAME_MESSAGE), false); return k >= 0 && save_write(k); }
+bool menu_save(void) { SCREEN(2); int k = slots(word(T_SAVE_GAME_MESSAGE), false); SCREEN(0); return k >= 0 && save_write(k); }
 bool menu_load(void) { int k = slots(word(T_LOAD_GAME_MESSAGE), true); return k >= 0 && save_read(k); }
 extern bool back_to_title, may_save;
 static bool can_save(void) { return may_save && PLACE(map->id)->save; }   /* an event may forbid it, and a map */
@@ -204,20 +210,24 @@ bool menu_title(void) {                              /* true: a saved game goes 
     ui_begin(); if (!on) song_fade(800); wait_frames(20, draw);   /* a loaded game has its own song on by now */ rspq_wait(); free(t); pressed = (joypad_buttons_t){0}; return on;
 }
 void menu_over(void) {
+    SCREEN(3);
     int size; image_t *t = db->over >= 0 ? load("over%03d.img", db->over, &size) : NULL; static image_t *shown; shown = t; song_play(sys_music[7].n, sys_music[7].volume, sys_music[7].tempo, 0); ui_begin();
     void draw(void) { rdpq_clear(RGBA32(0, 0, 0, 255)); if (shown) { rdpq_set_mode_copy(false); rdpq_mode_tlut(TLUT_RGBA16); rdpq_tex_upload_tlut(tint_pal(shown, 100, 100, 100, 100, false), 0, 256); surface_t s = surface_make(shown->pix, FMT_CI8, shown->w, shown->h, shown->stride); rdpq_tex_blit(&s, 0, 0, NULL); } }
     do present(draw); while (!pressed.a && !pressed.b && !pressed.start); rspq_wait(); free(t); back_to_title = true;
 }
 void menu_name(int id, bool letters) {
-    static const char *const set = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,-!? <>"; man_t *m = &men[id & 63]; char name[14]; snprintf(name, 13, "%s", letters ? m->name : ""); int at = 0, n = strlen(set); dirty = true;
+    static const char *const set = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,-!? <>"; man_t *m = &men[id & 63]; char name[14]; snprintf(name, 13, "%s", letters ? m->name : ""); int at = 0, n = strlen(set); dirty = true; SCREEN(1);
     while (true) {
         if (turn()) { ui_begin(); ui_window(32, 8, 64, 64); ui_face(m->face, m->face_index, 40, 16); ui_window(96, 40, 192, 32); text(104, 50, 0, "%s_", name); ui_window(32, 72, 256, 160); for (int i = 0; i < n; i++) { int x = 48 + i % 10 * 22, y = 84 + i / 10 * 18; if (i == at) ui_cursor(x - 4, y - 2, 16, 16, beat); ui_letter(x, y, 0, set[i]); } }
         at = step(at, n, 10); int l = strlen(name);
+#ifdef PLAY
+        play_at = at;
+#endif
         if (pressed.b || (pressed.a && set[at] == '<')) { if (l) { name[l - 1] = 0; se(SE_BACK); dirty = true; } }
         else if (pressed.start || (pressed.a && set[at] == '>')) { if (l) { se(SE_OK); snprintf(m->name, 14, "%s", name); break; } se(SE_NO); }
         else if (pressed.a && l < 12) { name[l] = set[at]; name[l + 1] = 0; se(SE_OK); dirty = true; }
     }
-    ui_begin(); pressed = (joypad_buttons_t){0};
+    SCREEN(0); ui_begin(); pressed = (joypad_buttons_t){0};
 }
 
 /* --- for looking for what is wrong --- Start opens it, wherever the game is,

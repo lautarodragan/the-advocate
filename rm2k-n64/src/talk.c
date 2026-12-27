@@ -3,7 +3,7 @@
 bool talking; int chosen = -1; int face_sheet = -1, face_index; bool face_right; int box_place = 2; bool box_clear, box_fixed;
 static char text[512]; static int len, at, lines, choices, cancel, pick, wait, speed, x, y, color, counter, top, blink, held_at; static bool fast, kill, waiting, ended; static int digits, num, num_at, num_var; static void again(void); extern bool nav_up, nav_down, nav_left, nav_right;
 int icon_of(int dollar, int c), ui_icon(int x, int y, int color, int k);
-static void line_x(void) { x = face_sheet >= 0 && !face_right ? 72 : 8; }
+static void line_x(void) { x = face_sheet >= 0 && !face_right ? 80 : 8; }                 /* past a face and its sixteen pixels */
 static int number(int *i) { int v = 0; if (text[*i] != '[') return -1; ++*i; bool var = false; while (*i < len && text[*i] != ']') { char c = text[(*i)++]; if (c == '\\') { var = true; ++*i; } else if (c >= '0' && c <= '9') v = v * 10 + c - '0'; } ++*i; return var ? vars[v % 5001] : v; }
 bool talk_gold; int talk_poor;                        /* for an inn: the money in a window of its own, and the choices that cannot be taken, a bit each */
 static void box(void) {
@@ -11,6 +11,9 @@ static void box(void) {
     ui_top = top; ui_bottom = top + 80; if (!box_clear) ui_window(0, top, SW, 80); if (talk_gold) { ui_top = 0; ui_bottom = SH; }
 }
 void talk_start(const char *const *l, int n, int picks, int back) {
+#ifdef PLAY
+    extern volatile int play_talks; play_talks++;
+#endif
     len = 0; digits = 0; lines = n; choices = picks; cancel = back;
     for (int i = 0; i < n; i++) {
         if (i >= n - picks) { text[len++] = ' '; text[len++] = ' '; }
@@ -36,7 +39,7 @@ void talk_start(const char *const *l, int n, int picks, int back) {
 }
 /* Digits to put in, each its own: up and down change it, left and right go to another. */
 
-static void number_draw(void) { int Y = top + 8 + 16 * (lines - 1), ten = 1; for (int i = 1; i < digits; i++) ten *= 10; for (int i = 0; i < digits; i++, ten /= 10) { if (i == num_at) ui_cursor(8 + 8 + i * 12, Y, 14, 16, blink); char d[2] = {'0' + num / MAX(1, ten) % 10, 0}; ui_text(20 + i * 12, Y + 2, 0, d); } }
+static void number_draw(void) { line_x(); int Y = top + 8 + 16 * (lines - 1), ten = 1; for (int i = 1; i < digits; i++) ten *= 10; for (int i = 0; i < digits; i++, ten /= 10) { if (i == num_at) ui_cursor(x + 8 + i * 12, Y, 14, 16, blink); char d[2] = {'0' + num / MAX(1, ten) % 10, 0}; ui_text(x + 12 + i * 12, Y + 2, 0, d); } }
 void talk_number(const char *const *l, int n, int many, int var) { static const char *empty[4]; for (int i = 0; i < n; i++) empty[i] = l[i]; empty[n] = ""; talk_start(empty, n + 1, 0, 0); digits = MAX(1, MIN(7, many)); num = num_at = 0; num_var = var; }
 static void number_ask(void) {
     int was = num, at_ = num_at, ten = 1; for (int i = num_at + 1; i < digits; i++) ten *= 10; int d = num / ten % 10;
@@ -46,7 +49,7 @@ static void number_ask(void) {
 }
 static void again(void) {                            /* the choice, painted with its cursor */
     int upto = at; box(); if (face_sheet >= 0) ui_face(face_sheet, face_index, face_right ? 256 : 16, top + 16);
-    line_x(); if (digits) number_draw(); else ui_cursor(x - 4 + 4, top + 8 + 16 * (lines - choices + pick), SW - x - 8, 16, blink); y = 0; int c = 0;
+    line_x(); if (digits) number_draw(); else ui_cursor(x - 4 + 4, top + 8 + 16 * (lines - choices + pick), SW - x - 8 - (face_sheet >= 0 && face_right ? 72 : 0), 16, blink); y = 0; int c = 0;
     for (int i = 0; i < upto; i++) { if (y >= lines - choices && talk_poor >> (y - lines + choices) & 1) c = 3; if (text[i] == '\n') { y++; c = y >= lines - choices ? 0 : c; line_x(); continue; } if (text[i] == '\\') { char k = text[++i] | 32; if (k == 'c' || k == 's') { i++; int v = number(&i); i--; if (k == 'c') c = v < 0 || v > 19 ? 0 : v; } continue; } int ic = icon_of(text[i], i + 1 < upto ? text[i + 1] : 0); if (ic >= 0) { i++; x += ui_icon(x, top + 10 + 16 * y, c, ic); continue; } x += ui_letter(x, top + 10 + 16 * y, c, (uint8_t)text[i]); }
 }
 static void write_on(void) {
