@@ -431,6 +431,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "rm2k-n64-tiles"
+version = "0.1.0"
+dependencies = [
+ "rm2k-render",
+]
+
+[[package]]
 name = "rm2k-project"
 version = "0.1.0"
 dependencies = [

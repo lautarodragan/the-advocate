@@ -3,8 +3,9 @@
 The workspace keeps each project in the directory of its layer: `snes/`
 knows the console's formats and nothing of RPG Maker, `rm2k/` knows RPG
 Maker and nothing of the console, and `rm2k-snes/` is what joins the two.
-So `rm2k-snes/` may depend on anything, and the other two only on
-themselves. Nothing but this test stops a `path` dependency from going the
+`rm2k-n64/` joins RPG Maker to another console, with an engine of its own.
+So `rm2k-snes/` may depend on anything but it, it only on `rm2k/`, and
+`snes/` and `rm2k/` only on themselves. Nothing but this test stops a `path` dependency from going the
 other way —cargo compiles it happily—, and once one does, the layer it
 reaches into cannot be taken anywhere without the other.
 
@@ -29,6 +30,7 @@ BELOW = {
     "snes": set(),
     "rm2k": set(),
     "rm2k-snes": {"snes", "rm2k"},
+    "rm2k-n64": {"rm2k"},
 }
 
 
@@ -49,7 +51,7 @@ def test_every_project_is_in_a_layer(packages):
     outside = sorted(p["name"] for p in packages
                      if _layer(p["manifest_path"]) not in BELOW)
     assert not outside, (
-        "these projects are not inside snes/, rm2k/ or rm2k-snes/: %s"
+        "these projects are not inside snes/, rm2k/, rm2k-snes/ or rm2k-n64/: %s"
         % ", ".join(outside))
 
 

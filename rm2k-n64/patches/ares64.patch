@@ -1,0 +1,156 @@
+diff --git a/ares/n64/cpu/cpu.cpp b/ares/n64/cpu/cpu.cpp
+index 0768017..b64900e 100644
+--- a/ares/n64/cpu/cpu.cpp
++++ b/ares/n64/cpu/cpu.cpp
+@@ -192,6 +192,9 @@ auto CPU::instruction() -> bool {
+ 
+   auto data = fetch(access);
+   if (!data) return true;
++  // N64_BREAK=<pc,pc,...>, with N64_INTERP: says each time one is reached, and with what.
++  static std::vector<u32> stops = [] { std::vector<u32> v; if(auto e = getenv("N64_BREAK")) { char* p = (char*)e; while(*p) { v.push_back(strtoul(p, &p, 16)); if(*p == ',') p++; } } return v; }();
++  if(unlikely(!stops.empty())) for(u32 b : stops) if((u32)ipu.pc == b) fprintf(stderr, "BREAK %08x a0 %08x a1 %08x a2 %08x v0 %08x ra %08x\n", b, (u32)ipu.r[4].u32, (u32)ipu.r[5].u32, (u32)ipu.r[6].u32, (u32)ipu.r[2].u32, (u32)ipu.r[31].u32);
+   pipeline.begin();
+   instructionPrologue(ipu.pc, *data);
+   decoderEXECUTE(*data);
+diff --git a/ares/n64/cpu/dcache.cpp b/ares/n64/cpu/dcache.cpp
+index 051a6dd..30ed38d 100644
+--- a/ares/n64/cpu/dcache.cpp
++++ b/ares/n64/cpu/dcache.cpp
+@@ -62,6 +62,7 @@ auto CPU::DataCache::Line::write(u32 paddr, u64 data) -> void {
+   }
+   dirty |= ((1 << Size) - 1) << (paddr & 0xF);
+   dirtyPc = cpu.ipu.pc;
++  if(unlikely(RDRAM::Writable::watched() && (paddr & ~15) == RDRAM::Writable::watched())) fprintf(stderr, "STORE %08x size %u value %08x pc %08x ra %08x sp %08x\n", paddr, Size, (u32)data, (u32)cpu.ipu.pc, (u32)cpu.ipu.r[31].u32, (u32)cpu.ipu.r[29].u32);
+ }
+ 
+ template<u32 Size>
+diff --git a/ares/n64/cpu/interpreter-ipu.cpp b/ares/n64/cpu/interpreter-ipu.cpp
+index 8031621..77fbb2b 100644
+--- a/ares/n64/cpu/interpreter-ipu.cpp
++++ b/ares/n64/cpu/interpreter-ipu.cpp
+@@ -216,6 +216,8 @@ auto CPU::CACHE(u8 operation, cr64& rs, s16 imm) -> void {
+ 
+   case 0x11: {  //dcache hit invalidate
+     auto& line = dcache.line(access.vaddr);
++    static bool lost = getenv("N64_LOST"); static u32 said = 0;
++    if(unlikely(lost && line.hit(access.paddr) && line.dirty)) { said++; fprintf(stderr, "LOST %08x mask %04x words %08x %08x %08x %08x dirtied at %08x, thrown away at %08x ra %08x\n", (u32)access.vaddr & ~15u, (u32)line.dirty, (u32)line.words[0], (u32)line.words[1], (u32)line.words[2], (u32)line.words[3], (u32)line.dirtyPc, (u32)PC, (u32)ipu.r[31].u32); }
+     if(line.hit(access.paddr)) line.profileEvict(), line.setValid(false);
+     break;
+   }
+diff --git a/ares/n64/rdram/debugger.cpp b/ares/n64/rdram/debugger.cpp
+index 5ae559f..3f009e4 100644
+--- a/ares/n64/rdram/debugger.cpp
++++ b/ares/n64/rdram/debugger.cpp
+@@ -108,3 +108,8 @@ auto RDRAM::Debugger::writeWord(u32 address, int size, u64 value, RBusDevice dev
+     }
+   }
+ }
++
++auto RDRAM::Writable::watch(u32 address, u32 size, u64 value, RBusDevice device) -> void {
++  auto& line = cpu.dcache.line(address);
++  fprintf(stderr, "WATCH %s writes %08x size %u value %016llx pc %08x dirtied at %08x spdma pc %08x\n", rdram.requestorName(device), address, size, (unsigned long long)value, (u32)cpu.ipu.pc, (u32)line.dirtyPc, (u32)rsp.dma.current.originPc);
++}
+diff --git a/ares/n64/rdram/rdram.hpp b/ares/n64/rdram/rdram.hpp
+index c718ec2..c33eb53 100644
+--- a/ares/n64/rdram/rdram.hpp
++++ b/ares/n64/rdram/rdram.hpp
+@@ -31,6 +31,9 @@ struct RDRAM : Memory::RCP<RDRAM> {
+ 
+   struct Writable : public Memory::Writable {
+     RDRAM& self;
++    // N64_WATCH=<physical address, hex>: says who writes its 16 bytes.
++    static auto watched() -> u32 { static u32 w = getenv("N64_WATCH") ? strtoul(getenv("N64_WATCH"), nullptr, 16) & ~15u : 0; return w; }
++    auto watch(u32 address, u32 size, u64 value, RBusDevice device) -> void;
+ 
+     Writable(RDRAM& self) : self(self) {}
+ 
+@@ -94,6 +97,7 @@ struct RDRAM : Memory::RCP<RDRAM> {
+       }
+       if(unlikely(system.homebrewMode)) {
+         self.debugger.writeWord(address, Size, value, device);
++        if(unlikely(watched() && (address & ~15) == watched())) watch(address, Size, value, device);
+         self.profile.metrics[(u32)device].writes += Size;
+       }
+       Memory::Writable::write<Size>(address, value);
+@@ -114,6 +118,7 @@ struct RDRAM : Memory::RCP<RDRAM> {
+       }
+       if(unlikely(system.homebrewMode)) {
+         self.debugger.writeWord(address, Size, value, RBusDevice::VR4300_UNCACHED);
++        if(unlikely(watched() && (address & ~15) == watched())) watch(address, Size, value, RBusDevice::VR4300_UNCACHED);
+         self.profile.metrics[(u32)RBusDevice::VR4300_UNCACHED].writes += Size;
+       }
+       Memory::Writable::write<Size>(address, value);
+@@ -135,6 +140,7 @@ struct RDRAM : Memory::RCP<RDRAM> {
+       if(unlikely(system.homebrewMode)) {
+         self.profile.metrics[(u32)device].writes += Size;
+       }
++      if(unlikely(watched() && ((address & ~15) == watched() || (Size == ICache && (address & ~31) == (watched() & ~31))))) watch(address, Size, (u64)value[0] << 32 | value[1], device), watch(address + 8, Size, (u64)value[2] << 32 | value[3], device);
+       Memory::Writable::write<Word>(address | 0x00, value[0]);
+       Memory::Writable::write<Word>(address | 0x04, value[1]);
+       Memory::Writable::write<Word>(address | 0x08, value[2]);
+diff --git a/test-runner/js-host.cpp b/test-runner/js-host.cpp
+index b5edf5e..3709dd4 100644
+--- a/test-runner/js-host.cpp
++++ b/test-runner/js-host.cpp
+@@ -246,6 +246,21 @@ auto js_console_log(JSContext* c, JSValueConst, int argc, JSValueConst* argv) ->
+ 
+ //--- lifecycle -------------------------------------------------------------
+ 
++}
++extern auto dumpRamTo(const char* path) -> bool; extern auto peekRam(uint32_t a) -> uint8_t; extern auto pokeRam(uint32_t a, uint8_t v) -> void;
++namespace {
++auto js_readLine(JSContext* c, JSValueConst, int, JSValueConst*) -> JSValue {
++  static char line[1 << 16]; fflush(stdout); if(!fgets(line, sizeof line, stdin)) return JS_NULL; line[strcspn(line, "\r\n")] = 0; return JS_NewString(c, line);
++}
++auto js_peek(JSContext* c, JSValueConst, int, JSValueConst* argv) -> JSValue {
++  uint32_t a = 0, n = 0; JS_ToUint32(c, &a, argv[0]); JS_ToUint32(c, &n, argv[1]); std::string o; static const char h[] = "0123456789abcdef"; for(uint32_t i = 0; i < n; i++) { uint8_t b = peekRam(a + i); o += h[b >> 4]; o += h[b & 15]; } return JS_NewStringLen(c, o.data(), o.size());
++}
++auto js_poke(JSContext* c, JSValueConst, int, JSValueConst* argv) -> JSValue {
++  uint32_t a = 0; JS_ToUint32(c, &a, argv[0]); const char* t = JS_ToCString(c, argv[1]); for(uint32_t i = 0; t[2 * i] && t[2 * i + 1]; i++) { char b[3] = {t[2 * i], t[2 * i + 1], 0}; pokeRam(a + i, strtoul(b, nullptr, 16)); } JS_FreeCString(c, t); return JS_UNDEFINED;
++}
++auto js_dumpRam(JSContext* c, JSValueConst, int argc, JSValueConst* argv) -> JSValue {
++  const char* path = JS_ToCString(c, argv[0]); bool ok = path && dumpRamTo(path); JS_FreeCString(c, path); return JS_NewBool(c, ok);
++}
+ auto js_loadRom(JSContext* c, JSValueConst, int argc, JSValueConst* argv) -> JSValue {
+   { JSValue g = requireNotInCallback(c, "loadRom()"); if(JS_IsException(g)) return g; }
+   if(argc < 1) return throwError(c, "loadRom(path) requires a path");
+@@ -1298,6 +1313,10 @@ auto jsHostInit(const std::vector<string>& scriptArgs) -> bool {
+   JS_SetPropertyStr(g_ctx, global, "console", console);
+ 
+   JSValue ares = JS_NewObject(g_ctx);
++  setFn(g_ctx, ares, "dumpRam", js_dumpRam, 1);
++  setFn(g_ctx, ares, "readLine", js_readLine, 0);
++  setFn(g_ctx, ares, "peek", js_peek, 2);
++  setFn(g_ctx, ares, "poke", js_poke, 2);
+   setFn(g_ctx, ares, "loadRom", js_loadRom, 1);
+   setFn(g_ctx, ares, "closeRom", js_closeRom, 0);
+   setFn(g_ctx, ares, "reset", js_reset, 1);
+diff --git a/test-runner/runner.cpp b/test-runner/runner.cpp
+index 6803363..4b834eb 100644
+--- a/test-runner/runner.cpp
++++ b/test-runner/runner.cpp
+@@ -30,8 +30,8 @@ auto EmulatorRunner::loadRom(const string& path) -> string {
+   ares::Nintendo64::option("RDP Renderer", renderer);
+   ares::Nintendo64::option("Homebrew Mode", homebrewMode);
+   ares::Nintendo64::option("Deterministic Entropy", "true");
+-  ares::Nintendo64::option("Recompiler", recompiler);
+-  ares::Nintendo64::option("Expansion Pak", "true");
++  ares::Nintendo64::option("Recompiler", getenv("N64_INTERP") ? string{"false"} : string{recompiler});
++  ares::Nintendo64::option("Expansion Pak", getenv("N64_4MB") ? "false" : "true");
+ 
+   //the region list can contain several entries (e.g. "NTSC-U,PAL"): prefer NTSC
+   string regionList = gamePak->pak->attribute("region");
+@@ -610,3 +610,13 @@ auto EmulatorRunner::rspTraceCommand(const nall::string& name, s32 ovl, s32 cmd,
+   return err;
+ #endif
+ }
++
++// The console's memory as its processor sees it, cache and all.
++auto dumpRamTo(const char* path) -> bool {
++  FILE* f = fopen(path, "wb"); if(!f) return false;
++  for(u32 a = 0; a < ares::Nintendo64::rdram.ram.size; a++) fputc(ares::Nintendo64::cpu.dcache.readDebug<ares::Nintendo64::Byte>(a | 0x80000000, a), f);
++  fclose(f); return true;
++}
++
++auto peekRam(uint32_t a) -> uint8_t { a &= 0x1fffffff; return ares::Nintendo64::cpu.dcache.readDebug<ares::Nintendo64::Byte>(a | 0x80000000, a); }
++auto pokeRam(uint32_t a, uint8_t v) -> void { a &= 0x1fffffff; ares::Nintendo64::cpu.dcache.writeDebug<ares::Nintendo64::Byte>(a | 0x80000000, a, v); }

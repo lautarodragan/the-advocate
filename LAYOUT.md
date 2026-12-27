@@ -11,6 +11,9 @@ so is everything it runs. The only Python left is `tests/`, which looks at
 this tree: see `tests/README.md`; the test game's tests, below; and the
 games' test harness, `rm2k-snes/harness/`, below too.
 
+**`rm2k-n64/` is the exception, and not for good**: what packs a game for
+the Nintendo 64 is Python, as it was written, until it moves into `advocate`.
+
 What the game's tests read of their game —a reader of the dump, the models
 they predict the console with, the clients of the stages they ask— went to
 their harness the same day: it is theirs. And on 2026-10-02 the game itself,
@@ -201,6 +204,18 @@ separate projects, installed and tested one by one:
 
     just install advocate one, with `cargo install --locked
                                           --path`, from the workspace's lock
+
+    rm2k-n64/    the same, for the Nintendo 64: an engine of its own, in C on
+                 libdragon, that plays a game by RPG Maker 2000's rules. It
+                 shares `rm2k/` and the games' projects with `rm2k-snes/`,
+                 and no runtime. Its README says what it needs
+      src/       the engine
+      tools/     what packs a game's data and builds the ROM
+      tiles/     `rm2k-n64-tiles`, a program: the drawings of a ChipSet a
+                 game's maps ask for, for the packer
+      tests/     what tries a whole game on an emulated console. CI does
+                 not run them: they need a game, libdragon and the emulator
+      patches/   what libdragon and the emulator need
     just crate-test lz2   one project's tests
     just rust-test        all of them, `cargo test --workspace`
 

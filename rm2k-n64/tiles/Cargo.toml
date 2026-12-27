@@ -1,0 +1,13 @@
+[package]
+name = "rm2k-n64-tiles"
+version = "0.1.0"
+edition = "2021"
+description = "The drawings of a ChipSet that a game's maps ask for, for the Nintendo 64's packer"
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+rm2k-render = { path = "../../rm2k/rm2k-render" }

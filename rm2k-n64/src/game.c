@@ -1,0 +1,155 @@
+/* The game's state and the map one is on: which page each event shows, and
+ * whose turn it is to run. */
+#include <malloc.h>
+#include "db.h"
+const game_t *game; const map_t *map; const chipset_t *chipset; static const uint8_t *chipsets;
+chara_t hero, *events; int n_events, frames;
+uint8_t switches[5001]; int32_t vars[5001]; uint16_t items[1000]; int gold, party[4], n_party, timer_left; bool timer_on, must_refresh;
+bool menu_ok = true; interp_t scene; static interp_t *parallel, *common_run;  /* one per event, and one per common event */
+
+const common_t *common_event(int id) { return id < 1 || id > game->n_common ? NULL : (const common_t *)AT(game, game->common) + id - 1; }
+
+static bool holds(const page_t *p) {
+    if (p->flags & 1 && !switches[p->switch_a]) return false;
+    if (p->flags & 2 && !switches[p->switch_b]) return false;
+    if (p->flags & 4 && vars[p->var] < p->value) return false;  /* RM2k asks only for this one */
+    if (p->flags & 8 && !items[p->item]) return false;
+    if (p->flags & 16) { bool in = false; for (int i = 0; i < n_party; i++) in |= party[i] == p->actor; if (!in) return false; }
+    if (p->flags & 32 && timer_left / 60 > p->timer) return false;
+    return true;
+}
+static void show_page(chara_t *c, const page_t *p, bool first) {
+    const page_t *was = c->page; c->page = p; c->starting = false;
+    if (!p) { c->sheet = -1; c->tile = -1; c->layer = SAME; c->through = true; c->forced = false; return; }
+    c->sheet = p->look == 1 ? p->sheet : -1; c->index = p->index; c->tile = p->look == 2 ? p->index : -1;
+    c->layer = p->layer; c->speed = p->speed; c->freq = c->page_freq = p->freq; c->anim = p->anim; c->no_overlap = p->no_overlap;
+    c->transparency = p->translucent ? 3 : 0; c->through = false;
+    /* It turns only if the page says another way or another step than the one
+     * before; one whose looks are fixed always faces its page's way. */
+    if (first || (!c->left && (!was || was->dir != p->dir || was->pattern != p->pattern))) c->dir = c->face = p->dir;
+    if (c->locked || p->anim >= 2) c->face = p->dir;
+    if (!was || p->anim >= 4) c->pattern = p->anim >= 4 || first ? p->pattern : 1; if (first || !was) { c->count = 0; c->stop = 0; c->locked = c->still = false; }
+    c->page_dir = p->dir; int turn = p->freq >= 8 ? 0 : 1 << (8 - p->freq); c->max_stop = p->move == 6 ? turn : p->freq >= 8 ? 0 : 1 << (9 - p->freq);
+    /* The step of its walk it was at is kept if the new page walks the same orders. */
+    bool same = was && was->n_route == p->n_route; const uint32_t *a = was ? AT(map, was->route) : NULL, *b = AT(map, p->route); for (int i = 0; same && i < p->n_route; i++) same = a[i] >> 24 == b[i] >> 24; if (!same) c->own_at = 0;
+}
+void pages_refresh(void) {
+    must_refresh = false;
+    for (int i = 0; i < n_events; i++) {
+        chara_t *c = &events[i]; const page_t *p = NULL, *all = AT(map, c->ev->pages);
+        if (!c->erased) for (int k = c->ev->n_pages - 1; k >= 0 && !p; k--) if (holds(&all[k])) p = &all[k];
+        if (p == c->page) continue;
+        parallel[i].on = false; show_page(c, p, false);
+    }
+}
+void hero_look(void) {
+    hero.layer = SAME; hero.tile = -1; if (!hero.speed) { hero.speed = 4; hero.freq = 8; hero.pattern = 1; }
+    if (!n_party) { hero.sheet = -1; return; } const man_t *m = &men[party[0]]; hero.sheet = m->sheet; hero.index = m->sheet_index; hero.transparency = m->faint ? 3 : 0;
+}
+static map_t *carried[32]; static int n_carried;
+/* Whether somebody still walks a route written in that map's file. */
+static bool walks_by(const map_t *m) {
+    const char *a = (const char *)m, *b = a + malloc_usable_size((void *)m); if (hero.forced && (const char *)hero.route >= a && (const char *)hero.route < b) return true;
+    for (int i = 0; i < n_events; i++) if (events[i].forced && (const char *)events[i].route >= a && (const char *)events[i].route < b) return true;
+    return false;
+}
+/* What a scene brought from other maps goes when it is over, and nobody follows it any more. */
+static void carried_free(void) { int k = 0; for (int i = 0; i < n_carried; i++) { if (walks_by(carried[i])) carried[k++] = carried[i]; else free(carried[i]); } n_carried = k; }
+extern bool fresh; void anim_stop(void);
+void map_load(int id, int x, int y, int dir) {
+    static map_t *held; static chara_t *held_events; static interp_t *held_runs; int size;
+    rspq_wait();                                     /* nobody is drawing what goes */
+    bool same = map && map->id == id;
+    fresh = true; extern int fight_steps; if (!same) fight_steps = -1;
+    if (!same) {
+        map_t *next = load("map%04d.bin", id, &size); if (!next) { missing("map", id); return; }
+        /* A scene goes on after a teleport with its own map's commands: that
+         * file stays until it ends. */
+        bool wanted = false; if (scene.on) for (int i = 0; i <= scene.depth; i++) wanted |= scene.stack[i].base == held; if (held && hero.forced) { const char *r = (const char *)hero.route; wanted |= r >= (char *)held && r < (char *)held + malloc_usable_size(held); }   /* and so does the hero, if they were on their way */
+        if (wanted) { if (n_carried < 32) carried[n_carried++] = held; } else free(held);
+        HEAP("map loaded"); held = next;
+        anim_stop(); free(held_events); free(held_runs);   /* an animation is over somebody of the map that goes */
+        map = held; chipset = (const chipset_t *)(chipsets + 4) + map->chipset; n_events = map->n_events;
+        events = held_events = calloc(n_events + 1, sizeof *events); parallel = held_runs = calloc(n_events + 1, sizeof *parallel);
+        HEAP("events made"); const event_t *ev = AT(map, map->events);
+        for (int i = 0; i < n_events; i++) { chara_t *c = &events[i]; c->ev = &ev[i]; c->id = ev[i].id; c->x = ev[i].x; c->y = ev[i].y; c->page = (void *)1; }
+        for (int i = 0; i < n_events; i++) events[i].page = NULL;
+        pages_refresh(); HEAP("pages");
+        for (int i = 0; i < n_events; i++) if (!events[i].page) show_page(&events[i], NULL, true);
+    }
+    hero.x = x; hero.y = y; hero.left = 0; hero.jumping = false; if (dir >= 0) hero.dir = hero.face = dir;
+    /* Whoever was on their way goes on: a teleport does not end the hero's
+     * route, which may be the one that lets them stop walking through walls.
+     * The camera comes back to them only on another map; held, it stays held. */
+    if (!same) { extern void camera_here(void); pan_x = pan_y = pan_to_x = pan_to_y = 0; camera_here(); }
+    hero_look();                                     /* a teleport gives the hero their own looks back, whatever a route put on them */
+    if (!same) { pics_erase(); flash = 0; flash_time = 0; HEAP("before screen_map"); screen_map(); HEAP("screen_map"); if (map->music) song_play(map->song, map->volume, map->tempo, 0); HEAP("song"); }
+#ifdef PLAY
+    extern volatile int play_map; play_map = id;     /* once it is all there */
+#endif
+}
+const char *actor_name(int id) { return id < 1 || id > 63 ? "" : men[id].name; }
+void game_open(void) { int size; game = load("game.bin", 0, &size); chipsets = load("chipsets.bin", 0, &size); common_run = calloc(game->n_common + 1, sizeof *common_run); }
+void game_start(void) {
+    memset(common_run, 0, (game->n_common + 1) * sizeof *common_run); memset(&hero, 0, sizeof hero);
+    for (int i = 0; i < 4; i++) if (game->party[i]) party[n_party++] = game->party[i];
+    hero.layer = SAME; hero.speed = 4; hero.freq = 8; hero.pattern = 1; hero.dir = hero.face = DOWN; hero.tile = -1; hero_look();
+    extern bool start_debug; extern int dbg_speed; if (start_debug) { dbg_speed = 0; map_load(game->debug[0], game->debug[1], game->debug[2], DOWN); return; }
+    map_load(game->map, game->x, game->y, DOWN);
+}
+extern bool timer_shown, timer_fights, fighting; void timer_tick(void) { if (timer_on && (timer_fights || !fighting) && timer_left > 0) { timer_left--; if (timer_left % 60 == 59) must_refresh = true; if (timer_left < 60) timer_on = timer_shown = false; } }
+/* Before a map is seen its events that run beside do so once, in the black. */
+void map_before(void) {
+    const map_t *was = map; if (must_refresh) pages_refresh();
+    for (int i = 0; i < n_events && map == was; i++) { chara_t *c = &events[i]; if (c->page && c->page->trigger == 4) { if (!parallel[i].on) run_start(&parallel[i], map, AT(map, c->page->cmds), c->page->n_cmds, c->id, false); if (!talking) run(&parallel[i]); } }
+}
+bool fresh;                                           /* a map's first frame: its own scenes start before the hero can walk */
+void map_update(void) {
+    extern bool back_to_title; extern int talked_at; frames++; if (talking) talked_at = frames;
+    timer_tick();
+    if (must_refresh) pages_refresh();
+    const map_t *was = map;
+    for (int i = 1; i <= game->n_common; i++) {
+        const common_t *c = common_event(i);
+        if (c->trigger != 4 || (c->asks && !switches[c->sw])) { common_run[i].on = false; continue; }
+        if (!common_run[i].on) run_start(&common_run[i], game, AT(game, c->cmds), c->n, 0, false);
+        run(&common_run[i]); HEAP("common"); if (map != was) return;
+    }
+    for (int i = 0; i < n_events; i++) {
+        chara_t *c = &events[i];
+        if (c->page && c->page->trigger == 4) {
+            if (!parallel[i].on) run_start(&parallel[i], map, AT(map, c->page->cmds), c->page->n_cmds, c->id, false);
+            run(&parallel[i]); HEAP("parallel"); if (map != was) return;
+        }
+        chara_update(c);
+    }
+    HEAP("charas"); hero_update(); chara_update(&hero); HEAP("hero");
+    if (talking) { talk_update(); if (talking) return; }
+    if (pressed.b && !scene.on && !hero.left && !hero.forced && menu_ok) { menu_main(); return; }
+    /* When a scene ends the next one starts at once, as in RM2k: a frame in
+     * between is one where the hero walks if the pad is held. One that starts
+     * itself over and over is left for the next frame, and the hero stays. */
+    for (int again = 0;; again++) {
+        if (again && must_refresh) pages_refresh();   /* what the last one changed says which is next */
+        if (!scene.on) {
+            for (int i = 1; i <= game->n_common && !scene.on; i++) {
+                const common_t *c = common_event(i);
+                if (c->trigger == 3 && c->n && (!c->asks || switches[c->sw])) run_start(&scene, game, AT(game, c->cmds), c->n, 0, false);
+            }
+            for (int i = 0; i < n_events && !scene.on; i++) {
+                chara_t *c = &events[i];
+                if (!c->page || !(c->starting || c->page->trigger == 3)) continue;
+                c->starting = false; if (!c->page->n_cmds) continue;
+                /* One that is talked to looks at the hero, and back when it ends. */
+                if (c->by_key && c->page->trigger == 0 && !c->locked && c->anim != 2 && c->anim != 3 && c->anim != 4) c->face = (hero.face + 2) & 3;
+                c->busy = true; run_start(&scene, map, AT(map, c->page->cmds), c->page->n_cmds, c->id, c->by_key);
+            }
+        }
+        if (!scene.on || again >= 8) break;
+        run(&scene); HEAP("scene"); if (scene.on) break;
+        if (n_carried) carried_free();
+        if (!scene.on) for (int i = 0; i < n_events; i++) if (events[i].busy) { events[i].busy = false; if (events[i].page && !events[i].left && !events[i].locked && events[i].anim != 4) events[i].face = events[i].dir; }
+        if (back_to_title) break;
+    }
+    fresh = false;
+}

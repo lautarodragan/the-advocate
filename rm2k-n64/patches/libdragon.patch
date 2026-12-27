@@ -1,0 +1,66 @@
+diff --git a/src/rspq/rspq.c b/src/rspq/rspq.c
+index 9b5858d..bd001c5 100644
+--- a/src/rspq/rspq.c
++++ b/src/rspq/rspq.c
+@@ -351,6 +351,8 @@ static bool rspq_is_running;
+ static uint64_t dummy_overlay_state[2] __attribute__((aligned(16)));
+ 
+ static void rspq_flush_internal(void);
++static inline void rspq_wake_if_missed(uint32_t *turns);
++uint32_t rspq_missed_wakes;     ///< A64: how many times it had to be woken again
+ 
+ /** @brief RSP interrupt handler, used for syncpoints. */
+ static void rspq_sp_interrupt(void) 
+@@ -948,9 +950,11 @@ void rspq_next_buffer(void) {
+     MEMORY_BARRIER();
+     if (!(*SP_STATUS & rspq_ctx->sp_status_bufdone)) {
+         rspq_flush_internal();
++        uint32_t turns = 0;
+         RSP_WAIT_LOOP(200) {
+             if (*SP_STATUS & rspq_ctx->sp_status_bufdone)
+                 break;
++            rspq_wake_if_missed(&turns);
+         }
+     }
+     MEMORY_BARRIER();
+@@ -997,6 +1001,16 @@ static void rspq_flush_internal(void)
+     MEMORY_BARRIER();
+ }
+ 
++/* A64: the race rspq_flush_internal() speaks of leaves the RSP halted with
++ * SIG_MORE on, and who waits for it waits forever: nobody flushes again. So
++ * whoever waits looks for exactly that now and then, and wakes it. */
++static inline void rspq_wake_if_missed(uint32_t *turns)
++{
++    if (++*turns & 63) return;
++    uint32_t status = *SP_STATUS;
++    if ((status & SP_STATUS_HALTED) && (status & SP_STATUS_SIG_MORE)) { rspq_missed_wakes++; rspq_flush_internal(); }
++}
++
+ void rspq_flush(void)
+ {
+     // If we are recording a block, flushes can be ignored.
+@@ -1077,9 +1091,11 @@ void rspq_highpri_sync(void)
+     // Make sure the RSP is running, otherwise we might be blocking forever.
+     rspq_flush_internal();
+ 
++    uint32_t turns = 0;
+     RSP_WAIT_LOOP(200) {
+         if (!(*SP_STATUS & (SP_STATUS_SIG_HIGHPRI_REQUESTED | SP_STATUS_SIG_HIGHPRI_RUNNING)))
+             break;
++        rspq_wake_if_missed(&turns);
+     }
+ }
+ 
+@@ -1247,9 +1263,11 @@ void rspq_syncpoint_wait(rspq_syncpoint_t sync_id)
+     // Spinwait until the the syncpoint is reached.
+     // TODO: with the kernel, it will be possible to wait for the RSP interrupt
+     // to happen, without spinwaiting.
++    uint32_t turns = 0;
+     RSP_WAIT_LOOP(200) {
+         if (rspq_syncpoint_check(sync_id))
+             break;
++        rspq_wake_if_missed(&turns);
+     }
+ }
+ 

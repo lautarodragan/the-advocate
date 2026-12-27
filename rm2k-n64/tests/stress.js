@@ -1,0 +1,1 @@
+ares.setRenderer("none"); ares.setHomebrew(true); ares.loadRom(ares.args[0]); ares.resume(); let over = 0; ares.onLog(l => { if (l.includes("STRESS OVER") || l.includes("CRASH")) over = 1; }); for (let i = 0; i < 6000 && !over; i++) ares.waitFrames(10); ares.waitFrames(5);

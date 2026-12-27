@@ -1,7 +1,9 @@
 # The Advocate
 
 The Advocate is a program that converts RPG Maker 2000 games into SNES
-games.
+games. `rm2k-n64/` is the beginning of a second console, the Nintendo 64,
+with its own engine and its own [README](rm2k-n64/README.md); what follows is
+the SNES's.
 
 Everything about it —what it is, how it works inside, the decisions, the
 divergences from RPG Maker and the research— is in the book:

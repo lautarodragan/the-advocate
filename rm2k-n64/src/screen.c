@@ -1,0 +1,166 @@
+/* What is seen: everything drawn again every frame, back to front, as RM2k
+ * does. The tint is worked out on the palettes, 256 colours an image, and
+ * not on the pixels. */
+#include "rm2k.h"
+#include <math.h>
+#define SHEETS 256
+typedef struct { image_t *img; surface_t surf; uint16_t *tlut[3]; int tinted, turn, used; } tex_t;
+static tex_t chip, pano, sheet[SHEETS]; const kind_t *kinds; static int n_kinds, chip_n = -1, pano_n = -1, loads;
+tone_t tone = {100, 100, 100, 100, 100, 100, 100, 100, 0}; double flash; int flash_rgb[3], flash_time;
+int pan_x, pan_y, pan_to_x, pan_to_y, pan_speed; bool pan_locked, numbers; static int lock_x, lock_y; int fade, fade_to; int shake_power, shake_speed, shake_time, shake_x;
+static struct { bool loop_x, loop_y, auto_x, auto_y; int sx, sy; } sky; static int pano_x, pano_y, drawn_tiles, drawn_charas;
+extern bool tile_above(int kind);
+/* What the drawing asks of each kind of tile, worked out when the map loads:
+ * whether it goes above, whether it draws, and its four drawings. */
+typedef struct { uint16_t draw[4]; uint8_t above, water, blank, pad; } look_t; static look_t looks[1024];
+
+static int hard_light(int t, int c) { return t < 128 ? 2 * t * c / 255 : 255 - 2 * (255 - t) * (255 - c) / 255; }
+static int tone_key(void) { return 1 << 30 | (int)(tone.r * 128 / 100) << 21 | (int)(tone.g * 128 / 100) << 14 << 0 | ((int)(tone.b * 128 / 100) & 127) << 7 | ((int)(tone.s * 128 / 100) >> 1); }
+static void tint(tex_t *t, bool keyed) {
+    int key = tone_key() ^ (int)(tone.b * 128 / 100) << 22; if (t->tinted == key) return;
+    t->tinted = key; t->turn = (t->turn + 1) % 3; uint16_t *to = t->tlut[t->turn];
+    int r = MIN(255, tone.r * 128 / 100), g = MIN(255, tone.g * 128 / 100), b = MIN(255, tone.b * 128 / 100), s = tone.s * 128 / 100;
+    for (int i = 0; i < 256; i++) {
+        const uint8_t *c = t->img->pal + 3 * i; int R = c[0], G = c[1], B = c[2];
+        if (s != 128) { int l = (R * 299 + G * 587 + B * 114) / 1000; R = MAX(0, MIN(255, l + (R - l) * s / 128)); G = MAX(0, MIN(255, l + (G - l) * s / 128)); B = MAX(0, MIN(255, l + (B - l) * s / 128)); }
+        to[i] = (hard_light(r, R) >> 3) << 11 | (hard_light(g, G) >> 3) << 6 | (hard_light(b, B) >> 3) << 1 | (i || !keyed);
+    }
+}
+static bool open_tex(tex_t *t, const char *fmt, int n) {
+    int size; t->img = load(fmt, n, &size); if (!t->img) return false;
+    t->surf = surface_make(t->img->pix, FMT_CI8, t->img->w, t->img->h, t->img->stride); t->tinted = 0;
+    for (int i = 0; i < 3; i++) if (!t->tlut[i]) t->tlut[i] = malloc_uncached(512);
+    return true;
+}
+static void close_tex(tex_t *t) { free(t->img); t->img = NULL; for (int i = 0; i < 3; i++) { if (t->tlut[i]) free_uncached(t->tlut[i]); t->tlut[i] = NULL; } }
+void screen_init(void) {}
+/* The characters' sheets go while something else needs the room: each comes
+ * back when it is drawn. */
+void screen_rest(void) { rspq_wait(); for (int i = 0; i < SHEETS; i++) if (sheet[i].img) close_tex(&sheet[i]); }
+void screen_map(void) {
+    int size; loads++;
+    for (int i = 0; i < SHEETS; i++) if (sheet[i].img && sheet[i].used < loads - 2) close_tex(&sheet[i]);
+    if (map->pano != pano_n && pano.img) { close_tex(&pano); pano_n = -1; }   /* first, so that both are never there at once */
+    if (chipset->sheet != chip_n) {
+        if (chip.img) close_tex(&chip); 
+        free((void *)kinds); kinds = NULL; n_kinds = 0; chip_n = chipset->sheet; uint32_t *t = load("chip%03d.tab", chip_n, &size); if (!t || !open_tex(&chip, "chip%03d.img", chip_n)) { missing("ChipSet", chip_n); free(t); chip_n = -1; return; }
+        n_kinds = t[0]; kinds = (const kind_t *)(t + 1); memmove(t, t + 1, size - 4); kinds = (const kind_t *)t;
+    }
+
+    sky.loop_x = map->loop_x; sky.loop_y = map->loop_y; sky.auto_x = map->auto_x; sky.auto_y = map->auto_y; sky.sx = map->sx; sky.sy = map->sy;
+    if (map->pano != pano_n) { if (pano.img) close_tex(&pano); pano_n = map->pano; if (pano_n >= 0) open_tex(&pano, "pano%03d.img", pano_n); }
+    for (int k = 0; k < n_kinds && k < 1024; k++) { look_t *l = &looks[k]; int id = kinds[k].id; for (int i = 0; i < 4; i++) l->draw[i] = kinds[k].draw[i]; l->above = tile_above(k); l->water = id < 3000; l->blank = id == 10000; }
+    pano_x = pano_y = 0;
+}
+void screen_pano(int n, const int32_t *p) { if (n < 0) return; if (n != pano_n) { rspq_wait(); if (pano.img) close_tex(&pano); pano_n = n; open_tex(&pano, "pano%03d.img", n); } sky.loop_x = p[0]; sky.loop_y = p[1]; sky.auto_x = p[2]; sky.sx = p[3]; sky.auto_y = p[4]; sky.sy = p[5]; pano_x = pano_y = 0; }
+static double towards(double a, double b, int left) { return left > 0 ? a + (b - a) / left : b; }
+void screen_update(void) {
+    if (tone.time > 0) { tone.r = towards(tone.r, tone.to_r, tone.time); tone.g = towards(tone.g, tone.to_g, tone.time); tone.b = towards(tone.b, tone.to_b, tone.time); tone.s = towards(tone.s, tone.to_s, tone.time); tone.time--; }
+    else { tone.r = tone.to_r; tone.g = tone.to_g; tone.b = tone.to_b; tone.s = tone.to_s; }
+    show_update(); for (int i = -1; i < n_events; i++) { chara_t *c = i < 0 ? &hero : &events[i]; if (c->flash_time > 0) { c->flash -= c->flash / c->flash_time; if (!--c->flash_time) c->flash = 0; } }
+    if (flash_time > 0) { flash -= flash / flash_time; if (!--flash_time) flash = 0; }
+    if (shake_time > 0) { shake_time--; int wide = 1 + 2 * shake_power, to = -(int)(wide * sinf((shake_time * 4 * (shake_speed + 2)) % 256 * (float)M_PI / 128)), most = shake_speed * wide / 8 + 1; shake_x = shake_time ? MAX(shake_x - most, MIN(shake_x + most, to)) : 0; }
+    if (fade < fade_to) fade = MIN(fade + 8, fade_to); else if (fade > fade_to) fade = MAX(fade - 8, fade_to);
+#define GO(a, b) { int d = b - a; a += d > pan_speed ? pan_speed : d < -pan_speed ? -pan_speed : d; }
+    GO(pan_x, pan_to_x); GO(pan_y, pan_to_y);
+    if (sky.auto_x && sky.sx) pano_x += sky.sx < 0 ? 1 << -sky.sx : -(1 << sky.sx);   /* RM2k's: a speed over 0 takes the picture right, or down */
+    if (sky.auto_y && sky.sy) pano_y += sky.sy < 0 ? 1 << -sky.sy : -(1 << sky.sy);
+}
+int cam_x, cam_y; int chara_x(const chara_t *c) { return c->x * 16 - (c->x - c->from_x) * c->left / 16; } int chara_y(const chara_t *c) { return c->y * 16 - (c->y - c->from_y) * c->left / 16; }
+static int at_x(const chara_t *c) { return c->x * 16 - (c->x - c->from_x) * c->left / 16; }
+static int at_y(const chara_t *c) { return c->y * 16 - (c->y - c->from_y) * c->left / 16; }
+
+static void draw_pano(int cx, int cy) {
+    if (pano_n < 0 || !pano.img) return;
+    int w = pano.img->w, h = pano.img->h, x, y;
+    if (sky.loop_x) x = -((cx / 2 + pano_x / 32) % w + w) % w; else x = w > SW && map->w * 16 > SW ? -MIN(cx * (w - SW) / (map->w * 16 - SW), cx) : 0;
+    if (sky.loop_y) y = -((cy / 2 + pano_y / 32) % h + h) % h; else y = h > SH && map->h * 16 > SH ? -MIN(cy * (h - SH) / (map->h * 16 - SH), cy) : 0;
+    tint(&pano, false); rdpq_tex_upload_tlut(pano.tlut[pano.turn], 0, 256);
+    for (int b = y; b < SH; b += h) for (int a = x; a < SW; a += w) {
+        int s = MAX(0, -a) & ~7, t = MAX(0, -b), W = MIN(w - s, SW - a - s), H = MIN(h - t, SH - b - t); if (W <= 0 || H <= 0) continue;
+        /* As many rows to a load as go in half the chip's memory, and never
+         * one alone: copied, it reads the row before too. */
+        int rows = 2048 / ((W + 7) & ~7);
+        for (int r = 0; r < H; r += rows) {
+            int e = MIN(r + rows, H), from = e - r == 1 && t + r > 0 ? r - 1 : r;
+            rdpq_tex_upload_sub(TILE0, &pano.surf, NULL, s, t + from, s + W, t + e); rdpq_texture_rectangle(TILE0, a + s, b + t + r, a + s + W, b + t + e, s, t + r);
+        }
+    }
+}
+/* A tile is 256 bytes in a row in memory: the chip is told where, and to
+ * bring them. The library's own way asks more questions than that takes. */
+static void tiles_on(void) { rdpq_set_tile(TILE0, FMT_CI8, 0, 16, NULL); rdpq_set_tile_size(TILE0, 0, 0, 16, 16); rdpq_tex_upload_tlut(chip.tlut[chip.turn], 0, 256); }
+static void load_tile(int k) { rdpq_set_texture_image_raw(0, PhysicalAddr(chip.img->pix + 256 * k), FMT_CI8, 16, 16); rdpq_load_tile(TILE0, 0, 0, 16, 16); }
+static void draw_cells(bool above, int cx, int cy) { /* both layers: what is under goes first */
+    if (!chip.img) return;
+    static int16_t head[2][1024], next[2][21 * 16]; static int8_t col[2][21 * 16], row[2][21 * 16]; static const uint8_t back[4] = {0, 1, 2, 1}; int n[2] = {0, 0}, last[2] = {0, 0};
+    memset(head, -1, sizeof head); int w = frames / (chipset->fast ? 12 : 24), water = chipset->cyclic ? w % 3 : back[w % 4], step = frames / 6 % 4, left = cx >> 4, up = cy >> 4, X = MIN(21, map->w - left), Y = MIN(16, map->h - up);   /* past the map's edge, as a shake goes, there is nothing */
+    for (int l = 0; l < 2; l++) {
+        const uint16_t *cells = (const uint16_t *)AT(map, map->cells) + (l * map->h + up) * map->w + left; int m = 0, top = 0;
+        for (int y = 0; y < Y; y++, cells += map->w) for (int x = MAX(0, -left); x < X; x++) {
+            const look_t *q = &looks[cells[x]]; if (q->blank || q->above != above) continue;
+            int d = q->draw[q->water ? water : step]; col[l][m] = x; row[l][m] = y; next[l][m] = head[l][d]; head[l][d] = m++; if (d >= top) top = d + 1;
+        }
+        n[l] = m; last[l] = top;
+    }
+    if (!n[0] && !n[1]) return;
+    drawn_tiles += n[0] + n[1]; tiles_on(); int ox = cx & 15, oy = cy & 15;
+    for (int l = 0; l < 2; l++) for (int k = 0; k < last[l]; k++) if (head[l][k] >= 0) { load_tile(k); for (int i = head[l][k]; i >= 0; i = next[l][i]) { int x = col[l][i] * 16 - ox, y = row[l][i] * 16 - oy; rdpq_texture_rectangle(TILE0, x, y, x + 16, y + 16, 0, 0); } }
+}
+static int by_place(const void *a, const void *b) {
+    const chara_t *p = *(chara_t *const *)a, *q = *(chara_t *const *)b; int d = at_y(p) - at_y(q); if (d) return d; d = at_x(p) - at_x(q); return d ? d : p->id - q->id;
+}
+extern int bush_at(int x, int y);
+static void draw_charas(int layer, int cx, int cy) {
+    static chara_t *list[1024]; int n = 0; const void *held_lut = NULL;
+    for (int i = -1; i < n_events && n < 1023; i++) {
+        chara_t *c = i < 0 ? &hero : &events[i]; if (c->layer != layer || c->hidden || (c->sheet < 0 && c->tile < 0) || (i >= 0 && !c->page)) continue;
+        int x = at_x(c) - cx, y = at_y(c) - cy; if (x > -24 && x < SW + 8 && y > -16 && y < SH + 16) list[n++] = c;
+    }
+    qsort(list, n, sizeof *list, by_place);
+    for (int i = 0; i < n; i++) {
+        chara_t *c = list[i]; int x = at_x(c) - cx, y = at_y(c) - cy; tex_t *t = &chip;
+        /* The hero who walks through walls is half seen and beats with a light
+         * blue: a game may do the one or a flash, but not one that goes on. */
+        extern bool ghosting; bool ghost = c == &hero && ghosting; int seen = 255 - 32 * c->transparency, light = MIN(31, (int)c->flash), beat = frames % 60; const int *rgb = c->flash_rgb; static const int blue[3] = {8, 26, 31};
+        if (ghost) { seen = MIN(seen, 128); if (light <= 0) { light = 4 + (beat < 30 ? beat : 60 - beat) * 18 / 30; rgb = blue; } }
+        if (c->jumping) y -= 16 * (c->left > 128 ? STEP - c->left : c->left) / 128;
+        if (c->tile < 0) { t = &sheet[c->sheet]; if (!t->img && !open_tex(t, "char%03d.img", c->sheet)) continue; t->used = loads; }
+        tint(t, true); if (t->tlut[t->turn] != held_lut) { held_lut = t->tlut[t->turn]; rdpq_tex_upload_tlut(t->tlut[t->turn], 0, 256); }
+        if (light > 0 && t->img) { uint16_t *f = tint_pal(t->img, 100, 100, 100, 100, true); int w = light; for (int k = 1; k < 256; k++) { int v = f[k], R = v >> 11, G = v >> 6 & 31, B = v >> 1 & 31; f[k] = (R + (rgb[0] - R) * w / 31) << 11 | (G + (rgb[1] - G) * w / 31) << 6 | (B + (rgb[2] - B) * w / 31) << 1 | 1; } rdpq_tex_upload_tlut(f, 0, 256); held_lut = NULL; }
+        if (seen < 255) { rdpq_set_mode_standard(); rdpq_mode_tlut(TLUT_RGBA16); rdpq_mode_alphacompare(1); rdpq_set_fog_color(RGBA32(0, 0, 0, seen)); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY_CONST); }
+        if (c->tile >= 0 && !chip.img) continue; if (c->tile >= 0) { rdpq_set_tile(TILE0, FMT_CI8, 0, 16, NULL); rdpq_set_tile_size(TILE0, 0, 0, 16, 16); load_tile(looks[c->tile].draw[0]); rdpq_texture_rectangle(TILE0, x, y, x + 16, y + 16, 0, 0); }
+        else {
+            int pat = c->pattern == 3 ? 1 : c->pattern, sx = c->index % 4 * 72 + pat * 24, sy = c->index / 4 * 128 + c->face * 32;
+            /* Who stands in tall grass is seen through it from there down. */
+            int hid = c->layer == SAME && !c->jumping && seen == 255 ? bush_at(c->x, c->y) : 0;
+            rdpq_tex_upload_sub(TILE0, &t->surf, NULL, sx, sy, sx + 24, sy + 32); rdpq_texture_rectangle(TILE0, x - 4, y - 16, x + 20, y + 16 - hid, sx, sy);
+            if (hid) { rdpq_set_mode_standard(); rdpq_mode_tlut(TLUT_RGBA16); rdpq_mode_alphacompare(1); rdpq_set_fog_color(RGBA32(0, 0, 0, 128)); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY_CONST); rdpq_texture_rectangle(TILE0, x - 4, y + 16 - hid, x + 20, y + 16, sx, sy + 32 - hid); rdpq_set_mode_copy(true); rdpq_mode_tlut(TLUT_RGBA16); }
+        }
+        if (seen < 255) { rdpq_set_mode_copy(true); rdpq_mode_tlut(TLUT_RGBA16); }
+        drawn_charas++;
+    }
+}
+static void veil(int r, int g, int b, int a) {
+    if (a <= 0) return;
+    rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); rdpq_set_prim_color(RGBA32(r, g, b, MIN(a, 255))); rdpq_fill_rectangle(0, 0, SW, SH);
+}
+int hero_sx, hero_sy;                                 /* the hero's middle on the screen: a zoom goes to it */
+void camera_here(void) { lock_x = at_x(&hero); lock_y = at_y(&hero); }
+/* Where the screen is, now: a message or a picture may ask before a map is first drawn. */
+void camera(void) {
+    int hx = at_x(&hero), hy = at_y(&hero); if (!pan_locked) { lock_x = hx; lock_y = hy; }
+    int cx = MAX(0, MIN(map->w * 16 - SW, lock_x - 144)) + pan_x / 16, cy = MAX(0, MIN(map->h * 16 - SH, lock_y - 112)) + pan_y / 16;
+    cam_x = MAX(0, MIN(map->w * 16 - SW, cx)); cam_y = MAX(0, MIN(map->h * 16 - SH, cy)); hero_sx = MAX(0, MIN(SW, hx - cam_x + 8)); hero_sy = MAX(0, MIN(SH, hy - cam_y + 8));
+}
+void screen_draw(void) {
+    camera(); int cx = cam_x, cy = cam_y; cx += shake_time ? shake_x : 0; drawn_tiles = drawn_charas = 0;
+    if (pano_n < 0 || cx != cam_x) rdpq_clear(RGBA32(0, 0, 0, 255));
+    rdpq_set_mode_copy(true); rdpq_mode_tlut(TLUT_RGBA16);
+    draw_pano(cx, cy); if (chip.img) tint(&chip, true);
+    draw_cells(false, cx, cy); draw_charas(BELOW, cx, cy); draw_charas(SAME, cx, cy);
+    draw_cells(true, cx, cy); draw_charas(ABOVE, cx, cy);
+    show_weather(); if (flash > 0) veil(flash_rgb[0] * 8, flash_rgb[1] * 8, flash_rgb[2] * 8, flash * 8);
+    show_pics(cx, cy); anim_draw(cx, cy); talk_draw(); extern void timer_draw(bool fight); timer_draw(false); veil(0, 0, 0, fade);
+    if (numbers) { extern float cpu, all; extern const char *stamp; rdpq_text_print(NULL, 1, 24, 64, stamp); rdpq_text_printf(NULL, 1, 24, 28, "%2.0f fps  CPU %4.1f ms  frame %4.1f ms", display_get_fps(), cpu, all); rdpq_text_printf(NULL, 1, 24, 40, "map %d  %d,%d  %d tiles  %d characters", map->id, hero.x, hero.y, drawn_tiles, drawn_charas); extern uint32_t rspq_missed_wakes; if (rspq_missed_wakes) rdpq_text_printf(NULL, 1, 24, 76, "RSP woken again %d", (int)rspq_missed_wakes); }   /* tools/libdragon.patch: a hang that was not */
+}

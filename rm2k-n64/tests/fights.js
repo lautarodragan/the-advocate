@@ -1,0 +1,2 @@
+ares.setRenderer("none"); ares.setHomebrew(true); ares.loadRom(ares.args[0]); ares.resume(); const p = ares.controller(1); let over = false; ares.onLog(l => { if (l.startsWith("ALL FOUGHT") || l.includes("EXCEPTION") || l.includes("ASSERT")) over = true; });
+ares.waitFrames(150); p.hold("A"); ares.waitFrames(6); p.release("A"); for (let i = 0; !over && i < 40000; i++) { p.hold("A"); ares.waitFrames(16); p.release("A"); ares.waitFrames(3); }
