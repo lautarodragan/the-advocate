@@ -104,6 +104,14 @@ fn position(text: &TextBox, hero: i64) -> u8 {
     }
 }
 
+/// The lines of the screen `text`'s box draws on, from the first to before the
+/// last, where the map asks for it: across all of them it hides what goes
+/// above the hero while the camera moves. See `message_layer.s` in the runtime.
+pub fn lines(text: &TextBox) -> (i32, i32) {
+    let top = TOPS[text.position.min(2) as usize] + TEXT_IN;
+    (top as i32, (top + (text.lines as i64).min(4) * LINE) as i32)
+}
+
 /// For each of `texts`, the positions the window can take with the
 /// panorama behind its letters, a bit each: 1 the top, 2 the middle, 4 the
 /// bottom. `beside` says whether the window carries it where there are no

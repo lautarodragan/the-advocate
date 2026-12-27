@@ -775,6 +775,7 @@ impl Asked {
             four_bits: false,
             no_masks: false,
             decor_at_no_cost: false,
+            waits: None,
             join_for_pictures: false,
             pictures_first: false,
             small_tiles: false,
