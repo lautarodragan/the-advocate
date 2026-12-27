@@ -58,12 +58,12 @@ int ui_icon(int x, int y, int color, int k) {
 int ui_text(int x, int y, int color, const char *s) { int x0 = x; while (*s) x += ui_letter(x, y, color, (uint8_t)*s++); return x - x0; }
 void ui_right(int x, int y, int color, const char *s) { ui_text(x - ui_width(s), y, color, s); }
 void ui_num(int x, int y, int color, int n) { char t[16]; snprintf(t, sizeof t, "%d", n); ui_right(x, y, color, t); }
-/* A CharSet's character looking down, with step `pose`; grey if they are out of it. `k` says which of four sheets to keep it in. */
+/* A CharSet's character looking down, with step `pose`; grey if they are out of it. `k` says which of four places to keep it in. */
 void ui_chara(int k, int n, int index, int pose, int x, int y, bool grey) {
     static image_t *f[4]; static int was[4] = {-1, -1, -1, -1}; int size; if (n < 0) return;
-    if (was[k] != n) { free(f[k]); f[k] = load("char%03d.img", n, &size); was[k] = n; } const image_t *m = f[k]; if (!m) return;
+    n = 8 * n + (index & 7); if (was[k] != n) { free(f[k]); f[k] = load("char%04d.img", n, &size); was[k] = n; } const image_t *m = f[k]; if (!m || !m->w) return;
     ui_top = MIN(ui_top, y); ui_bottom = MAX(ui_bottom, y + 32);
-    for (int j = 0; j < 32; j++) { const uint8_t *s = m->pix + (index / 4 * 128 + 64 + j) * m->stride + index % 4 * 72 + pose * 24; uint16_t *d = on(x, y + j);
+    for (int j = 0; j < 32; j++) { const uint8_t *s = m->pix + (64 + j) * m->stride + pose * 24; uint16_t *d = on(x, y + j);
         for (int i = 0; i < 24; i++) if (s[i]) { const uint8_t *c = m->pal + 3 * s[i]; int r = c[0], g = c[1], b = c[2]; if (grey) r = g = b = (r * 299 + g * 587 + b * 114) / 1000; d[i] = (r >> 3) << 11 | (g >> 3) << 6 | (b >> 3) << 1 | 1; } }
 }
 void ui_charas_free(void) { for (int k = 0; k < 4; k++) ui_chara(k, 0x7fff, 0, 0, 0, 0, false); }

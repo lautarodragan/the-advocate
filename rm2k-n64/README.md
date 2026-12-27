@@ -17,8 +17,9 @@ sprites per line, the banks, are not this console's.
 **It began as one game's**, A Blurred Line, on 2026-12-26. Ib came the day
 after, and is played on it from its beginning to each of its endings; and
 Vampires Dawn, whose chapters are played each from its own beginning; and
-then Desert Nightmare, Sunset over Imdahl, LISA: The First, El Dorado and The
-Longing Ribbon. The commands it does not know it says once, in
+then Desert Nightmare, Sunset over Imdahl, LISA: The First, El Dorado, The
+Longing Ribbon, Unterwegs in Düsterburg, The Way, The Frozen World, The Book
+of Three and Dooms 2. The commands it does not know it says once, in
 the log of a ROM built with `-DLOG`, and goes on. A game with more variables,
 items or people than there is room for is refused by `pack.py`, which says
 where the room is made.
@@ -56,7 +57,9 @@ somewhere else than `build/n64`. From the project it reads `[rom] name` and
 sent from, `walker`, the actor who walks when one goes
 to a map with nobody in the party, `data = "original"`, for a game whose edits
 in `data/` are only there because of the SNES —it is then imported again from
-`GAME_DIR`, with `advocate`, and `data/` is not read—, and `[words]`, what a text says in another
+`GAME_DIR`, with `advocate`, and `data/` is not read—, `newer`, for a game of
+RPG Maker 2000 from its version 1.50, which draws its battle animations over the
+pictures —one of 2003 is taken for newer—, and `[words]`, what a text says in another
 way here: the name of a button.
 
 **A saved game** is what RM2k's is: the scene halfway, whoever runs beside it,

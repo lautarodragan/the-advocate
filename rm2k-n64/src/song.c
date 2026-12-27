@@ -12,7 +12,7 @@ typedef struct { uint32_t t; uint8_t what, a, b, pad; } note_t;
 static const uint8_t *bank; static const uint16_t (*progs)[2]; static const zone_t *zones; static const sample_t *samples; static uint32_t rom;
 static struct { uint8_t prog, vol, expr, pan, range, rpn, rpn_hi; bool pedal; int bend; } ch[16];
 static struct { const zone_t *z; int c, key; float vel, freq, level, cb, from; int stage, ms; bool held; waveform_t w[2]; int turn; } v[VOICES];
-static struct { uint32_t file, head[4]; int n, count, at, back; float ms, tempo, vol, fade, to; bool on, rec, looped; int side; } s, kept; static waveform_t rec; static bool rec_open; static char rec_name[24];   /* a recording: record.c, on the first two channels */
+static struct { uint32_t file, head[4]; int n, count, at, back; float ms, tempo, vol, fade, to; bool on, rec, looped; int side; } s, kept, aside; static waveform_t rec; static bool rec_open; static char rec_name[24];   /* a recording: record.c, on the first two channels */
 /* A song is read from the cartridge as it goes, so many notes at a time: a long
  * one takes a third of a megabyte. */
 #define NOTES 128
@@ -106,8 +106,12 @@ void song_film(const char *name) {
     stop(); s.n = -1; if (on) song_play(was, vol * 100, tempo * 100, 0);
 }
 void song_fade(int ms) { s.to = 0; s.fade = -s.vol / MAX(1, ms); }
-void song_keep(void) { kept = s; }
-void song_kept(void) { if (!kept.on) return;
+/* The game keeps one, and a fight or a night at the inn puts one aside: they are
+ * two, or the fight would take the game's. One going out is none; and to go back
+ * to none is silence. */
+void song_keep(void) { kept = s; if (s.fade < 0) kept.on = false; }
+void song_aside(void) { aside = s; if (s.fade < 0) aside.on = false; }
+static void back_to(typeof(s) kept) { if (!kept.on) { song_play(-1, 0, 100, 0); return; }
 #ifdef LOG
     debugf("KEPT song %d at %d ms, now %d at %d\n", kept.n, (int)kept.ms, s.n, (int)s.ms);
 #endif
@@ -117,6 +121,9 @@ void song_kept(void) { if (!kept.on) return;
 #endif
     if (goes_on) return;   /* the same one all along: it was never cut */
     if (!s.rec && at < s.count) { for (int i = 0; i < at; i++) { const note_t *e = note(i); if (e->what >> 4 != 9 && e->what >> 4 != 8) event(e); } s.at = at; s.ms = ms; } }
+void song_kept(void) { back_to(kept); }
+void song_back(void) { back_to(aside); }
+void song_io(void) { int16_t n = kept.on ? kept.n + 1 : 0, to = kept.to * 100 + .5f, tempo = kept.tempo * 100 + .5f; IO(n); IO(to); IO(tempo); if (!io_writing) { memset(&kept, 0, sizeof kept); if (n > 0) { kept.on = true; kept.n = n - 1; kept.to = to / 100.f; kept.tempo = tempo / 100.f; kept.side = 50; } } }
 void song_update(void) {                             /* ten milliseconds */
     if (!s.on) return;
     if (s.fade) { s.vol += s.fade * 10; if (s.fade > 0 ? s.vol >= s.to : s.vol <= .001f) { s.vol = s.to; s.fade = 0; if (s.vol <= 0) { stop(); s.n = -1; return; } } }

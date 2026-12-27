@@ -52,7 +52,19 @@ class Images:
             i=Image.open(p); i=i if i.mode=='P' else i.convert('RGB').quantize(256)
             n=sum(v>=0 for v in s.at.values()); img(*i.size,turned(i.getpalette(),hue) if hue else i.getpalette(),i.tobytes(),'%s%03d.img'%(s.kind,n)); s.at[k]=n
         return s.at[k]
-chars=Images('CharSet','char'); panos=Images('Panorama','pano'); systems=Images('System','sys'); faces=Images('FaceSet','face'); pictures=Images('Picture','pic'); battles=Images('Battle','anim')
+class Characters(Images):
+    """The CharSets, a file for each of their eight characters, CharSet * 8 + character: src/screen.c. One with nothing drawn has no size."""
+    def __call__(s,name,hue=0):
+        k=(name or '').lower()
+        if k not in s.at:
+            p=image_path(s.folder,name)
+            if not p: s.at[k]=-1; return -1
+            i=Image.open(p); i=i if i.mode=='P' else i.convert('RGB').quantize(256); pal=i.getpalette(); a=np.zeros((256,288),'u1'); g=np.array(i)[:256,:288]; a[:g.shape[0],:g.shape[1]]=g; n=sum(v>=0 for v in s.at.values()); s.at[k]=n
+            n<256 or sys.exit('more than 256 CharSets: src/screen.c, `SHEETS`')
+            for c in range(8):
+                b=a[c//4*128:c//4*128+128,c%4*72:c%4*72+72]; img(72,128,pal,b.tobytes(),'char%04d.img'%(8*n+c)) if b.any() else img(0,0,pal,b'','char%04d.img'%(8*n+c))
+        return s.at[k]
+chars=Characters('CharSet','char'); panos=Images('Panorama','pano'); systems=Images('System','sys'); faces=Images('FaceSet','face'); pictures=Images('Picture','pic'); battles=Images('Battle','anim')
 def linked(p):
     """What a `<name>.link.wav` stands for: a line of text, Ineluki's MP3 patch for RM2k, with the file it plays, from the folder it is in; a "loop" at its end asks for what a song does here anyway."""
     if not p.lower().endswith('.link.wav') or os.path.getsize(p)>=500: return p
@@ -111,7 +123,7 @@ WORDS=N64.get('words',{})                             # what a text says otherwi
 def said_here(t):
     for was,now in WORDS.items(): t=t.replace(was,now)
     return t
-EXTRA={11560:movie,10640:faces,10710:backdrops,11110:pictures,11550:sounds,11510:songs,10130:faces,11720:panos,10680:systems,10660:songs,10670:sounds}
+EXTRA={11560:movie,13210:backdrops,10640:faces,10710:backdrops,11110:pictures,11550:sounds,11510:songs,10130:faces,11720:panos,10680:systems,10660:songs,10670:sounds}
 class Blob:
     """A file: a header, and after it what the header points to."""
     def __init__(s): s.b=bytearray(); s.strings={}
@@ -141,7 +153,7 @@ class Blob:
         return s.add(rows) if rows else 0,len(r['move_commands'])
 def tiles_of(f): return [int(x) for l in open(f) if not l.startswith('#') for x in l.split()]
 # What the engine has room for. Past any of these it would lose something without a word: better to stop here.
-ROOM=[('variables',5000,'src/rm2k.h, `vars`'),('switches',5000,'src/rm2k.h, `switches`'),('items',999,'src/rm2k.h, `items`'),('actors',63,'src/db.h, `men`'),('skills',415,'src/db.h, man_t.skills'),('states',30,'src/db.h, man_t.states'),('attributes',31,'src/db.h, `attrs`')]
+ROOM=[('variables',5000,'src/rm2k.h, `vars`'),('switches',5000,'src/rm2k.h, `switches`'),('items',999,'src/rm2k.h, `items`'),('actors',63,'src/db.h, `men`'),('skills',415,'src/db.h, man_t.skills'),('states',62,'src/db.h, man_t.states'),('attributes',31,'src/db.h, `attrs`')]
 over=[]
 for name,room,where in ROOM:
     n=max((x['id'] for x in J('db/%s.json'%name)),default=0)
@@ -242,7 +254,7 @@ for i in range(max(ab)+1):
 ao=b.add(rows); st=tree['start']; sy=J('db/system.json'); party=(sy['party']+[0]*4)[:4]
 # Where a [Debug] game starts, and who walks when nobody would be seen: the first with a CharSet, or n64.toml's `walker`.
 de=PROJECT.get('maps',{}).get('debug_start') or {}; walker=int(N64.get('walker') or next((i for i in sorted(ab) if ab[i]['character_name']),1))
-b.b[:64]=struct.pack('>4sHHHHIIHH4H4H',b'GAM1',st['party_map_id'],st['party_x'],st['party_y'],max(by or [0]),co,ao,max(ab)+1,0,*party,de.get('map',0),de.get('x',0),de.get('y',0),walker).ljust(64,b'\0')
+b.b[:64]=struct.pack('>4sHHHHIIHH4H4H',b'GAM1',st['party_map_id'],st['party_x'],st['party_y'],max(by or [0]),co,ao,max(ab)+1,1 if N64.get('newer',sy.get('ldb_id')==2003) else 0,*party,de.get('map',0),de.get('x',0),de.get('y',0),walker).ljust(64,b'\0')
 open(OUT+'game.bin','wb').write(b.b)
 # The database: a table per kind, by RM2k's numbers, row 0 unused.
 exec(open(HERE+'/pack_db.py').read())
@@ -287,7 +299,7 @@ for i,p in enumerate(songs.path):
 exec(open(HERE+'/pack_movie.py').read())
 import zlib
 n=zlib.crc32(json.dumps([[os.path.basename(p) for p in songs.path]]+[sorted((k,v) for k,v in x.at.items() if k) for x in(chars,panos,pictures,faces,systems)]).encode()); g=bytearray(open(OUT+'game.bin','rb').read())
-for f in [bytes(g)]+[open(OUT+'map%04d.bin'%k,'rb').read() for k in sorted(maps)]: n=zlib.crc32(f,n)
+for f in [bytes(g[:22])+bytes(2)+bytes(g[24:])]+[open(OUT+'map%04d.bin'%k,'rb').read() for k in sorted(maps)]: n=zlib.crc32(f,n)
 g[40:44]=struct.pack('>I',n); open(OUT+'game.bin','wb').write(g)   # a saved game of other data keeps no scene halfway, nor where anybody stands
 json.dump({'songs':songs.path,'sounds':sounds.path,'recorded':RECORDED},open(WORK+'files.json','w'))
 print(len(maps),'maps, %.1f MB;'%(total/1e6),len(sheets),'ChipSets',sum(v>=0 for v in chars.at.values()),'CharSets',sum(v>=0 for v in panos.at.values()),'panoramas; %.1f MB in all'%(sum(os.path.getsize(OUT+f) for f in os.listdir(OUT))/1e6))

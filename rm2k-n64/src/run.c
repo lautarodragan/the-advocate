@@ -93,7 +93,7 @@ bool menu_inn(int kind, int price) {
         bool yes = chosen == 0; chosen = -1; pressed = (joypad_buttons_t){0}; if (!yes) return false; gold -= price;
     }
     fade_all(255, 35);
-    if (sys_music[3].n >= 0) { song_keep(); song_play(sys_music[3].n, sys_music[3].volume, sys_music[3].tempo, 0); for (int i = 0; i < 600 && !song_once(); i++) present(screen_draw); song_kept(); }
+    if (sys_music[3].n >= 0) { song_aside(); song_play(sys_music[3].n, sys_music[3].volume, sys_music[3].tempo, 0); for (int i = 0; i < 600 && !song_once(); i++) present(screen_draw); song_back(); }
     for (int i = 0; i < n_party; i++) man_heal(&men[party[i]]); must_refresh = true; dark = false; fade_all(0, 35); return true;
 }
 void run_io(void) { IO(transition); IO(dark); IO(timer_shown); IO(timer_fights); IO(mem_map); if (!io_writing) fade = fade_to = dark ? 255 : 0; }
@@ -103,7 +103,8 @@ void run(interp_t *in) {
     for (int done = 0; done < 5000; done++) {
         if (in->wait > 0) { in->wait--; return; }
         if (in->wait_routes) { if (!routes_over()) return; in->wait_routes = false; }
-        if ((in == &scene || in == &fight_run) && talking) return;
+        if (talking && (in == &scene || in == &fight_run || in->shows)) return;   /* one that runs beside waits for its own box, and for nobody else's */
+        in->shows = false;
         if (in->key_wait) {
             /* Not with a message open, nor while RM2k would still be closing it:
              * the A that ends a message is the message's. */
@@ -116,7 +117,7 @@ void run(interp_t *in) {
             bool one = n_ >= 10, down = one ? ASK(6) : ASK(2), left = one ? ASK(7) : ASK(2), right = one ? ASK(8) : ASK(2), up = one ? ASK(9) : ASK(2), lean = !p[1];
             if (down && (j.d_down || (lean && pad.stick_y < -40))) k = 1; if (left && (j.d_left || (lean && pad.stick_x < -40))) k = 2; if (right && (j.d_right || (lean && pad.stick_x > 40))) k = 3; if (up && (j.d_up || (lean && pad.stick_y > 40))) k = 4;
             if (ASK(3) && j.a) k = 5; if (ASK(4) && j.b) k = 6; if (one && ASK(5) && j.c_right) k = 7;
-            V(in->key_var) = k; must_refresh = true; if (!k && p[1]) return; in->key_wait = false; if (p[1]) keyed = frames;   /* one press answers one question; the hero has it too, as in RM2k */
+            V(in->key_var) = k; changed_vars(in->key_var, in->key_var); if (!k && p[1]) return; in->key_wait = false; if (p[1]) keyed = frames;   /* one press answers one question; the hero has it too, as in RM2k */
         }
         /* What the last command changed is looked at now: a parallel page that
          * puts another in its own place, or erases itself, stops here; not one
@@ -131,22 +132,22 @@ void run(interp_t *in) {
          * and so does what takes the screen away. */
         if (talking) switch (c->code) { case 10110: case 10140: case 10150: case 10710: case 10720: case 10730: case 10740: case 10810: case 10830: case 11910: case 11950: case 12420: f->at--; return; }
         switch (c->code) {
-        case 10150: { const char *none[1]; talk_number(none, 0, P(0), P(1)); return; }
+        case 10150: { const char *none[1]; talk_number(none, 0, P(0), P(1)); in->shows = true; return; }
         case 0: case 10: case 12410: case 22410: case 12110: case 20110: case 22011: case 20141: break;
         case 10120: box_clear = P(0); box_place = P(1); box_fixed = !P(2); { extern bool events_go_on; events_go_on = P(3); } break;
         case 10130: face_sheet = P(c->n - 1); face_index = P(0); face_right = P(1); face_turned = P(2) && c->n > 3; break;   /* the last of all is the sheet */
         case 10680: ui_skin(P(c->n - 1)); break;
-        case 10110: message(in, f, c); return;
+        case 10110: message(in, f, c); in->shows = true; return;
         case 10140: { f->at--; const cmd_t *q = c; const char *lines[4]; int n = 0; f->at++;   /* a choice with no message before */
             for (int i = f->at; i < f->n && !(f->cmds[i].code == 20141 && f->cmds[i].indent == ind); i++) if (f->cmds[i].code == 20140 && f->cmds[i].indent == ind && n < 4 && ((const int32_t *)AT(f->base, f->cmds[i].params))[0] < 4) lines[n++] = text_of(f, &f->cmds[i]);
-            talk_start(lines, n, n, ((const int32_t *)AT(f->base, q->params))[0]); return; }
+            talk_start(lines, n, n, ((const int32_t *)AT(f->base, q->params))[0]); in->shows = true; return; }
         case 20140:                                  /* an option: the one picked goes in, the rest are passed */
             if (chosen < 0 || P(0) != chosen) { skip_to(f, ind, 20140, 20141, 20141); if (chosen >= 0 && f->at < f->n) break; if (f->at < f->n) f->at = f->at; }
             else chosen = -1;
             break;
         case 10210: { int a = P(1), b = P(0) == 1 ? P(2) : P(1); if (P(0) == 2) a = b = V(P(1));
             for (int i = MAX(a, 1); i <= MIN(b, 5000); i++) switches[i] = P(3) == 0 ? 1 : P(3) == 1 ? 0 : !switches[i];
-            must_refresh = true; break; }
+            changed_switches(a, b); break; }
         case 10220: { int v = 0;
             switch (P(4)) {
             case 0: v = P(5); break; case 1: v = V(P(5)); break; case 2: v = V(V(P(5))); break;
@@ -159,7 +160,7 @@ void run(interp_t *in) {
             default: missing("a variable's source", P(4)); }
             int a = P(1), b = P(0) == 1 ? P(2) : P(1); if (P(0) == 2) a = b = V(P(1));
             for (int i = MAX(a, 1); i <= MIN(b, 5000); i++) set_var(i, P(3), v);
-            must_refresh = true; break; }
+            changed_vars(a, b); break; }
         case 10230: { int s = P(1) ? V(P(2)) : P(2); if (P(0) == 0) timer_left = s * 60 + 59; else { timer_on = P(0) == 1; timer_shown = timer_on && P(3); timer_fights = timer_on && P(4); } must_refresh = true; break; }
         case 10310: { int v = P(1) ? V(P(2)) : P(2); gold = MAX(0, MIN(999999, gold + (P(0) ? -v : v))); break; }
         case 10320: { int id = (P(1) ? V(P(2)) : P(2)) % 1000, v = P(3) ? V(P(4)) : P(4); items[id] = MAX(0, MIN(99, items[id] + (P(0) ? -v : v))); must_refresh = true; break; }
@@ -199,12 +200,12 @@ void run(interp_t *in) {
         case 12420: menu_over(); return;
         case 12510: back_to_title = true; return;
         case 10810: if (teleport_from(in, P(0), P(1), P(2), P(3) - 1)) return; break;
-        case 10820: V(P(0)) = map->id; V(P(1)) = hero.x; V(P(2)) = hero.y; mem_map = map->id; break;
+        case 10820: V(P(0)) = map->id; V(P(1)) = hero.x; V(P(2)) = hero.y; mem_map = map->id; for (int i = 0; i < 3; i++) changed_vars(P(i), P(i)); break;
         case 10830: if (teleport_from(in, V(P(0)), V(P(1)), V(P(2)), -1)) return; break;
         case 10860: { chara_t *e = who(P(0), f->event); if (e) { e->x = P(1) ? V(P(2)) : P(2); e->y = P(1) ? V(P(3)) : P(3); e->left = 0; e->jumping = false; } break; }
         case 10870: { chara_t *a = who(P(0), f->event), *b = who(P(1), f->event); if (a && b) { int x = a->x, y = a->y; a->x = b->x; a->y = b->y; b->x = x; b->y = y; a->left = b->left = 0; } break; }
-        case 10910: V(P(3)) = terrain_at(P(0) ? V(P(1)) : P(1), P(0) ? V(P(2)) : P(2)); break;
-        case 10920: { int x = P(0) ? V(P(1)) : P(1), y = P(0) ? V(P(2)) : P(2), id = 0; for (int i = 0; i < n_events; i++) if (events[i].x == x && events[i].y == y) id = events[i].id; V(P(3)) = id; break; }
+        case 10910: V(P(3)) = terrain_at(P(0) ? V(P(1)) : P(1), P(0) ? V(P(2)) : P(2)); changed_vars(P(3), P(3)); break;
+        case 10920: { int x = P(0) ? V(P(1)) : P(1), y = P(0) ? V(P(2)) : P(2), id = 0; for (int i = 0; i < n_events; i++) if (events[i].x == x && events[i].y == y) id = events[i].id; V(P(3)) = id; changed_vars(P(3), P(3)); break; }
         case 11010: { int t = P(0) < 0 ? transition[0] : P(0); dark = true; go_dark(t); break; }
         case 11020: { int t = P(0) < 0 ? transition[1] : P(0); dark = false; go_light(t); break; }
         case 11030: tone.to_r = P(0); tone.to_g = P(1); tone.to_b = P(2); tone.to_s = P(3); tone.time = P(4) * 6; if (P(5)) in->wait = P(4) * 6; break;
@@ -219,7 +220,7 @@ void run(interp_t *in) {
         case 11120: pic_move(p, c->n); if (P(15)) in->wait = P(14) * 6; break;
         case 11130: pic_erase(P(0)); break;
         case 11210: { chara_t *e = who(P(1), f->event); int t = anim_start(P(0), e, P(3)); if (P(2)) in->wait = t; break; }
-        case 11320: { chara_t *e = who(P(0), f->event); if (e) { e->flash_rgb[0] = P(1); e->flash_rgb[1] = P(2); e->flash_rgb[2] = P(3); e->flash = P(4); e->flash_time = P(5) * 6; } if (P(6)) in->wait = P(5) * 6; break; }
+        case 11320: { chara_t *e = who(P(0), f->event); if (e) { e->flash_rgb[0] = P(1); e->flash_rgb[1] = P(2); e->flash_rgb[2] = P(3); e->flash = P(4); e->flash_time = P(5) * 6; flashes = MAX(flashes, P(5) * 6); } if (P(6)) in->wait = P(5) * 6; break; }
         case 11510: song_play(P(c->n - 1), P(1), P(2), P(0)); song_side(P(3)); break;
         case 11520: song_fade(P(0)); break;
         case 11530: song_keep(); break;

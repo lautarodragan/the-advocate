@@ -2,7 +2,7 @@
 #include "db.h"
 const int DX[8] = {0, 1, 0, -1, 1, 1, -1, -1}, DY[8] = {-1, 0, 1, 0, -1, 1, 1, -1};
 static const int BIT[4] = {8, 4, 1, 2};
-extern const kind_t *kinds;
+extern const kind_t *kinds; extern uint8_t quiet[4096]; extern bool called; void wake(const chara_t *c);
 
 static int chip_of(int id) {                         /* a lower tile's place in the ChipSet's lists */
     if (id >= 5000) return 18 + id - 5000;
@@ -64,7 +64,7 @@ bool walk(chara_t *c, int dir) {
     if (!ok) {
         /* Whoever is to start on touching the hero does as a step is stopped by
          * them, however they were walking: RM2k's CheckCollisonOnMoveFailure. */
-        if (c != &hero && c->page && c->page->trigger == 2 && c->page->n_cmds && c->layer == SAME && !scene.on && round_x(x + DX[dir]) == hero.x && round_y(y + DY[dir]) == hero.y) { c->starting = true; c->by_key = false; c->stop = 0; }
+        if (c != &hero && c->page && c->page->trigger == 2 && c->page->n_cmds && c->layer == SAME && !scene.on && round_x(x + DX[dir]) == hero.x && round_y(y + DY[dir]) == hero.y) { c->starting = called = true; c->by_key = false; c->stop = 0; }
         return false;
     }
     c->x = round_x(x + DX[dir]); c->y = round_y(y + DY[dir]); c->from_x = c->x - DX[dir]; c->from_y = c->y - DY[dir]; c->left = STEP; return true;   /* past an edge it comes from outside */
@@ -125,7 +125,7 @@ static void follow(chara_t *c, const uint32_t *r, int n, int *at, bool repeat, b
             case 29: c->speed = MAX(c->speed - 1, 1); break;
             case 30: c->freq = MIN(c->freq + 1, 8); break;
             case 31: c->freq = MAX(c->freq - 1, 1); break;
-            case 32: case 33: switches[a % 5001] = k == 32; must_refresh = true; break;
+            case 32: case 33: switches[a % 5001] = k == 32; changed_switches(a % 5001, a % 5001); break;
             case 34: c->sheet = (int16_t)(a >> 8); c->index = a & 255; c->tile = -1; break;
             case 35: noise_play((int16_t)a); break;
             case 36: c->through = c->passes = true; break;
@@ -145,7 +145,7 @@ chara_t *who(int target, int self) {
     return NULL;
 }
 void route_force(chara_t *c, const cmd_t *cmd, const int32_t *p) {
-    c->route = (const uint32_t *)p + 4; c->n_route = cmd->n - 4; c->at = 0; c->freq = p[1]; c->repeat = p[2]; c->skippable = p[3]; c->forced = true; c->max_stop = 0;
+    c->route = (const uint32_t *)p + 4; c->n_route = cmd->n - 4; c->at = 0; c->freq = p[1]; c->repeat = p[2]; c->skippable = p[3]; c->forced = true; c->max_stop = 0; wake(c);
 }
 bool routes_over(void) {
     if (hero.forced && !hero.repeat) return false;
@@ -175,8 +175,14 @@ static void on_its_own(chara_t *c) {
     c->max_stop = after_step(c->freq); if (p->move == 1) c->max_stop = c->max_stop * (3 + rand() % 6) / 5;
 }
 bool events_go_on;                                   /* MessageOptions': the rest keep walking while a scene runs */
+/* Of a town's hundreds of events most stand there: one that stays where it is,
+ * whose step does not beat, is left alone until its page changes or a route is
+ * given to it. It is a byte each, apart, for the cache's sake. */
+uint8_t quiet[4096]; bool called;                    /* and whether somebody waits to start */
+void wake(const chara_t *c) { if (c != &hero && c - events < (int)sizeof quiet) quiet[c - events] = 0; }
+static void rest(const chara_t *c) { if (c != &hero && !c->left && !c->forced && (!c->page || !c->page->move) && c - events < (int)sizeof quiet) quiet[c - events] = 1; }
 void chara_update(chara_t *c) {
-    if (c != &hero && !c->page) return;
+    if (c != &hero && !c->page) { rest(c); return; }
     bool walks = c->left > 0;                        /* and not only turns, which also sets `stop` to 0 */
     /* RM2k's order: what comes next first, and then a step of it in the same
      * tick, so a cell takes as many ticks as its speed says and none more.
@@ -191,17 +197,17 @@ void chara_update(chara_t *c) {
         walks = true; c->left -= c->jumping ? hop[c->speed] : 1 << (1 + c->speed); c->stop = 0;
         if (c->left <= 0) { c->left = 0; c->jumping = false; if (c->forced && c->at >= c->n_route && !c->repeat) { c->forced = false; c->freq = c->page_freq; c->max_stop = after_step(c->freq); } }   /* one whose last order was a step is over with it */
     }
-    walks |= c->left > 0; if (c->still || c->jumping) { c->pattern = 1; c->count = 0; return; }
-    if (c->anim == 4) return;
+    walks |= c->left > 0; if (c->still || c->jumping) { c->pattern = 1; c->count = 0; rest(c); return; }
+    if (c->anim == 4) { rest(c); return; }
     static const int walk_f[7] = {12, 12, 10, 8, 6, 5, 4}, on_f[7] = {16, 16, 12, 10, 8, 7, 6}, spin_f[7] = {24, 24, 16, 12, 8, 6, 4};
     if (c->anim == 5) { if (++c->count >= spin_f[c->speed]) { c->face = (c->face + 1) & 3; c->count = 0; } return; }
     bool always = c->anim == 1 || c->anim == 3;
-    if (always || walks || c->pattern == 0 || c->pattern == 2 || c->count < walk_f[c->speed] - 1) c->count++;
+    if (always || walks || c->pattern == 0 || c->pattern == 2 || c->count < walk_f[c->speed] - 1) c->count++; else rest(c);
     if (c->count >= on_f[c->speed] || (walks && c->count >= walk_f[c->speed])) { c->pattern = (c->pattern + 1) & 3; c->count = 0; }
 }
 static bool touch(int x, int y, int triggers, bool same, bool key) {
     bool any = false; x = round_x(x); y = round_y(y);
-    for (int i = 0; i < n_events; i++) { chara_t *e = &events[i]; if (e->page && e->x == x && e->y == y && (e->layer == SAME) == same && triggers >> e->page->trigger & 1 && e->page->n_cmds) { e->starting = any = true; e->by_key = key; } }
+    for (int i = 0; i < n_events; i++) { chara_t *e = &events[i]; if (e->page && e->x == x && e->y == y && (e->layer == SAME) == same && triggers >> e->page->trigger & 1 && e->page->n_cmds) { e->starting = called = any = true; e->by_key = key; } }
     return any;
 }
 bool map_fight(void);
@@ -211,7 +217,7 @@ int steps_walked;
 static void step_hurts(void) {
     bool red = false; steps_walked++; const terrain_t *t = TERRAIN(terrain_at(hero.x, hero.y));
     for (int i = 0; i < n_party; i++) { man_t *m = &men[party[i]]; if (m->states & 1) continue;
-        for (int s = 2; s < 31; s++) if (m->states >> (s - 1) & 1) { const state_t *q = STATE(s); if (q->hp_steps > 0 && q->hp_map && steps_walked % q->hp_steps == 0 && q->hp_kind < 2) { man_hp(m, q->hp_kind ? q->hp_map : -(int)q->hp_map, false); red |= !q->hp_kind; } if (q->sp_steps > 0 && q->sp_map && steps_walked % q->sp_steps == 0 && q->sp_kind < 2) { man_sp(m, q->sp_kind ? q->sp_map : -(int)q->sp_map); red |= !q->sp_kind; } }
+        for (int s = 2; s < STATES; s++) if (m->states >> (s - 1) & 1) { const state_t *q = STATE(s); if (q->hp_steps > 0 && q->hp_map && steps_walked % q->hp_steps == 0 && q->hp_kind < 2) { man_hp(m, q->hp_kind ? q->hp_map : -(int)q->hp_map, false); red |= !q->hp_kind; } if (q->sp_steps > 0 && q->sp_map && steps_walked % q->sp_steps == 0 && q->sp_kind < 2) { man_sp(m, q->sp_kind ? q->sp_map : -(int)q->sp_map); red |= !q->sp_kind; } }
         if (t->damage && (t->damage < 0 || !man_weapon_flag(m, I_NO_FLOOR))) { man_hp(m, -t->damage, false); red |= t->damage > 0; } }
     if (red) { flash_rgb[0] = 31; flash_rgb[1] = flash_rgb[2] = 10; flash = 20; flash_time = 6; }
 }
@@ -227,8 +233,8 @@ static void hero_stepped(void) {
 static void hero_acts(void) {
     if (hero.left || scene.on || talking || hero.forced) return;
     if (may_fight) { may_fight = false; if (map_fight()) return; }
-    if (touch(hero.x, hero.y, 1 << 2, false, false)) return;
-    for (int i = 0; i < n_events; i++) if (events[i].starting) return;
+    extern int n_bump; if (n_bump && touch(hero.x, hero.y, 1 << 2, false, false)) return;
+    if (called) for (int i = 0; i < n_events; i++) if (events[i].starting) return;
     int d = held.d_up || pad.stick_y > 40 ? UP : held.d_down || pad.stick_y < -40 ? DOWN : held.d_left || pad.stick_x < -40 ? LEFT : held.d_right || pad.stick_x > 40 ? RIGHT : -1;
     if (d >= 0) {
         extern int dbg_speed; bool ghost = hero.through; hero.through = ghost || ghosting; if (dbg_speed) hero.speed = dbg_speed; /* C up turns it on and off, C left while it is held: walks through everything, as RM2k's Ctrl in a test */

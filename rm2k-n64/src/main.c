@@ -215,7 +215,7 @@ start:
 #endif
             if (pressed.start && talking) se(SE_NO); else if (pressed.start) { extern void menu_debug(void); menu_debug(); shown = get_ticks(); break; }
 #ifdef TOUR
-            static int stops; if (frames % TOUR == TOUR - 1 && !i) { if (++stops > TOUR_STOPS) { debugf("TOUR OVER\n"); while (1) {} } if (stops >= 49) debugf("HOP from %d\n", map->id); hop(1); HEAP("a hop"); heap_stats_t h; sys_get_heap_stats(&h); debugf("stop %d map %d heap %d of %d\n", stops, map->id, h.used, h.total); }
+            static int stops, since; if (!i && (since += steps) >= TOUR) { since = 0; if (++stops > TOUR_STOPS) { debugf("TOUR OVER\n"); while (1) {} } if (stops >= 49) debugf("HOP from %d\n", map->id); hop(1); HEAP("a hop"); heap_stats_t h; sys_get_heap_stats(&h); debugf("stop %d map %d heap %d of %d\n", stops, map->id, h.used, h.total); }
 #endif
 #ifdef LOG
             HEAP("hop"); uint32_t a_ = get_ticks(); map_update(); uint32_t b_ = get_ticks(); HEAP("map_update"); screen_update(); HEAP("screen_update"); uint32_t c_ = get_ticks(); spent[0] += TICKS_DISTANCE(a_, b_); spent[1] += TICKS_DISTANCE(b_, c_); n_spent++;

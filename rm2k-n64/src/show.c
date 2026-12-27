@@ -22,17 +22,20 @@ uint16_t *tint_pal(const image_t *img, int r, int g, int b, int s, bool keyed) {
     }
     return to;
 }
-void pic_erase(int id) { if (id < 1 || id > 50) return; pic_t *p = &pics[id]; if (p->img) { rspq_wait(); free(p->img); } memset(p, 0, sizeof *p); }
+/* Two pictures of one image, as a landscape that goes round is made of, are one in memory. */
+static bool shared(const pic_t *p) { for (int i = 1; i <= 50; i++) if (&pics[i] != p && pics[i].img == p->img) return true; return false; }
+static image_t *image_of(int n) { int size; for (int i = 1; i <= 50; i++) if (pics[i].on && pics[i].img && pics[i].n == n) return pics[i].img; return load("pic%03d.img", n, &size); }
+void pic_erase(int id) { if (id < 1 || id > 50) return; pic_t *p = &pics[id]; if (p->img && !shared(p)) { rspq_wait(); free(p->img); } memset(p, 0, sizeof *p); }
 void pics_io(void) {
-    int n = 0, size; if (io_writing) for (int i = 1; i <= 50; i++) n += pics[i].on; IO(n); int i = 0;
-    for (; n > 0; n--) { if (io_writing) do i++; while (!pics[i].on); IO(i); if (i < 1 || i > 50) return; pic_t q = pics[i]; q.img = NULL; IO(q); if (!io_writing) { pic_erase(i); q.img = load("pic%03d.img", q.n, &size); if (q.img) pics[i] = q; } }
+    int n = 0; if (io_writing) for (int i = 1; i <= 50; i++) n += pics[i].on; IO(n); int i = 0;
+    for (; n > 0; n--) { if (io_writing) do i++; while (!pics[i].on); IO(i); if (i < 1 || i > 50) return; pic_t q = pics[i]; q.img = NULL; IO(q); if (!io_writing) { pic_erase(i); q.img = image_of(q.n); if (q.img) pics[i] = q; } }
 }
 int pics_on(void) { int n = 0; for (int i = 1; i <= 50; i++) n += pics[i].on; return n; }
 void pics_erase(void) { for (int i = 1; i <= 50; i++) if (pics[i].on) pic_erase(i); }
 #define PV(i) (p[1] ? vars[p[i] % 5001] : p[i])
 void pic_show(const int32_t *p, int n) {
-    int id = p[0], size; if (id < 1 || id > 50) return; pic_t *q = &pics[id]; int img = p[n - 1];
-    if (!(q->on && q->n == img)) { pic_erase(id); if (img < 0) return; q->img = load("pic%03d.img", img, &size); if (!q->img) return; }
+    int id = p[0]; if (id < 1 || id > 50) return; pic_t *q = &pics[id]; int img = p[n - 1];
+    if (!(q->on && q->n == img)) { pic_erase(id); if (img < 0) return; q->img = image_of(img); if (!q->img) return; }
     q->n = img; q->on = true; q->x = q->fx = PV(2); q->y = q->fy = PV(3); q->fixed = p[4]; q->zoom = q->fzoom = p[5]; q->tr = q->ftr = p[6]; q->keyed = p[7];
     extern void camera(void); if (q->fixed) { camera(); q->x = q->fx += far_x; q->y = q->fy += far_y; }
     q->r = q->fr = p[8]; q->g = q->fg = p[9]; q->b = q->fb = p[10]; q->s = q->fs = p[11]; q->effect = p[12]; q->power = q->fpower = p[13]; q->turn = 0; q->wave = 0; q->time = 0;
@@ -53,7 +56,7 @@ bool anim_running(void) { return an.id != 0; }
 bool anim_only_heard; extern bool fighting; void fight_struck(int r, int g, int b, int power);   /* on the party an animation is only heard */
 void anim_timing(int id, int frame) {
     const anim_t *a = anim_get(id); const timing_t *t = AT(anims, a->timings);
-    for (int i = 0; i < a->n_timings; i++) if (t[i].frame == frame + 1) { noise_play(t[i].sound); if (t[i].scope && anim_only_heard) continue; if (t[i].scope == 1 && fighting) fight_struck(t[i].r, t[i].g, t[i].b, t[i].power); if (t[i].scope == 2) { flash_rgb[0] = t[i].r; flash_rgb[1] = t[i].g; flash_rgb[2] = t[i].b; flash = t[i].power; flash_time = 12; } if (t[i].scope == 1 && an.on && !fighting) { an.on->flash = t[i].power; an.on->flash_time = 12; an.on->flash_rgb[0] = t[i].r; an.on->flash_rgb[1] = t[i].g; an.on->flash_rgb[2] = t[i].b; } }
+    for (int i = 0; i < a->n_timings; i++) if (t[i].frame == frame + 1) { noise_play(t[i].sound); if (t[i].scope && anim_only_heard) continue; if (t[i].scope == 1 && fighting) fight_struck(t[i].r, t[i].g, t[i].b, t[i].power); if (t[i].scope == 2) { flash_rgb[0] = t[i].r; flash_rgb[1] = t[i].g; flash_rgb[2] = t[i].b; flash = t[i].power; flash_time = 12; } if (t[i].scope == 1 && an.on && !fighting) { an.on->flash = t[i].power; an.on->flash_time = 12; flashes = MAX(flashes, 12); an.on->flash_rgb[0] = t[i].r; an.on->flash_rgb[1] = t[i].g; an.on->flash_rgb[2] = t[i].b; } }
 }
 /* What a skill sounds like out of a fight: the first sound of its animation. */
 void anim_sound(int id) { const anim_t *a = anim_get(id); if (!a) return; const timing_t *t = AT(anims, a->timings); for (int i = 0; i < a->n_timings; i++) if (t[i].sound >= 0) { noise_play(t[i].sound); return; } }
@@ -72,16 +75,26 @@ void show_update(void) {
     if (an.id) { if (!(an.frame & 1)) anim_timing(an.id, an.frame / 2); if (++an.frame >= anim_get(an.id)->n_frames * 2) an.id = 0; }
 }
 static void blend(int alpha) { rdpq_set_mode_standard(); rdpq_mode_tlut(TLUT_RGBA16); rdpq_mode_alphacompare(1); if (alpha < 255) { rdpq_set_fog_color(RGBA32(0, 0, 0, alpha)); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY_CONST); } }
+/* Some lines of an image, and of them only what is on the screen: many are twice as wide. */
+static void seen_blit(const surface_t *s, int x, int y, int line, int n) {
+    int from = MAX(0, -x) & ~7, w = MIN(s->width - from, SW - x - from); if (w > 0 && n > 0) rdpq_tex_blit(s, x + from, y, &(rdpq_blitparms_t){.s0 = from, .t0 = line, .width = w, .height = n});
+}
 void show_pics(int cx, int cy) {
     for (int i = 1; i <= 50; i++) {
         pic_t *p = &pics[i]; if (!p->on || !p->img || p->zoom <= 0) continue; int alpha = 255 * (100 - (int)p->tr) / 100; if (alpha <= 0) continue;
-        image_t *m = p->img; surface_t s = surface_make(m->pix, FMT_CI8, m->w, m->h, m->stride); double x = p->x - (p->fixed ? cx - cam_x + far_x : 0), y = p->y - (p->fixed ? cy - cam_y + far_y : 0);
-        blend(alpha); rdpq_tex_upload_tlut(tint_pal(m, p->r, p->g, p->b, p->s, p->keyed), 0, 256);
+        image_t *m = p->img; surface_t s = surface_make(m->pix, FMT_CI8, m->w, m->h, m->stride); double x = p->x - (cx - cam_x) - (p->fixed ? far_x : 0), y = p->y - (cy - cam_y) - (p->fixed ? far_y : 0);   /* an earthquake takes them all */
+        blend(alpha); uint16_t *lut = tint_pal(m, p->r, p->g, p->b, p->s, p->keyed);
+        /* And so does a flash of the screen, before how much of them is seen through. */
+        if (flash >= 1) { int w = MIN(31, (int)flash); for (int k = 0; k < 256; k++) { int v = lut[k], R = v >> 11, G = v >> 6 & 31, B = v >> 1 & 31; lut[k] = (R + (flash_rgb[0] - R) * w / 31) << 11 | (G + (flash_rgb[1] - G) * w / 31) << 6 | (B + (flash_rgb[2] - B) * w / 31) << 1 | (v & 1); } }
+        rdpq_tex_upload_tlut(lut, 0, 256);
         if (p->effect == 2 && p->power > 0) {
             if (!wave_of[64]) for (int k = 0; k < 256; k++) wave_of[k] = 4 * sinf(k * (float)M_PI / 128);
             float z = p->zoom / 100; int x0 = x - m->w * z / 2, y0 = y - m->h * z / 2;
-            for (int l = MAX(0, -y0); l < m->h * z && y0 + l < SH; l++) { int off = p->power * z * wave_of[(p->wave + (int)(8 * l / z)) & 255]; rdpq_tex_blit(&s, x0 + off, y0 + l, &(rdpq_blitparms_t){.t0 = l / z, .height = 1, .scale_x = z}); }
-        } else if (p->zoom == 100 && !p->turn) rdpq_tex_blit(&s, (int)x - m->w / 2, (int)y - m->h / 2, NULL);
+            int end = MIN(m->h * z, SH - y0);
+#define OFF(l) (int)(p->power * z * wave_of[(p->wave + (int)(8 * (l) / z)) & 255])
+            /* A line at a time; at its own size, as many as go to the same place at once. */
+            for (int l = MAX(0, -y0), n; l < end; l += n) { int off = OFF(l); n = 1; if (z == 1) while (l + n < end && OFF(l + n) == off) n++; if (z == 1) seen_blit(&s, x0 + off, y0 + l, l, n); else rdpq_tex_blit(&s, x0 + off, y0 + l, &(rdpq_blitparms_t){.t0 = l / z, .height = n, .scale_x = z}); }
+        } else if (p->zoom == 100 && !p->turn) { int Y = (int)y - m->h / 2, t = MAX(0, -Y); seen_blit(&s, (int)x - m->w / 2, Y + t, t, MIN(m->h - t, SH - Y - t)); }
         else rdpq_tex_blit(&s, x, y, &(rdpq_blitparms_t){.cx = m->w / 2, .cy = m->h / 2, .scale_x = p->zoom / 100, .scale_y = p->zoom / 100, .theta = -p->turn * 2 * M_PI / 256});
     }
 }

@@ -22,7 +22,7 @@ typedef struct { char magic[4]; uint16_t id, w, h, chipset; uint32_t cells, even
     uint8_t loop_x, loop_y, auto_x, auto_y; int8_t sx, sy; uint8_t scroll, music; int16_t song; uint8_t volume, tempo, pad[28]; } map_t;
 typedef struct { uint32_t cmds; uint16_t n; uint8_t trigger, asks; uint16_t sw, pad; } common_t;
 typedef struct { int16_t sheet; uint8_t index, transparent; uint16_t level, pad; uint32_t name; } actor_t;
-typedef struct { char magic[4]; uint16_t map, x, y, n_common; uint32_t common, actors; uint16_t n_actors, pad, party[4], debug[3], walker; uint32_t data; } game_t;   /* `debug`: the map and the cell a [Debug] game starts on, 0 for none; `walker`: who is put to walk where nobody would be seen; `data`: a number of its data, which a saved game keeps */
+typedef struct { char magic[4]; uint16_t map, x, y, n_common; uint32_t common, actors; uint16_t n_actors, newer, party[4], debug[3], walker; uint32_t data; } game_t;   /* `newer`: RPG Maker 2000 from its version 1.50, or 2003 from its 1.05, which draw a battle animation over the pictures; `debug`: the map and the cell a [Debug] game starts on, 0 for none; `walker`: who is put to walk where nobody would be seen; `data`: a number of its data, which a saved game keeps */
 /* A saved game is written and read by the same functions, each for what it
  * has: `IO` puts a thing in, or takes it out. save.c. */
 extern bool io_writing; void io(void *p, int n);
@@ -49,11 +49,11 @@ typedef struct {
 typedef struct { const void *base; const cmd_t *cmds; int n, at, event; } frame_t;
 typedef struct interp {
     frame_t stack[24]; int depth, wait; bool on, wait_routes, by_key, key_wait; int key_var; const int32_t *key_p; int key_n;
-    uint8_t branch[64];
+    uint8_t branch[64]; bool shows;                  /* the box that is open is this one's */
 } interp_t;
 
 extern const game_t *game; extern const map_t *map; extern const chipset_t *chipset;
-extern chara_t hero, *events; extern int n_events, frames;
+extern int flashes; extern chara_t hero, *events; extern int n_events, frames;
 /* A map may go on from its other side: its places are counted round. */
 #define LOOP_X (map->scroll & 2)
 #define LOOP_Y (map->scroll & 1)
@@ -69,7 +69,7 @@ extern bool must_refresh;
 extern interp_t scene;                               /* the one in the foreground */
 
 /* game.c */
-void game_start(void); void map_load(int id, int x, int y, int dir); void map_update(void); void pages_refresh(void);
+void game_start(void); void map_load(int id, int x, int y, int dir); void map_update(void); void pages_refresh(void); void changed_switches(int a, int b); void changed_vars(int a, int b);
 const common_t *common_event(int id); void hero_look(void);
 /* walk.c */
 chara_t *who(int target, int self); bool walk(chara_t *c, int dir); void chara_update(chara_t *c); void hero_update(void); void route_force(chara_t *c, const cmd_t *cmd, const int32_t *p);
@@ -103,7 +103,7 @@ int chara_x(const chara_t *c); int chara_y(const chara_t *c);
 typedef struct { int16_t n; uint8_t volume, tempo; } noise_t; typedef struct { int16_t skin; uint8_t stretch, pad; noise_t se[12], music[8]; uint8_t fades[6]; } system_t; void noise_play(int n); extern const system_t *sys; extern noise_t sys_music[8]; void sys_music_reset(void);   /* the System's songs, which an event may change */
 enum { SE_CURSOR, SE_OK, SE_BACK, SE_NO, SE_BATTLE, SE_ESCAPE, SE_ENEMY_HITS, SE_ENEMY_HURT, SE_HURT, SE_DODGE, SE_ENEMY_DIES, SE_ITEM };
 void sound_init(void); void sound_play(int n, int volume, int tempo, int balance); void se(int k); void sound_update(void); void sound_stop(void);
-void song_play(int n, int volume, int tempo, int fadein); void song_side(int balance); void song_fade(int ms); void song_keep(void); void song_kept(void); void song_update(void);
+void song_play(int n, int volume, int tempo, int fadein); void song_side(int balance); void song_fade(int ms); void song_keep(void); void song_kept(void); void song_aside(void); void song_back(void); void song_io(void); void song_update(void);
 extern int face_sheet, face_index, box_place, cam_x, cam_y; extern bool face_right, face_turned, box_clear, box_fixed, pad_up, pad_down, pad_left, pad_right; void arrow_draw(int x, int y); const char *actor_name(int id);
 
 #if defined HEAPS

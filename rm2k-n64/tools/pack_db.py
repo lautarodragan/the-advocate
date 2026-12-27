@@ -2,6 +2,7 @@
 E=lambda kind,v: v if isinstance(v,int) else v['Other'] if isinstance(v,dict) else ENUM[kind][v]   # Other: a number RM2k has no name for, as RM2k3's kinds of skill
 def mask(l): return sum(1<<i for i,x in enumerate(l[:32]) if x)
 def mask64(l): return sum(1<<i for i,x in enumerate((list(l)+[True]*64)[:64]) if x)
+def many(l): return sum(1<<i for i,x in enumerate(l[:62]) if x)   # the states
 def ranks(l,n): return bytes((list(l)+[2]*n)[:n])
 b=Blob(); b.b+=bytes(256); T=lambda s: b.text(s or '')
 def table(name,size,row):
@@ -12,11 +13,11 @@ def table(name,size,row):
 def item(x):
     return struct.pack('>IIHBB4h4h2h4hHHhBBBBIIQHBB',T(x['name']),T(x['description']),x['price'],E('ItemType',x['type']),x['uses'],x['atk_points1'],x['def_points1'],x['spi_points1'],x['agi_points1'],x['atk_points2'],x['def_points2'],x['spi_points2'],x['agi_points2'],x['max_hp_points'],x['max_sp_points'],
      x['recover_hp'],x['recover_hp_rate'],x['recover_sp'],x['recover_sp_rate'],x['skill_id'],x['switch_id'],x['animation_id'],x['hit'],x['critical_hit'],x['state_chance'],x['using_message'] if isinstance(x['using_message'],int) else 0,
-     sum(1<<i for i,k in enumerate(('two_handed','dual_attack','attack_all','ignore_evasion','preemptive','prevent_critical','raise_evasion','half_sp_cost','no_terrain_damage','cursed','entire_party','ko_only','occasion_battle','occasion_field1','occasion_field2','use_skill','reverse_state_effect')) if x[k]),mask(x['attribute_set']),mask64(x['actor_set']),x['sp_cost'],0,0)+struct.pack('>II',mask(x['state_set']),0)
+     sum(1<<i for i,k in enumerate(('two_handed','dual_attack','attack_all','ignore_evasion','preemptive','prevent_critical','raise_evasion','half_sp_cost','no_terrain_damage','cursed','entire_party','ko_only','occasion_battle','occasion_field1','occasion_field2','use_skill','reverse_state_effect')) if x[k]),mask(x['attribute_set']),mask64(x['actor_set']),x['sp_cost'],0,0)+struct.pack('>Q',many(x['state_set']))
 def skill(x):
     q=x['sound_effect']
     return struct.pack('>IIIIHBBhBBhhHhBBII',T(x['name']),T(x['description']),T(x['using_message1']),T(x['using_message2']),x['sp_cost'],E('SkillType',x['type']),E('SkillScope',x['scope']),x['animation_id'],x['physical_rate'],x['magical_rate'],x['power'],x['hit'],x['switch_id'],noise(q['name'],q['volume'],q['tempo'],q['balance']),x['variance'],x['failure_message'] if isinstance(x['failure_message'],int) else 0,
-     sum(1<<i for i,k in enumerate(('affect_hp','affect_sp','affect_attack','affect_defense','affect_spirit','affect_agility','absorb_damage','ignore_defense','affect_attr_defence','reverse_state_effect','occasion_field','occasion_battle')) if x[k]),mask(x['attribute_effects']))+struct.pack('>IHH',mask(x['state_effects']),q['volume'],0)
+     sum(1<<i for i,k in enumerate(('affect_hp','affect_sp','affect_attack','affect_defense','affect_spirit','affect_agility','absorb_damage','ignore_defense','affect_attr_defence','reverse_state_effect','occasion_field','occasion_battle')) if x[k]),mask(x['attribute_effects']))+struct.pack('>QHH',many(x['state_effects']),q['volume'],0)
 def state(x):
     m=lambda k: T(x[k])
     return struct.pack('>IIIIIIBBBBBBBBhhhhhhHH',T(x['name']),m('message_actor'),m('message_enemy'),m('message_already'),m('message_affected'),m('message_recovery'),x['color'],x['priority'],E('StateRestriction',x['restriction']),x['a_rate'],x['b_rate'],x['c_rate'],x['d_rate'],x['e_rate'],
@@ -26,7 +27,7 @@ def attribute(x): return struct.pack('>IBxhhhhh',T(x['name']),0 if x['type']=='p
 monsters=Images('Monster','mon')
 def enemy(x):
     acts=b''.join(struct.pack('>BBBBHHhhHHHBB',E('EnemyActionKind',a['kind']),E('EnemyActionBasic',a['basic']),E('EnemyActionConditionType',a['condition_type']),a['rating'],a['skill_id'],a['enemy_id'],a['condition_param1'],a['condition_param2'],a['switch_id'],a['switch_on_id'] if a['switch_on'] else 0,a['switch_off_id'] if a['switch_off'] else 0,0,0) for a in x['actions'])
-    return struct.pack('>IhHHHHHHHIIHBBBBHI',T(x['name']),monsters(x['battler_name'],x['battler_hue']%360),x['max_hp'],x['max_sp'],x['attack'],x['defense'],x['spirit'],x['agility'],0,x['exp'],x['gold'],x['drop_id'],x['drop_prob'],x['critical_hit_chance'] if x['critical_hit'] else 0,x['transparent'],(1 if x['miss'] else 0)|(2 if x['levitate'] else 0),len(x['actions']),b.add(acts) if acts else 0)+ranks(x['attribute_ranks'],32)+ranks(x['state_ranks'],32)
+    return struct.pack('>IhHHHHHHHIIHBBBBHI',T(x['name']),monsters(x['battler_name'],x['battler_hue']%360),x['max_hp'],x['max_sp'],x['attack'],x['defense'],x['spirit'],x['agility'],0,x['exp'],x['gold'],x['drop_id'],x['drop_prob'],x['critical_hit_chance'] if x['critical_hit'] else 0,x['transparent'],(1 if x['miss'] else 0)|(2 if x['levitate'] else 0),len(x['actions']),b.add(acts) if acts else 0)+ranks(x['attribute_ranks'],32)+ranks(x['state_ranks'],64)
 def troop(x):
     if not x['members'] and not x['pages']: return
     b=Blob(); b.b+=bytes(20); T=lambda s: b.text(s or '')
@@ -38,11 +39,11 @@ def troop(x):
 def actor(x):
     P=x['parameters']; n=x['final_level']; q=b.add(b''.join(struct.pack('>%dH'%n,*(P[k]+[P[k][-1]]*n)[:n]) for k in('maxhp','maxsp','attack','defense','spirit','agility')),2)
     sk=b.add(b''.join(struct.pack('>HH',s['level'],s['skill_id']) for s in x['skills'])) if x['skills'] else 0; e=x['initial_equipment']
-    return struct.pack('>IIIhBBhBBHHhhh5HIIHBBI',T(x['name']),T(x['title']),T(x['skill_name'] if x['rename_skill'] else ''),faces(x['face_name']),x['face_index'],x['initial_level'],chars(x['character_name']),x['character_index'],x['final_level'],x['critical_hit_chance'] if x['critical_hit'] else 0,sum(1<<i for i,k in enumerate(('two_weapon','lock_equipment','auto_battle','super_guard')) if x[k]),x['exp_base'],x['exp_inflation'],x['exp_correction'],
-     e['weapon_id'],e['shield_id'],e['armor_id'],e['helmet_id'],e['accessory_id'],q,sk,len(x['skills']),x['unarmed_animation'],0,0)+ranks(x['attribute_ranks'],32)+ranks(x['state_ranks'],32)
+    return struct.pack('>IIIhBBhBBHHhhh5HIIHHI',T(x['name']),T(x['title']),T(x['skill_name'] if x['rename_skill'] else ''),faces(x['face_name']),x['face_index'],x['initial_level'],chars(x['character_name']),x['character_index'],x['final_level'],x['critical_hit_chance'] if x['critical_hit'] else 0,sum(1<<i for i,k in enumerate(('two_weapon','lock_equipment','auto_battle','super_guard')) if x[k]),x['exp_base'],x['exp_inflation'],x['exp_correction'],
+     e['weapon_id'],e['shield_id'],e['armor_id'],e['helmet_id'],e['accessory_id'],q,sk,len(x['skills']),x['unarmed_animation'],0)+ranks(x['attribute_ranks'],32)+ranks(x['state_ranks'],64)
 def terrain(x):
     return struct.pack('>hhBBH',backdrops(x['background_name']),x['damage'],min(255,x['encounter_rate']),ENUM['TerrainBushDepth'].get(x['bush_depth'],0) if 'TerrainBushDepth' in ENUM else 0,0)
-size={'items':struct.calcsize('>IIHBB4h4h2h4hHHhBBBBIIQHBB')+8,'skills':struct.calcsize('>IIIIHBBhBBhhHhBBII')+8,'states':struct.calcsize('>IIIIIIBBBBBBBBhhhhhhHH')+16,'attributes':16,'enemies':struct.calcsize('>IhHHHHHHHIIHBBBBHI')+64,'actors':struct.calcsize('>IIIhBBhBBHHhhh5HIIHBBI')+64,'terrains':8}
+size={'items':struct.calcsize('>IIHBB4h4h2h4hHHhBBBBIIQHBB')+8,'skills':struct.calcsize('>IIIIHBBhBBhhHhBBII')+12,'states':struct.calcsize('>IIIIIIBBBBBBBBhhhhhhHH')+16,'attributes':16,'enemies':struct.calcsize('>IhHHHHHHHIIHBBBBHI')+96,'actors':struct.calcsize('>IIIhBBhBBHHhhh5HIIHHI')+96,'terrains':8}
 heads=[table(k,size[k],f) for k,f in(('items',item),('skills',skill),('states',state),('attributes',attribute),('enemies',enemy),('actors',actor),('terrains',terrain))]
 for x in J('db/troops.json'): troop(x)
 TERMS='menu_save menu_equipment menu_quit new_game load_game exit_game command_item command_skill level health_points spirit_points normal_status exp_short lvl_short hp_short sp_short sp_cost attack defense spirit agility weapon shield armor helmet accessory save_game_message load_game_message file exit_game_message yes no gold possessed_items equipped_items '\

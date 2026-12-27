@@ -16,7 +16,7 @@ else [ $? = 3 ] || exit 1; fi
 rm -rf "${OUT:?}/fs" "${OUT:?}/fs.part"
 python3 "$N64/tools/pack.py" "$PROJECT" "$OUT/fs.part" "$OUT/work" "$rtp"
 python3 "$N64/tools/music.py" "$OUT/work/files.json" "${SOUNDFONT:?a SoundFont, .sf2}" "$OUT/fs.part"
-# The pictures, without losing anything, in a quarter of the room; and then the recordings, as good as what is left lets them be.
-find "$OUT/fs.part" -name "*.img" -print0 | xargs -0 -P 8 -n 64 "$N64_INST/bin/mkasset" -c 1 -w 256 -o "$OUT/fs.part" > /dev/null
+# The pictures and the maps, without losing anything, in a quarter of the room; and then the recordings, as good as what is left lets them be.
+find "$OUT/fs.part" \( -name "*.img" -o -name "map*.bin" \) -print0 | xargs -0 -P 8 -n 64 "$N64_INST/bin/mkasset" -c 1 -w 256 -o "$OUT/fs.part" > /dev/null
 python3 "$N64/tools/fit_recordings.py" "$OUT/work" "$OUT/fs.part"
 mv "$OUT/fs.part" "$OUT/fs"
