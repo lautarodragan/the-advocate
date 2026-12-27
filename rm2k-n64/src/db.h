@@ -15,10 +15,12 @@ typedef struct { uint32_t name, on_actor, on_enemy, already, goes_on, over; uint
 typedef struct { uint32_t name; uint8_t magic, p; int16_t a, b, c, d, e; } PK attr_t;
 typedef struct { uint8_t kind, basic, when, rating; uint16_t skill, enemy; int16_t p1, p2; uint16_t sw, on, off; uint8_t p[2]; } PK act_t;
 typedef struct { uint32_t name; int16_t image; uint16_t hp, sp, atk, def, spi, agi, p; uint32_t exp, gold; uint16_t drop; uint8_t drop_chance, crit, faint, flags; uint16_t n_acts; uint32_t acts; uint8_t attrs[32], states[64]; } PK enemy_t;
-typedef struct { uint32_t name, title, skill_name; int16_t face; uint8_t face_index, level; int16_t sheet; uint8_t index, top; uint16_t crit, flags; int16_t exp_base, exp_more, exp_plus; uint16_t equip[5]; uint32_t stats, skills; uint16_t n_skills, bare; uint32_t p2; uint8_t attrs[32], states[64]; } PK person_t;
-typedef struct { int16_t back, damage; uint8_t rate, bush; uint16_t p; } PK terrain_t;
+typedef struct { uint32_t name, title, skill_name; int16_t face; uint8_t face_index, level; int16_t sheet; uint8_t index, top; uint16_t crit, flags; int16_t exp_base, exp_more, exp_plus; uint16_t equip[5]; uint32_t stats, skills; uint16_t n_skills, bare; uint32_t commands, class_; uint8_t attrs[32], states[64]; } PK person_t;
+typedef struct { uint32_t name; uint8_t kind, id; uint16_t p; } PK order_t;   /* RPG Maker 2003's: what each may be told in a fight */
+enum { O_ATTACK, O_SKILL, O_SUBSKILL, O_DEFEND, O_ITEM, O_ESCAPE, O_SPECIAL, O_SUBS = 8 };
+typedef struct { int16_t back, damage; uint8_t rate, bush; uint16_t sails; } PK terrain_t;   /* `sails`: 1 the boat, 2 the ship */
 typedef struct { uint32_t troops; uint16_t n, steps; int16_t back; uint8_t save, p; } PK place_t;
-typedef struct { char magic[4]; struct { uint32_t at, n; } t[9]; int16_t title, over; } dbhead_t;
+typedef struct { char magic[4]; struct { uint32_t at, n; } t[9]; int16_t title, over; uint8_t menu[8]; uint32_t w_status, w_wait, w_active, w_class; } dbhead_t;
 extern const dbhead_t *db;
 #define ROW(k, type, i) ((const type *)AT(db, db->t[k].at) + ((uint32_t)(i) < db->t[k].n ? (i) : 0))
 #define ITEM(i) ROW(0, item_t, i)

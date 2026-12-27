@@ -117,6 +117,8 @@ def inline_route(p):
         out.append(k<<24|a&0xffffff)
     return [v-2**32 if v>=2**31 else v for v in out]
 backdrops=Images('Backdrop','back')                    # a fight that an event starts may name its own
+fallback=PROJECT.get('battle',{}).get('fallback_backdrop')         # what the project says to fight on where the game names a drawing it does not have
+if fallback: backdrops=type('Backdrops',(Images,),{'__call__':lambda s,name,hue=0: Images.__call__(s,name if not name or image_path(s.folder,name) else fallback,hue)})('Backdrop','back')
 MOVIES={}
 def movie(name): return MOVIES.setdefault(name.lower(),len(MOVIES)) if name else -1
 WORDS=N64.get('words',{})                             # what a text says otherwise here: the name of a button
@@ -203,7 +205,7 @@ for i in range(max(byid)+1):
     b.b+=struct.pack('>hBB',sheets.index(s) if s in kind and kind[s] else -1,1 if c and c['animation_type']=='cyclic' else 0,c['animation_speed'] if c else 0)+bytes(lo[:162])+bytes(up[:144])+struct.pack('>162H',*te[:162])
 open(OUT+'chipsets.bin','wb').write(b.b)
 def page(b,p,tiles):
-    f=p['condition']['flags']; c=p['condition']; fl=sum(1<<i for i,k in enumerate(('switch_a','switch_b','variable','item','actor','timer')) if f[k])
+    f=p['condition']['flags']; c=p['condition']; fl=sum(1<<i for i,k in enumerate(('switch_a','switch_b','variable','item','actor','timer','timer2')) if f.get(k))
     ro,rn=b.route(p['move_route']); co,cn=b.commands(p['event_commands']); r=p['move_route']
     char=chars(p['character_name']) if p['character_name'] else -1
     ix=p['character_index'] if p['character_name'] else tiles.get(10000+p['character_index'],0)
@@ -211,7 +213,7 @@ def page(b,p,tiles):
     if char<0 and has==1: has=0
     return struct.pack('>HHHHiHHHBB',fl,c['switch_a_id'],c['switch_b_id'],c['variable_id'],c['variable_value'],c['item_id'],c['actor_id'],c['timer_sec'],CMP[c['compare_operator']],has)+\
      struct.pack('>hH8B',char,ix,DIR[p['character_direction']],PAT[p['character_pattern']],LAYER[p['layer']],TRIG[p['trigger']],ANIM[p['animation_type']],MTYPE[p['move_type']],SPEED[p['move_speed']] if isinstance(p['move_speed'],str) else p['move_speed'],p['move_frequency'])+\
-     struct.pack('>4BIIHHHH',p['translucent'],p['overlap_forbidden'],r['repeat'],r['skippable'],co,ro,cn,rn,p['character_index'] if has==2 else 0,0)
+     struct.pack('>4BIIHHHH',p['translucent'],p['overlap_forbidden'],r['repeat'],r['skippable'],co,ro,cn,rn,p['character_index'] if has==2 else 0,c.get('timer2_sec',0))
 node={x['id']:x for x in tree['maps']}
 def music(n):
     """Whether entering the map plays a song, and which: its own, or the one of the map above it."""
@@ -254,10 +256,13 @@ for i in range(max(ab)+1):
 ao=b.add(rows); st=tree['start']; sy=J('db/system.json'); party=(sy['party']+[0]*4)[:4]
 # Where a [Debug] game starts, and who walks when nobody would be seen: the first with a CharSet, or n64.toml's `walker`.
 de=PROJECT.get('maps',{}).get('debug_start') or {}; walker=int(N64.get('walker') or next((i for i in sorted(ab) if ab[i]['character_name']),1))
-b.b[:64]=struct.pack('>4sHHHHIIHH4H4H',b'GAM1',st['party_map_id'],st['party_x'],st['party_y'],max(by or [0]),co,ao,max(ab)+1,1 if N64.get('newer',sy.get('ldb_id')==2003) else 0,*party,de.get('map',0),de.get('x',0),de.get('y',0),walker).ljust(64,b'\0')
+b.b[:64]=struct.pack('>4sHHHHIIHH4H4H',b'GAM1',st['party_map_id'],st['party_x'],st['party_y'],max(by or [0]),co,ao,max(ab)+1,2 if sy.get('ldb_id')==2003 else 1 if N64.get('newer') else 0,*party,de.get('map',0),de.get('x',0),de.get('y',0),walker).ljust(64,b'\0')
 open(OUT+'game.bin','wb').write(b.b)
+# The boat and the ship: where each is, and how it looks.
+open(OUT+'boats.bin','wb').write(b''.join(struct.pack('>HHHhH',st[k+'_map_id'],st[k+'_x'],st[k+'_y'],chars(sy[k+'_name']) if st[k+'_map_id'] else -1,sy[k+'_index']) for k in('boat','ship')))
 # The database: a table per kind, by RM2k's numbers, row 0 unused.
 exec(open(HERE+'/pack_db.py').read())
+exec(open(HERE+'/pack_gauge.py').read())
 # RM2k's letters, as EasyRPG draws them, and the game's System. They are in
 # rm2k-snes/, though they are no console's: the one thing taken from there.
 g=re.search(r'pub const %s: \[\[u8; 12\]; 95\] = \[(.*?)\n\];'%('MINCHO' if sy['font_id']=='mincho' else 'GOTHIC'),open(REPO+'rm2k-snes/text/src/glyphs.rs').read(),re.S)[1]

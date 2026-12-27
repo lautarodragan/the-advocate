@@ -57,10 +57,18 @@ somewhere else than `build/n64`. From the project it reads `[rom] name` and
 sent from, `walker`, the actor who walks when one goes
 to a map with nobody in the party, `data = "original"`, for a game whose edits
 in `data/` are only there because of the SNES —it is then imported again from
-`GAME_DIR`, with `advocate`, and `data/` is not read—, `newer`, for a game of
+`GAME_DIR`, with `advocate`, and `data/` is not read—, `original`, the same for
+a list of files of `data/` alone, `newer`, for a game of
 RPG Maker 2000 from its version 1.50, which draws its battle animations over the
 pictures —one of 2003 is taken for newer—, and `[words]`, what a text says in another
 way here: the name of a button.
+
+**A game of RPG Maker 2003** has its own menu, the comparisons of its pages, its
+second timer and its boats, and if its fights are of gauges, they are fought
+so: `src/gauge.h`. Those of its other two kinds, "traditional" and
+"alternative", are fought as RPG Maker 2000's, and `pack.sh` says so. Neither
+the rows of a fight, its ambushes, the weapons in hand and thrown, the
+trail of a jump, the airship nor the teleport skill are there.
 
 **A saved game** is what RM2k's is: the scene halfway, whoever runs beside it,
 the pictures, and where everybody stands. A new thing the engine keeps in

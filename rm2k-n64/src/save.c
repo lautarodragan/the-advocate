@@ -51,7 +51,7 @@ static void everything(slot_t *shown, bool whole) {
     if (!io_writing) { map = NULL; map_load(m, x, y, -1); }
     IO(song); IO(volume); IO(tempo); if (!io_writing) song_play(song, volume, tempo, 0); IO(sys_music); IO(fight_steps); IO(weather); IO(weather_power); IO(tone); run_io(); hero_io();
     swaps_io(); int chips = chipset_now(); IO(chips); if (!io_writing && chips != chipset_now()) chipset_change(chips); screen_io();
-    if (!io_writing) must_refresh = hero.forced = hero.through = hero.passes = false; if (whole && data == game->data) { pics_io(); map_io(); if (!io_old) song_io(); } if (!io_writing) must_refresh = true;
+    if (!io_writing) must_refresh = hero.forced = hero.through = hero.passes = false; if (whole && data == game->data) { pics_io(); map_io(); if (!io_old) { song_io(); boats_io(); } } if (!io_writing) must_refresh = true;
 }
 static bool open_box(int slot) { if (!box) box = memalign(16, sizeof *box); if (!box) return false; sram_get(slot * SLOT, box, sizeof *box); at_ = zeros = 0; bad = io_writing = false; io_old = box->magic == NEW_1; return (box->magic == NEW || io_old) && box->n <= sizeof box->b && box->sum == sum_of(box); }
 static void close_box(void) { free(box); box = NULL; }

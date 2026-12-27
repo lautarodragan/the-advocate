@@ -52,19 +52,37 @@ fn common_origin(i: i64) -> (i64, i64) {
 /// Every tile a ChipSet can draw, already combined.
 pub struct Atlas {
     base: Picture,
+    /// Whether a piece takes the place of what is under it, transparent
+    /// pixels and all: see [`Atlas::of_whole_pieces`].
+    whole: bool,
     pub picture: Picture,
 }
 
 impl Atlas {
     /// Expands a ChipSet, already read with its colour key applied.
     pub fn new(chipset: &Picture) -> Self {
+        Self::expand(chipset, false)
+    }
+
+    /// The same, with each quarter of an autotile coming from one piece
+    /// alone, as RM2k draws it: where an edge piece is transparent there is
+    /// a hole, not the plain fill. [`Atlas::tile`] draws from it.
+    pub fn of_whole_pieces(chipset: &Picture) -> Self {
+        Self::expand(chipset, true)
+    }
+
+    fn expand(chipset: &Picture, whole: bool) -> Self {
         let mut base = Picture::transparent(CHIPSET_WIDTH, CHIPSET_HEIGHT);
         base.paste(chipset);
         let picture = Picture::transparent(
             (ATLAS_COLUMNS * TILE) as usize,
             (ATLAS_ROWS * TILE) as usize,
         );
-        let mut atlas = Atlas { base, picture };
+        let mut atlas = Atlas {
+            base,
+            whole,
+            picture,
+        };
 
         let mut tile = 0;
         // The waters A, B and C: 3 frames of 47 edge combinations each.
@@ -136,12 +154,34 @@ impl Atlas {
         );
     }
 
+    /// The tile `id` names, on its own, with the corners of the deep water,
+    /// which `draw_tile` leaves square: which quarters have one is the
+    /// water's `id / 50 % 20`, a bit each, in reading order. On the shallow
+    /// waters the corner is of deep water, and on the deep one, of shallow.
+    pub fn tile(&self, id: i64, water_step: i64, animated_step: i64) -> Picture {
+        let mut tile = Picture::transparent(TILE as usize, TILE as usize);
+        self.draw_tile(&mut tile, 0, 0, id, water_step, animated_step);
+        if id < ANIMATED {
+            let (corners, row) = (depth(id), if id < 2000 { 80 } else { 96 });
+            for n in (0..4).filter(|n| corners >> n & 1 != 0) {
+                let (dx, dy) = (n % 2 * HALF, n / 2 * HALF);
+                let (sx, sy) = (water_step % 3 * TILE + dx, row + dy);
+                tile.clear(dx, dy, HALF, HALF);
+                tile.blit(dx, dy, &self.base, sx, sy, HALF, HALF);
+            }
+        }
+        tile
+    }
+
     // --- drawing on the atlas -----------------------------------------
 
     #[allow(clippy::too_many_arguments)]
     fn draw(&mut self, t: i64, sx: i64, sy: i64, w: i64, h: i64, dx: i64, dy: i64) {
         let x = (t % ATLAS_COLUMNS) * TILE + dx;
         let y = (t / ATLAS_COLUMNS) * TILE + dy;
+        if self.whole {
+            self.picture.clear(x, y, w, h);
+        }
         self.picture.blit(x, y, &self.base, sx, sy, w, h);
     }
 
@@ -420,6 +460,15 @@ impl Atlas {
         } else {
             self.edges(t, sx + 32, sy, comb);
         }
+    }
+}
+
+/// Which quarters of a water tile have a corner of the other depth.
+pub fn depth(id: i64) -> i64 {
+    if id < ANIMATED {
+        id / 50 % 20
+    } else {
+        0
     }
 }
 

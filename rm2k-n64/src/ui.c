@@ -1,6 +1,7 @@
 #include "rm2k.h"
 static uint16_t *sheet[2]; static int cur, now_skin = -1; static image_t *skin; static uint16_t pal[256]; static const uint8_t *font; int ui_top, ui_bottom;
-static uint16_t *on(int x, int y) { return sheet[cur] + y * SW + x; }
+static uint16_t *other; static int other_w;           /* where else to paint a word */
+static uint16_t *on(int x, int y) { return other ? other + y * other_w + x : sheet[cur] + y * SW + x; }
 void ui_init(void) {
     int n; for (int i = 0; i < 2; i++) { sheet[i] = malloc_uncached(SW * SH * 2); memset(sheet[i], 0, SW * SH * 2); }
     font = load("font.bin", 0, &n); ui_skin(sys->skin);
@@ -46,7 +47,6 @@ int ui_letter(int x, int y, int color, int c) {
     for (int j = 0; j < 12; j++) if (g[j]) { uint16_t *d = on(x, y + j); const uint8_t *s = skin->pix + (color / 10 * 16 + 52 + j) * skin->stride + color % 10 * 16 + 2; for (int i = 0; i < 6; i++) if (g[j] >> i & 1) d[i] = pal[s[i]]; }
     return 6;
 }
-int ui_width(const char *s) { return 6 * strlen(s); }
 /* `$` and a letter: one of the game's 52 icons, twelve wide. -1 if it is not one. */
 int icon_of(int dollar, int c) { return dollar != '$' ? -1 : c >= 'A' && c <= 'Z' ? c - 'A' : c >= 'a' && c <= 'z' ? c - 'a' + 26 : -1; }
 int ui_icon(int x, int y, int color, int k) {
@@ -55,7 +55,10 @@ int ui_icon(int x, int y, int color, int k) {
     for (int j = 0; j < 12; j++) { uint16_t *d = on(x, y + j); const uint8_t *s = skin->pix + (color / 10 * 16 + 52 + j) * skin->stride + color % 10 * 16 + 2; for (int i = 0; i < 12; i++) if (g[j] >> i & 1) d[i] = pal[s[i]]; }
     return 12;
 }
-int ui_text(int x, int y, int color, const char *s) { int x0 = x; while (*s) x += ui_letter(x, y, color, (uint8_t)*s++); return x - x0; }
+int ui_text(int x, int y, int color, const char *s);
+void ui_text_into(uint16_t *to, int w, int h, int color, const char *s) { memset(to, 0, w * h * 2); other = to; other_w = w; char t[16]; snprintf(t, sizeof t, "%.*s", (w - 1) / 6, s); ui_text(0, 0, color, t); other = NULL; }
+int ui_width(const char *s) { int w = 0; for (; *s; s++) if (icon_of(*s, s[1]) >= 0) { w += 12; s++; } else w += 6; return w; }
+int ui_text(int x, int y, int color, const char *s) { int x0 = x, k; while (*s) if ((k = icon_of(*s, s[1])) >= 0) { x += ui_icon(x, y, color, k); s += 2; } else x += ui_letter(x, y, color, (uint8_t)*s++); return x - x0; }
 void ui_right(int x, int y, int color, const char *s) { ui_text(x - ui_width(s), y, color, s); }
 void ui_num(int x, int y, int color, int n) { char t[16]; snprintf(t, sizeof t, "%d", n); ui_right(x, y, color, t); }
 /* A CharSet's character looking down, with step `pose`; grey if they are out of it. `k` says which of four places to keep it in. */
@@ -84,8 +87,12 @@ void arrow_draw(int x, int y) {
     rdpq_tex_upload_sub(TILE0, &s, NULL, 40, 16, 56, 24); rdpq_texture_rectangle(TILE0, x, y, x + 16, y + 8, 40, 16);
 }
 /* The time left, with the System's own digits. */
-void timer_draw(bool fight) {
-    extern bool timer_shown, timer_fights; if (!timer_shown || (fight && !timer_fights)) return; int all_ = timer_left / 60, m = all_ / 60, d[5] = {m / 10 % 10, m % 10, 10, all_ % 60 / 10, all_ % 10}, y = fight ? 140 : talking && ui_top < 20 ? 220 : 4; d[4] = all_ % 60 % 10;
+static void clock_draw(int left, int at, bool fight) {
+    int all_ = left / 60, m = all_ / 60, d[5] = {m / 10 % 10, m % 10, 10, all_ % 60 / 10, all_ % 10}, y = fight ? 140 : talking && ui_top < 20 ? 220 : 4; d[4] = all_ % 60 % 10;
     static uint16_t *lut; if (!lut) lut = malloc_uncached(512); memcpy(lut, pal, 512); lut[0] = 0; rdpq_set_mode_copy(true); rdpq_mode_tlut(TLUT_RGBA16); rdpq_tex_upload_tlut(lut, 0, 256); surface_t s = surface_make(skin->pix, FMT_CI8, skin->w, skin->h, skin->stride);
-    for (int i = 0; i < 5; i++) if (i != 2 || timer_left % 60 >= 30) { int x = 32 + 8 * d[i]; rdpq_tex_upload_sub(TILE0, &s, NULL, x, 32, x + 8, 48); rdpq_texture_rectangle(TILE0, 4 + 8 * i, y, 12 + 8 * i, y + 16, x, 32); }
+    for (int i = 0; i < 5; i++) if (i != 2 || left % 60 >= 30) { int x = 32 + 8 * d[i]; rdpq_tex_upload_sub(TILE0, &s, NULL, x, 32, x + 8, 48); rdpq_texture_rectangle(TILE0, at + 8 * i, y, at + 8 + 8 * i, y + 16, x, 32); }
+}
+void timer_draw(bool fight) {
+    extern bool timer_shown, timer_fights; if (timer_shown && (!fight || timer_fights)) clock_draw(timer_left, 4, fight);
+    if (clock2.shown && (!fight || clock2.fights)) clock_draw(clock2.left, SW - 44, fight);
 }

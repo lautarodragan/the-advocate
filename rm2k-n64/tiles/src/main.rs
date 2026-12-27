@@ -1,8 +1,8 @@
 //! tiles <jobs>: for each line `chipset.png ids.txt out`, the drawings those
 //! tile ids ask for, as RGBA, and for each id its four steps of animation.
 use rm2k_render::{
-    chipset::{cell, Atlas},
-    picture::{read_rm2k, Picture},
+    chipset::{cell, depth, Atlas},
+    picture::read_rm2k,
 };
 use std::{collections::BTreeMap, env, fs, path::Path};
 fn main() {
@@ -11,7 +11,7 @@ fn main() {
         .lines()
     {
         let f: Vec<&str> = job.split('\t').collect();
-        let atlas = Atlas::new(&read_rm2k(Path::new(f[0])).unwrap());
+        let atlas = Atlas::of_whole_pieces(&read_rm2k(Path::new(f[0])).unwrap());
         let (mut at, mut rgba, mut table) = (BTreeMap::new(), Vec::new(), String::new());
         for id in fs::read_to_string(f[1])
             .unwrap()
@@ -21,10 +21,8 @@ fn main() {
             table += &id.to_string();
             for s in 0..4 {
                 let (w, a) = if id < 3000 { (s % 3, 0) } else { (0, s) };
-                let k = *at.entry(cell(id, w, a)).or_insert_with(|| {
-                    let mut p = Picture::transparent(16, 16);
-                    atlas.draw_tile(&mut p, 0, 0, id, w, a);
-                    rgba.extend_from_slice(&p.rgba);
+                let k = *at.entry((cell(id, w, a), depth(id))).or_insert_with(|| {
+                    rgba.extend_from_slice(&atlas.tile(id, w, a).rgba);
                     rgba.len() / 1024 - 1
                 });
                 table += &format!(" {k}");

@@ -97,7 +97,7 @@ bool menu_inn(int kind, int price) {
     for (int i = 0; i < n_party; i++) man_heal(&men[party[i]]); must_refresh = true; dark = false; fade_all(0, 35); return true;
 }
 void run_io(void) { IO(transition); IO(dark); IO(timer_shown); IO(timer_fights); IO(mem_map); if (!io_writing) fade = fade_to = dark ? 255 : 0; }
-void run_reset(void) { put_off.on = false; for (int i = 0; i < 6; i++) transition[i] = sys->fades[i]; dark = false; timer_shown = timer_fights = false; }
+void run_reset(void) { put_off.on = false; for (int i = 0; i < 6; i++) transition[i] = sys->fades[i]; dark = false; clock2 = (clock2_t){0}; timer_shown = timer_fights = false; }
 void run(interp_t *in) {
     if (!in->on) return;
     for (int done = 0; done < 5000; done++) {
@@ -131,6 +131,9 @@ void run(interp_t *in) {
         /* One box at a time: whoever runs beside waits for the one that is open,
          * and so does what takes the screen away. */
         if (talking) switch (c->code) { case 10110: case 10140: case 10150: case 10710: case 10720: case 10730: case 10740: case 10810: case 10830: case 11910: case 11950: case 12420: f->at--; return; }
+#if defined TOUR || defined ALIKE
+        if (c->code == 10740 || c->code == 11910 || c->code == 11950 || c->code == 10720 || c->code == 12420) continue;   /* nobody is there to answer */
+#endif
         switch (c->code) {
         case 10150: { const char *none[1]; talk_number(none, 0, P(0), P(1)); in->shows = true; return; }
         case 0: case 10: case 12410: case 22410: case 12110: case 20110: case 22011: case 20141: break;
@@ -156,12 +159,12 @@ void run(interp_t *in) {
             case 5: { man_t *m = &men[P(5) & 63]; int k = P(6); v = k == 0 ? m->level : k == 1 ? m->exp : k == 2 ? m->hp : k == 3 ? m->sp : k < 10 ? man_stat(m, k - 4) : k < 15 ? m->equip[k - 10] : 0; break; }
             case 6: { chara_t *o = who(P(5), f->event); if (o) switch (P(6)) { case 0: v = map->id; break; case 1: v = o->x; break; case 2: v = o->y; break; case 3: v = o->face == UP ? 8 : o->face == RIGHT ? 6 : o->face == DOWN ? 2 : 4; break;
                 case 4: { extern void camera(void); camera(); v = on_x(o) + 8; break; } case 5: { extern void camera(void); camera(); v = on_y(o) + 16; break; } } break; }
-            case 7: switch (P(5)) { case 0: v = gold; break; case 1: v = timer_left / 60; break; case 2: v = n_party; break; case 3: case 4: case 5: case 6: case 7: v = tally[P(5) - 3]; break; default: missing("a count", P(5)); } break;
+            case 7: switch (P(5)) { case 0: v = gold; break; case 1: v = timer_left / 60; break; case 2: v = n_party; break; case 3: case 4: case 5: case 6: case 7: v = tally[P(5) - 3]; break; case 9: v = clock2.left / 60; break; default: missing("a count", P(5)); } break;
             default: missing("a variable's source", P(4)); }
             int a = P(1), b = P(0) == 1 ? P(2) : P(1); if (P(0) == 2) a = b = V(P(1));
             for (int i = MAX(a, 1); i <= MIN(b, 5000); i++) set_var(i, P(3), v);
             changed_vars(a, b); break; }
-        case 10230: { int s = P(1) ? V(P(2)) : P(2); if (P(0) == 0) timer_left = s * 60 + 59; else { timer_on = P(0) == 1; timer_shown = timer_on && P(3); timer_fights = timer_on && P(4); } must_refresh = true; break; }
+        case 10230: { int s = P(1) ? V(P(2)) : P(2); if (P(5)) { if (P(0) == 0) clock2.left = s * 60 + 59; else { clock2.on = P(0) == 1; clock2.shown = clock2.on && P(3); clock2.fights = clock2.on && P(4); } } else if (P(0) == 0) timer_left = s * 60 + 59; else { timer_on = P(0) == 1; timer_shown = timer_on && P(3); timer_fights = timer_on && P(4); } must_refresh = true; break; }
         case 10310: { int v = P(1) ? V(P(2)) : P(2); gold = MAX(0, MIN(999999, gold + (P(0) ? -v : v))); break; }
         case 10320: { int id = (P(1) ? V(P(2)) : P(2)) % 1000, v = P(3) ? V(P(4)) : P(4); items[id] = MAX(0, MIN(99, items[id] + (P(0) ? -v : v))); must_refresh = true; break; }
         case 10330: { int id = P(1) ? V(P(2)) : P(2);
@@ -201,6 +204,7 @@ void run(interp_t *in) {
         case 12510: back_to_title = true; return;
         case 10810: if (teleport_from(in, P(0), P(1), P(2), P(3) - 1)) return; break;
         case 10820: V(P(0)) = map->id; V(P(1)) = hero.x; V(P(2)) = hero.y; mem_map = map->id; for (int i = 0; i < 3; i++) changed_vars(P(i), P(i)); break;
+        case 10840: boat_on_off(); break;
         case 10830: if (teleport_from(in, V(P(0)), V(P(1)), V(P(2)), -1)) return; break;
         case 10860: { chara_t *e = who(P(0), f->event); if (e) { e->x = P(1) ? V(P(2)) : P(2); e->y = P(1) ? V(P(3)) : P(3); e->left = 0; e->jumping = false; } break; }
         case 10870: { chara_t *a = who(P(0), f->event), *b = who(P(1), f->event); if (a && b) { int x = a->x, y = a->y; a->x = b->x; a->y = b->y; b->x = x; b->y = y; a->left = b->left = 0; } break; }
@@ -244,6 +248,7 @@ void run(interp_t *in) {
             switch (P(0)) {
             case 0: yes = switches[P(1) % 5001] == (P(2) == 0); break;
             case 1: yes = cmp(V(P(1)), P(2) ? V(P(3)) : P(3), P(4)); break;
+            case 10: yes = P(2) ? clock2.left / 60 <= P(1) : clock2.left / 60 >= P(1); break;
             case 2: yes = P(2) ? timer_left / 60 <= P(1) : timer_left / 60 >= P(1); break;
             case 3: yes = P(2) ? gold <= P(1) : gold >= P(1); break;
             case 4: yes = (items[P(1) % 1000] + worn_count(P(1)) > 0) == (P(2) == 0); break;
@@ -265,6 +270,7 @@ void run(interp_t *in) {
                 if (e && pg >= 1 && pg <= e->ev->n_pages) { const page_t *q = (const page_t *)AT(map, e->ev->pages) + pg - 1; base = map; to = AT(map, q->cmds); n = q->n_cmds; ev = e->id; } }
             if (to && in->depth < 23) in->stack[++in->depth] = (frame_t){base, to, n, 0, ev};
             break; }
+        case 1005: { const common_t *k = common_event(P(0)); if (k && in->depth < 23) in->stack[++in->depth] = (frame_t){game, AT(game, k->cmds), k->n, 0, f->event}; break; }
         case 13310: if (!battle_asks(p, c->n)) { skip_to(f, ind, 23310, 23311, 23311); if (f->at < f->n) f->at++; } break;
         case 23310: skip_to(f, ind, 23311, 23311, 23311); break;
         case 23311: break;

@@ -145,6 +145,14 @@ impl Picture {
         }
     }
 
+    /// Leaves the rectangle transparent. It has to be inside the picture.
+    pub fn clear(&mut self, x: i64, y: i64, w: i64, h: i64) {
+        for row in y..y + h {
+            let at = (row as usize * self.width + x as usize) * 4;
+            self.rgba[at..at + w as usize * 4].fill(0);
+        }
+    }
+
     /// This picture resized to `width` x `height` with `filter`, by the
     /// `image` crate. The same size gives a copy.
     ///

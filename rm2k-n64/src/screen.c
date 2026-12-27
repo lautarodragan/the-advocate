@@ -173,6 +173,7 @@ static void look_near(int cx, int cy) {
         if (c->hidden || (c->sheet < 0 && c->tile < 0) || (i >= 0 && !c->page)) continue;
         near_[n_near++] = c;
     }
+    for (int k = 0; k < 2; k++) if (k != aboard && boat_map[k] == map->id && boat[k].sheet >= 0 && n_near < 1023) near_[n_near++] = &boat[k];
 }
 static void draw_charas(int layer, int cx, int cy) {
     static chara_t *list[1024]; int n = 0; const void *held_lut = NULL;

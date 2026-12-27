@@ -125,23 +125,46 @@ extern bool back_to_title, may_save;
 static bool can_save(void) { return may_save && PLACE(map->id)->save; }   /* an event may forbid it, and a map */
 /* RM2k's five options, ours for the settings and the debug menu, and the money, with the cursor on one: they stay while one of the party is picked. */
 static int option; static void menu_settings(void); static bool in_menu; void menu_debug(void);   /* the debug menu may be opened from here, and opens this one */
+bool fight_waits;                                    /* RPG Maker 2003's: whether time stands still in a fight while one chooses */
+enum { O_ITEMS = 1, O_SKILLS, O_WEAR, O_SAVE, O_STATUS, O_WAIT = 8, O_SETTINGS = 20, O_DEBUG, O_LEAVE };
+static int options(uint8_t *k) { int n = 0; for (int i = 0; i < 8 && db->menu[i]; i++) k[n++] = db->menu[i]; k[n++] = O_SETTINGS; k[n++] = O_DEBUG; k[n++] = O_LEAVE; return n; }
+static bool option_off(int k) { return k == O_SAVE ? !can_save() : (k <= O_WEAR || k == O_STATUS) && !n_party; }
 static void options_side(void) {
-    const char *w[7] = {word(T_COMMAND_ITEM), word(T_COMMAND_SKILL), word(T_MENU_EQUIPMENT), word(T_MENU_SAVE), "Settings", "Debug", word(T_MENU_QUIT)};
-    ui_window(0, 0, 88, 128); for (int i = 0; i < 7; i++) { if (i == option) ui_cursor(4, 8 + 16 * i, 80, 16, beat); ui_text(8, 10 + 16 * i, (i < 3 && !n_party) || (i == 3 && !can_save()) ? 3 : 0, w[i]); } gold_window(0, 208, 88);
+    uint8_t k[12]; int n = options(k); ui_window(0, 0, 88, 16 + 16 * n);
+    for (int i = 0; i < n; i++) { const char *w = k[i] == O_ITEMS ? word(T_COMMAND_ITEM) : k[i] == O_SKILLS ? word(T_COMMAND_SKILL) : k[i] == O_WEAR ? word(T_MENU_EQUIPMENT) : k[i] == O_SAVE ? word(T_MENU_SAVE) : k[i] == O_STATUS ? STR(db->w_status) : k[i] == O_WAIT ? STR(fight_waits ? db->w_wait : db->w_active) : k[i] == O_SETTINGS ? "Settings" : k[i] == O_DEBUG ? "Debug" : word(T_MENU_QUIT);
+        if (i == option) ui_cursor(4, 8 + 16 * i, 80, 16, beat); ui_text(8, 10 + 16 * i, option_off(k[i]) ? 3 : 0, w); }
+    gold_window(0, 208, 88);
+}
+/* All that one of them is, RPG Maker 2003's. */
+static void menu_status(int k) {
+    dirty = true;
+    while (true) {
+        man_t *m = &men[party[k]]; const person_t *q = PERSON(party[k]);
+        if (turn()) {
+            ui_begin(); ui_window(0, 0, 124, 208); ui_face(m->face, m->face_index, 8, 8, false); const char *w[4] = {"Name", STR(db->w_class), "Title", "State"}; for (int i = 0; i < 4; i++) ui_text(8, 58 + 32 * i, 1, i == 1 && !w[1][0] ? "Class" : w[i]);
+            ui_text(44, 74, 0, m->name); ui_text(44, 106, 0, STR(q->class_)); ui_text(44, 138, 0, m->title); state_of(m, 44, 170); ui_text(8, 186, 1, word(T_LEVEL)); ui_num(86, 186, 0, m->level); gold_window(0, 208, 124);
+            ui_window(124, 0, 196, 64); for (int i = 0; i < 3; i++) { int y = 10 + 16 * i, v = i ? m->sp : m->hp, top = i ? man_stat(m, SP) : man_stat(m, HP); ui_text(133, y, 1, word(i == 0 ? T_HEALTH_POINTS : i == 1 ? T_SPIRIT_POINTS : T_EXP_SHORT)); ui_text(222, y, 0, "/");
+                if (i < 2) { ui_num(222, y, v == 0 && !i ? 5 : v <= top / 4 ? 4 : 0, v); ui_num(270, y, 0, top); } else if (m->level < q->top) { ui_num(222, y, 0, m->exp); ui_num(270, y, 0, man_exp_for(party[k], m->level + 1)); } else { ui_right(222, y, 0, "------"); ui_right(270, y, 0, "------"); } }
+            ui_window(124, 64, 196, 80); for (int i = 0; i < 4; i++) { ui_text(132, 74 + 16 * i, 1, word(T_ATTACK + i)); ui_num(222, 74 + 16 * i, 0, man_stat(m, ATK + i)); }
+            ui_window(124, 144, 196, 96); for (int i = 0; i < 5; i++) { ui_text(132, 154 + 16 * i, 1, word(i == 1 && q->flags & 1 ? T_WEAPON : T_WEAPON + i)); if (m->equip[i]) ui_text(192, 154 + 16 * i, 0, STR(ITEM(m->equip[i])->name)); }
+        }
+        if (pressed.b) { se(SE_BACK); return; } int d = pressed.d_right ? 1 : pressed.d_left ? n_party - 1 : 0; if (d && n_party > 1) { se(SE_CURSOR); k = (k + d) % n_party; pick_from = k; dirty = true; }
+    }
 }
 void menu_main(void) {
-    int at = 0; dirty = true; leave_menu = false; pick_from = 0; se(SE_OK);
+    uint8_t o[12]; int at = 0, n = options(o); dirty = true; leave_menu = false; pick_from = 0; se(SE_OK);
     while (!leave_menu) {
         option = at; if (turn()) { ui_begin(); options_side(); party_window(88, 0, 232, SH, -1); }
-        at = step(at, 7, 1); if (pressed.b) { se(SE_BACK); break; } if (!pressed.a) continue;
-        if ((at < 3 && !n_party) || (at == 3 && !can_save())) { se(SE_NO); continue; } se(SE_OK); int k;
-        if (at == 0) menu_items();
-        if (at == 1 || at == 2) while (!leave_menu && (k = pick_man(88, 232, false, options_side)) >= 0) { pick_from = k; if (at == 1) { if (men[party[k]].states & 1) { se(SE_NO); continue; } se(SE_OK); menu_skills(&men[party[k]]); pick_from = k; } else { se(SE_OK); menu_wear(k); pick_from = k; } }
+        at = step(at, n, 1); if (pressed.b) { se(SE_BACK); break; } if (!pressed.a) continue; int what = o[at];
+        if (option_off(what)) { se(SE_NO); continue; } se(SE_OK); int k;
+        if (what == O_ITEMS) menu_items();
+        if (what == O_SKILLS || what == O_WEAR || what == O_STATUS) while (!leave_menu && (k = pick_man(88, 232, false, options_side)) >= 0) { pick_from = k; if (what == O_SKILLS) { if (men[party[k]].states & 1) { se(SE_NO); continue; } se(SE_OK); menu_skills(&men[party[k]]); pick_from = k; } else if (what == O_WEAR) { se(SE_OK); menu_wear(k); pick_from = k; } else { se(SE_OK); pick_from = k; menu_status(k); dirty = true; } }
         pick_from = 0;
-        if (at == 3) menu_save();
-        if (at == 4) menu_settings();
-        if (at == 5) { in_menu = true; menu_debug(); in_menu = false; }
-        if (at == 6) { const char *q[2] = {word(T_YES), word(T_NO)}; if (choose(word(T_EXIT_GAME_MESSAGE), q, 2, 136, 120, 48) == 0) { back_to_title = true; break; } }
+        if (what == O_SAVE) menu_save();
+        if (what == O_WAIT) fight_waits = !fight_waits;
+        if (what == O_SETTINGS) menu_settings();
+        if (what == O_DEBUG) { in_menu = true; menu_debug(); in_menu = false; }
+        if (what == O_LEAVE) { const char *q[2] = {word(T_YES), word(T_NO)}; if (choose(word(T_EXIT_GAME_MESSAGE), q, 2, 136, 120, 48) == 0) { back_to_title = true; break; } }
         dirty = true;
     }
     ui_begin(); pressed = (joypad_buttons_t){0};

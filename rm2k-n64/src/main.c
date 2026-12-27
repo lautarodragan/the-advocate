@@ -104,7 +104,7 @@ void heap_look(const char *where) {
 #endif
 volatile int play_map, play_from_start, play_ready, play_ask[4], play_tough, play_pics, play_heard[65], play_screen, play_auto, play_talks, play_at;   /* the screen that is up: 1 the name's, 2 the saved games', 3 the end, 4 it went back to the title; whether a page starts by itself; the boxes so far; the letter under the cursor */
 #endif
-extern bool menu_ok; void new_game(void) { memset(tally, 0, sizeof tally); ui_skin(sys->skin); memset(switches, 0, sizeof switches); memset(vars, 0, sizeof vars); memset(items, 0, sizeof items); gold = timer_left = 0; timer_on = false; may_save = true; extern void run_reset(void); run_reset(); scene.on = talking = pan_locked = false; pics_erase(); weather = 0; tone = (tone_t){100, 100, 100, 100, 100, 100, 100, 100, 0}; fade = fade_to = 0; box_place = 2; box_clear = box_fixed = false; { extern bool events_go_on; events_go_on = false; } face_sheet = -1; flash = 0; flash_time = shake_time = 0; menu_ok = true; n_party = 0; sys_music_reset(); party_start(); map = NULL; song_play(-1, 0, 100, 0); }
+extern bool menu_ok; void new_game(void) { memset(tally, 0, sizeof tally); ui_skin(sys->skin); memset(switches, 0, sizeof switches); memset(vars, 0, sizeof vars); memset(items, 0, sizeof items); gold = timer_left = 0; timer_on = false; may_save = true; extern void run_reset(void); run_reset(); scene.on = talking = pan_locked = false; pics_erase(); weather = 0; tone = (tone_t){100, 100, 100, 100, 100, 100, 100, 100, 0}; fade = fade_to = 0; box_place = 2; box_clear = box_fixed = false; { extern bool events_go_on; events_go_on = false; } face_sheet = -1; flash = 0; flash_time = shake_time = 0; menu_ok = true; n_party = 0; sys_music_reset(); boats_start(); party_start(); map = NULL; song_play(-1, 0, 100, 0); }
 int main(void) {
     debug_init_isviewer(); display_init(RESOLUTION_320x240, DEPTH_16_BPP, 3, GAMMA_NONE, FILTERS_RESAMPLE); dfs_init(DFS_DEFAULT_LOCATION); joypad_init(); timer_init(); rdpq_init();
 #ifdef CHECK
@@ -211,6 +211,7 @@ start:
             if (play_ask[0] == 5) { save_read(play_ask[1]); play_ask[0] = 0; }
             if (play_ask[0] == 7) { new_game(); hero = (chara_t){0}; hero.pattern = 1; hero.speed = 4; hero.freq = 8; hero_look(); map_load(PLAY_MAP, PLAY_X, PLAY_Y, DOWN); scene.on = false; play_ask[0] = 0; }   /* as good as another console */
             if (play_ask[0] == 1) { play_ask[0] = 0; scene.on = false; tone = (tone_t){100, 100, 100, 100, 100, 100, 100, 100, 0}; fade = fade_to = 0; hero.hidden = hero.through = hero.forced = pan_locked = false; hero_look(); map_load(play_ask[1], play_ask[2], play_ask[3], DOWN); }
+            if (play_ask[0] == 10) { play_ask[0] = 0; play_ask[3] = -1; play_ask[3] = battle(play_ask[1], -1, true, false); }
             if (play_ask[0] == 2) { play_ask[0] = 0; hero_look(); must_refresh = true; }
 #endif
             if (pressed.start && talking) se(SE_NO); else if (pressed.start) { extern void menu_debug(void); menu_debug(); shown = get_ticks(); break; }

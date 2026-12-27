@@ -44,12 +44,16 @@ static bool hits(const chara_t *a, const chara_t *b) {
     if (a->id && b->id && (a->no_overlap || b->no_overlap)) return true;
     return a->layer == b->layer;
 }
+/* The boat and the ship: 0 and 1, wherever each was left; the one the hero is in, or is stepping into. */
+chara_t boat[2]; int boat_map[2], aboard = -1, boarding = -1; static int speed_before, song_before[3];
 static bool way(chara_t *c, int x, int y, int dir) {
     x = round_x(x); y = round_y(y); int nx = round_x(x + DX[dir]), ny = round_y(y + DY[dir]);
     if (nx < 0 || ny < 0 || nx >= map->w || ny >= map->h) return false;
     if (c->through) return true;
-    if (!open_at(c, BIT[dir], x, y) || !open_at(c, BIT[(dir + 2) & 3], nx, ny)) return false;
+    if (c == &hero && aboard >= 0) { if (!(TERRAIN(terrain_at(nx, ny))->sails >> aboard & 1)) return false; }
+    else if (!open_at(c, BIT[dir], x, y) || !open_at(c, BIT[(dir + 2) & 3], nx, ny)) return false;
     for (int i = 0; i < n_events; i++) if (&events[i] != c && events[i].page && events[i].x == nx && events[i].y == ny && hits(c, &events[i])) return false;
+    for (int k = 0; k < 2; k++) if (k != aboard && boat_map[k] == map->id && boat[k].x == nx && boat[k].y == ny && c->layer == SAME) return false;
     return c == &hero || hero.x != nx || hero.y != ny || !hits(c, &hero);
 }
 static void look(chara_t *c, int dir) { c->dir = dir; if (!c->locked && c->anim < 2) { c->face = dir < 4 ? dir : c->face == LEFT || c->face == RIGHT ? (DX[dir] > 0 ? RIGHT : LEFT) : (DY[dir] > 0 ? DOWN : UP); } }
@@ -140,6 +144,7 @@ static void follow(chara_t *c, const uint32_t *r, int n, int *at, bool repeat, b
 }
 chara_t *who(int target, int self) {
     if (target == 10001) return &hero;
+    if (target == 10002 || target == 10003) return &boat[target - 10002];
     if (target == 10005) target = self;
     for (int i = 0; i < n_events; i++) if (events[i].id == target) return &events[i];
     return NULL;
@@ -230,6 +235,36 @@ static void hero_stepped(void) {
     bool walked = by_foot; by_foot = false; if (walked && !ghosting) step_hurts();
     may_fight = !touch(hero.x, hero.y, 1 << 1 | 1 << 2, false, false) && walked;
 }
+static void through_step(void) { bool was = hero.through; hero.through = true; walk(&hero, hero.dir); hero.through = was; }
+/* Into the one in front, or out of it to the land in front; and its song, if there is one. */
+bool boat_on_off(void) {
+    extern bool song_now(int *n, int *volume, int *tempo); if (hero.dir > 3) hero.dir = hero.face; int d = hero.dir, x = round_x(hero.x + DX[d]), y = round_y(hero.y + DY[d]);
+    if (aboard < 0) {
+        int k = 1; while (k >= 0 && !(boat_map[k] == map->id && boat[k].x == x && boat[k].y == y)) k--;
+        if (k < 0 || hero.left || boarding >= 0 || !open_at(&hero, BIT[d], hero.x, hero.y)) return false;
+        speed_before = hero.speed; if (!song_now(&song_before[0], &song_before[1], &song_before[2])) song_before[0] = -1; boarding = k; through_step();
+        if (sys_music[4 + k].n >= 0) song_play(sys_music[4 + k].n, sys_music[4 + k].volume, sys_music[4 + k].tempo, 0);
+        return true;
+    }
+    for (int i = 0; i < n_events; i++) if (events[i].page && events[i].x == x && events[i].y == y && events[i].layer == SAME) return false;
+    if (!open_at(NULL, BIT[(d + 2) & 3], x, y)) return false;
+    boat[aboard].face = boat[aboard].dir = LEFT; aboard = -1; hero.speed = speed_before; hero_look(); hero.anim = 0; through_step(); song_play(song_before[0], song_before[1], song_before[2], 0); return true;
+}
+/* It goes where the hero does while they are in it. */
+void boat_follow(void) {
+    if (boarding >= 0 && !hero.left) { aboard = boarding; boarding = -1; hero.speed = 4; hero.face = LEFT; hero_look(); }
+    if (aboard >= 0) { chara_t *b = &boat[aboard]; boat_map[aboard] = map->id; b->x = b->from_x = hero.x; b->y = b->from_y = hero.y; b->dir = b->face = hero.face; }
+    for (int k = 0; k < 2; k++) boat[k].pattern = frames / 12 & 3;
+}
+void boats_start(void) {
+    int size; int16_t *b = load("boats.bin", 0, &size); aboard = boarding = -1; extern bool fight_waits; fight_waits = false; if (!b) return;
+    for (int k = 0; k < 2; k++) { const int16_t *q = b + 5 * k; boat[k] = (chara_t){0}; boat_map[k] = q[0]; boat[k].x = boat[k].from_x = q[1]; boat[k].y = boat[k].from_y = q[2]; boat[k].sheet = q[3]; boat[k].index = q[4]; boat[k].tile = -1; boat[k].layer = SAME; boat[k].face = boat[k].dir = LEFT; } free(b);
+}
+void boats_io(void) {
+    uint8_t there = 1; IO(there); if (!there) return;   /* a game saved before there were boats has them where they start */
+    for (int k = 0; k < 2; k++) { int16_t q[5] = {boat_map[k], boat[k].x, boat[k].y, boat[k].sheet, boat[k].index}; IO(q); boat_map[k] = q[0]; boat[k].x = boat[k].from_x = q[1]; boat[k].y = boat[k].from_y = q[2]; boat[k].sheet = q[3]; boat[k].index = q[4]; }
+    int8_t in = aboard; IO(in); aboard = in; boarding = -1; IO(speed_before); IO(song_before); IO(clock2); extern bool fight_waits; IO(fight_waits); if (!io_writing && aboard >= 0) hero_look();
+}
 static void hero_acts(void) {
     if (hero.left || scene.on || talking || hero.forced) return;
     if (may_fight) { may_fight = false; if (map_fight()) return; }
@@ -243,6 +278,7 @@ static void hero_acts(void) {
     }
     if (!hero.left && pressed.a) {
         if (hero.dir > 3) hero.dir = hero.face;       /* after a slanting step, what is in front is where the hero looks */
+        if (boat_on_off()) return;
         int x = hero.x + DX[hero.dir & 3], y = hero.y + DY[hero.dir & 3];
         touch(x, y, 1 << 1 | 1 << 2, true, true); touch(hero.x, hero.y, 1 << 0, false, true);
         for (int i = 0; i < 4 && !touch(x, y, 1 << 0, true, true); i++) {
@@ -252,4 +288,4 @@ static void hero_acts(void) {
     }
 }
 void hero_update(void) { extern bool fresh; if (fresh) return;   /* a map's first tick is its scenes': one that sends the hero somewhere takes them where they came in, not a step into the way they had */
-    hero_acts(); bool was = hero.left; chara_update(&hero); if (was && !hero.left) hero_stepped(); }
+    hero_acts(); bool was = hero.left; chara_update(&hero); if (was && !hero.left) hero_stepped(); boat_follow(); }

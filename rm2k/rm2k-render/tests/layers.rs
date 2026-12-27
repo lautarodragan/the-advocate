@@ -106,3 +106,24 @@ fn a_resource_is_found_whatever_its_case_and_in_the_order_given() {
     assert_eq!(find_resource(&dirs, "Panorama", "Tiles"), None);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn deep_water_has_its_corners_and_an_edge_leaves_its_holes() {
+    let mut chipset = chipset();
+    let at = |x: usize, y: usize| [x as u8, y as u8, (x ^ y) as u8, 255];
+    // The top left corner of the coast is transparent.
+    chipset.rgba[..4].fill(0);
+    let atlas = Atlas::of_whole_pieces(&chipset);
+    // Shallow with a deep corner at the bottom left: bit 2.
+    let shallow = atlas.tile(4 * 50, 0, 0);
+    assert_eq!(shallow.get(0, 0), at(0, 64));
+    assert_eq!(shallow.get(0, 8), at(0, 80 + 8));
+    assert_eq!(shallow.get(8, 8), at(8, 64 + 8));
+    // Deep with a shallow corner at the bottom right, in the second step.
+    let deep = atlas.tile(2000 + 8 * 50, 1, 0);
+    assert_eq!(deep.get(0, 0), at(16, 112));
+    assert_eq!(deep.get(8, 8), at(24, 96 + 8));
+    // The tile with coast all round.
+    assert_eq!(atlas.tile(0x2E, 0, 0).get(0, 0), [0; 4]);
+    assert_eq!(Atlas::new(&chipset).tile(0x2E, 0, 0).get(0, 0), at(0, 64));
+}

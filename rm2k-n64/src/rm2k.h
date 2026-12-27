@@ -16,7 +16,7 @@ typedef struct { uint16_t w, h, stride, a; uint32_t b, c; uint8_t pal[768]; uint
 typedef struct { uint16_t code; uint8_t indent, n; uint32_t params, text; } cmd_t;
 typedef struct { uint16_t flags, switch_a, switch_b, var; int32_t value; uint16_t item, actor, timer; uint8_t compare, look;
     int16_t sheet; uint16_t index; uint8_t dir, pattern, layer, trigger, anim, move, speed, freq;
-    uint8_t translucent, no_overlap, repeat, skippable; uint32_t cmds, route; uint16_t n_cmds, n_route, tile, pad; } page_t;
+    uint8_t translucent, no_overlap, repeat, skippable; uint32_t cmds, route; uint16_t n_cmds, n_route, tile, timer2; } page_t;
 typedef struct { uint16_t id, x, y, n_pages; uint32_t pages, name; } event_t;
 typedef struct { char magic[4]; uint16_t id, w, h, chipset; uint32_t cells, events; uint16_t n_events; int16_t pano;
     uint8_t loop_x, loop_y, auto_x, auto_y; int8_t sx, sy; uint8_t scroll, music; int16_t song; uint8_t volume, tempo, pad[28]; } map_t;
@@ -65,6 +65,7 @@ extern int cam_x, cam_y, far_x, far_y;               /* the screen's corner on t
 void chipset_change(int id); int chipset_now(void); const chipset_t *chipset_row(int id); int event_tile(const page_t *p);
 enum { SAVES, FIGHTS, WINS, LOSSES, RUNS }; extern int tally[5];   /* what a variable may ask for */
 extern uint8_t switches[5001]; extern int32_t vars[5001]; extern uint16_t items[1000]; extern int gold, party[4], n_party, timer_left; extern bool timer_on;
+typedef struct { int left; bool on, shown, fights; } clock2_t; extern clock2_t clock2;   /* RPG Maker 2003 has a second timer */
 extern bool must_refresh;
 extern interp_t scene;                               /* the one in the foreground */
 
@@ -74,6 +75,7 @@ const common_t *common_event(int id); void hero_look(void);
 /* walk.c */
 chara_t *who(int target, int self); bool walk(chara_t *c, int dir); void chara_update(chara_t *c); void hero_update(void); void route_force(chara_t *c, const cmd_t *cmd, const int32_t *p);
 bool routes_over(void); void routes_halt(void); int terrain_at(int x, int y); extern const int DX[8], DY[8];
+extern chara_t boat[2]; extern int boat_map[2], aboard; bool boat_on_off(void); void boats_start(void); void boats_io(void);
 /* run.c */
 void run_start(interp_t *in, const void *base, const cmd_t *cmds, int n, int event, bool by_key); void run(interp_t *in);
 /* screen.c */

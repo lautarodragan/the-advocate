@@ -12,10 +12,13 @@ const common_t *common_event(int id) { return id < 1 || id > game->n_common ? NU
 static bool holds(const page_t *p) {
     if (p->flags & 1 && !switches[p->switch_a]) return false;
     if (p->flags & 2 && !switches[p->switch_b]) return false;
-    if (p->flags & 4 && vars[p->var] < p->value) return false;  /* RM2k asks only for this one */
+    if (p->flags & 4) {                              /* RM2k asks only whether there is that much; 2003, as its page says */
+        int v = vars[p->var], w = p->value; switch (game->newer == 2 ? p->compare : 1) { case 0: if (v != w) return false; break; case 2: if (v > w) return false; break; case 3: if (v <= w) return false; break; case 4: if (v >= w) return false; break; case 5: if (v == w) return false; break; default: if (v < w) return false; }
+    }
     if (p->flags & 8 && !items[p->item]) return false;
     if (p->flags & 16) { bool in = false; for (int i = 0; i < n_party; i++) in |= party[i] == p->actor; if (!in) return false; }
     if (p->flags & 32 && timer_left / 60 > p->timer) return false;
+    if (p->flags & 64 && clock2.left / 60 > p->timer2) return false;
     return true;
 }
 int n_bump, n_auto;                                  /* how many start on touching the hero, and by themselves */
@@ -62,6 +65,7 @@ void pages_refresh(void) {
 }
 void hero_look(void) {
     hero.layer = SAME; hero.tile = -1; if (!hero.speed) { hero.speed = 4; hero.freq = 8; hero.pattern = 1; }
+    if (aboard >= 0) { hero.sheet = boat[aboard].sheet; hero.index = boat[aboard].index; hero.transparency = 0; hero.anim = 1; return; }
     if (!n_party) { hero.sheet = -1; return; } const man_t *m = &men[party[0]]; hero.sheet = m->sheet; hero.index = m->sheet_index; hero.transparency = m->faint ? 3 : 0;
 }
 const chipset_t *chipset_row(int id) { return (const chipset_t *)(chipsets + 4) + MAX(0, MIN((int)*(const uint32_t *)chipsets - 1, id)); }
@@ -110,8 +114,10 @@ void map_io(void) {
 extern bool fresh; static int arrivals; void anim_stop(void);
 static bool event_beside(int i) { const event_t *e = (const event_t *)AT(map, map->events) + i; const page_t *p = AT(map, e->pages); for (int k = 0; k < e->n_pages; k++) if (p[k].trigger == 4) return true; return false; }
 static bool common_beside(int i) { return i && common_event(i)->trigger == 4; }
+/* Zeros; and if there is no room for them, once more without the drawings that are only kept in case. */
+static void *room_for(size_t n) { void *p = calloc(1, n); if (p) return p; extern void screen_rest(void); rspq_wait(); screen_rest(); anim_sheet(-1); p = calloc(1, n); debugf("TIGHT the map's %d: %s\n", (int)n, p ? "in the end" : "does not fit"); return p; }
 static interp_t **runs_for(int n, bool (*has)(int)) {  /* all in one piece: who there is, and then theirs */
-    int k = 0; for (int i = 0; i < n; i++) k += has(i); int head = (n + 2) & ~1; interp_t **all = calloc(1, head * sizeof *all + k * sizeof(interp_t)), *next = (interp_t *)(all + head);
+    int k = 0; for (int i = 0; i < n; i++) k += has(i); int head = (n + 2) & ~1; interp_t **all = room_for(head * sizeof *all + k * sizeof(interp_t)), *next = (interp_t *)(all + head);
     for (int i = 0; i < n; i++) if (has(i)) all[i] = next++;
     return all;
 }
@@ -131,7 +137,7 @@ void map_load(int id, int x, int y, int dir) {
         HEAP("map loaded"); held = next;
         anim_stop(); free(held_events); free(held_runs);   /* an animation is over somebody of the map that goes */
         map = held; chipset = chipset_row(map->chipset); n_events = map->n_events;
-        events = held_events = calloc(n_events + 1, sizeof *events); parallel = held_runs = runs_for(n_events, event_beside);
+        events = held_events = room_for((n_events + 1) * sizeof *events); parallel = held_runs = runs_for(n_events, event_beside);
         HEAP("events made"); const event_t *ev = AT(map, map->events);
         for (int i = 0; i < n_events; i++) { chara_t *c = &events[i]; if (i < (int)sizeof quiet) quiet[i] = 0; c->ev = &ev[i]; c->id = ev[i].id; c->x = ev[i].x; c->y = ev[i].y; c->page = (void *)1; }
         for (int i = 0; i < n_events; i++) events[i].page = NULL;
@@ -160,7 +166,9 @@ void game_start(void) {
     extern bool start_debug; extern int dbg_speed; if (start_debug) { dbg_speed = 0; map_load(game->debug[0], game->debug[1], game->debug[2], DOWN); return; }
     map_load(game->map, game->x, game->y, DOWN);
 }
-extern bool timer_shown, timer_fights, fighting; void timer_tick(void) { if (timer_on && (timer_fights || !fighting) && timer_left > 0) { timer_left--; if (timer_left % 60 == 59) must_refresh = true; if (timer_left < 60) timer_on = timer_shown = false; } }
+clock2_t clock2; extern bool timer_shown, timer_fights, fighting; void timer_tick(void) {
+    if (clock2.on && (clock2.fights || !fighting) && clock2.left > 0) { clock2.left--; if (clock2.left % 60 == 59) must_refresh = true; if (clock2.left < 60) clock2.on = clock2.shown = false; }
+    if (timer_on && (timer_fights || !fighting) && timer_left > 0) { timer_left--; if (timer_left % 60 == 59) must_refresh = true; if (timer_left < 60) timer_on = timer_shown = false; } }
 /* Before a map is seen its events that run beside do so once, in the black. */
 void map_before(void) {
     const map_t *was = map; if (must_refresh) pages_refresh();
