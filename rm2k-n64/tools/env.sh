@@ -7,3 +7,4 @@ OUT=${N64_OUT:-$PROJECT/build/n64}; mkdir -p "$OUT/out"          # all that is m
 export N64_INST=${N64_INST:?the folder libdragon is installed in: see the README}
 NAME=$(python3 -c 'import sys,tomllib; print(tomllib.load(open(sys.argv[1]+"/advocate.toml","rb"))["rom"]["name"])' "$PROJECT")
 runner() { "${N64_TEST_RUNNER:?ares-test, from ares-64 with patches/ares64.patch: see the README}" "$@"; }
+at() { local a; a=$("$N64_INST/bin/mips64-elf-nm" "$1/build/$NAME.elf" | awk -v n="$2" '$3 == n { print substr($1, length($1) - 7) }'); echo $((16#${a:?no $2 in the ROM})); }   # at <build's folder> <name>: where the ROM has it

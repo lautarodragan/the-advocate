@@ -62,11 +62,12 @@ static int put(int i, int *in) {
     int ic = icon_of(c, i < len ? text[i] : 0); if (ic >= 0) { x += ui_icon(x, top + 10 + 16 * y, *in, ic); return i + 1; }
     x += ui_letter(x, top + 10 + 16 * y, *in, (uint8_t)c); return i;
 }
-static void again(void) {                            /* the choice, painted with its cursor */
+static void again(void) {                            /* what is written so far; a choice, with its cursor */
     int upto = at; box(); if (face_sheet >= 0) ui_face(face_sheet, face_index, face_right ? 256 : 16, top + 16, face_turned);
-    line_x(); if (digits) number_draw(); else ui_cursor(x - 4 + 4, top + 8 + 16 * (lines - choices + pick), SW - x - 8 - (face_sheet >= 0 && face_right ? 72 : 0), 16, blink); y = 0; int c = 0;
+    line_x(); if (!ended) {} else if (digits) number_draw(); else if (choices) ui_cursor(x - 4 + 4, top + 8 + 16 * (lines - choices + pick), SW - x - 8 - (face_sheet >= 0 && face_right ? 72 : 0), 16, blink); y = 0; int c = 0;
     for (int i = 0; i < upto;) { if (talk_gold && y >= lines - choices) c = talk_poor >> (y - lines + choices) & 1 ? 3 : 0; i = put(i, &c); }
 }
+void talk_again(void) { if (talking) again(); }      /* after something that painted over it: as far as it was written */
 static void write_on(void) {
     while (true) {
         if (wait > 0) { wait--; return; }

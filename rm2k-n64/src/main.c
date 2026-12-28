@@ -63,10 +63,13 @@ void fast_say(void) { if (said_for > 0) { said_for--; rdpq_text_print(NULL, 1, 2
 static void tell(const char *f, int v) { snprintf(said, sizeof said, f, v); said_for = 60; }
 void poll(void) {
     joypad_poll(); pressed = joypad_get_buttons_pressed(JOYPAD_PORT_1); held = joypad_get_buttons_held(JOYPAD_PORT_1); joypad_inputs_t was = pad; pad = joypad_get_inputs(JOYPAD_PORT_1);
-    pad_up = pad.stick_y > 40 && was.stick_y <= 40; pad_down = pad.stick_y < -40 && was.stick_y >= -40; pad_right = pad.stick_x > 40 && was.stick_x <= 40; pad_left = pad.stick_x < -40 && was.stick_x >= -40; if (pressed.z) numbers = !numbers;
+    pad_up = pad.stick_y > 40 && was.stick_y <= 40; pad_down = pad.stick_y < -40 && was.stick_y >= -40; pad_right = pad.stick_x > 40 && was.stick_x <= 40; pad_left = pad.stick_x < -40 && was.stick_x >= -40;
     fast_now = held.r ? 4 : held.l ? 2 : dbg_fast;     /* L and R, only while they are held */
+#ifndef RELEASE                                        /* what is for looking into a game, or for going round it, is not in the ROM that is for playing it */
+    if (pressed.z) numbers = !numbers;
     if (pressed.c_up) { dbg_ghost = !dbg_ghost; tell("through walls: %s", (int)(dbg_ghost ? "on" : "off")); }
     ghosting = dbg_ghost || held.c_left;              /* C left, only while it is held */
+#endif
     if (c_fires) { if (held.c_down) held.a = 1; if (pressed.c_down) pressed.a = 1; }
     else if (pressed.c_down) { dbg_fire = !dbg_fire; tell("auto-fire A: %s", (int)(dbg_fire ? "on" : "off")); }
     /* With it on, A held is A pressed fifteen times a second; and so is C down, if it is set to. */
@@ -216,7 +219,11 @@ start:
             if (play_ask[0] == 10) { play_ask[0] = 0; play_ask[3] = -1; play_ask[3] = battle(play_ask[1], -1, true, false); }
             if (play_ask[0] == 2) { play_ask[0] = 0; hero_look(); must_refresh = true; }
 #endif
+#ifdef RELEASE
+            if (pressed.start) { extern void menu_start(void); menu_start(); shown = get_ticks(); break; }   /* over a message too: a game may be all messages for a long while */
+#else
             if (pressed.start && talking) se(SE_NO); else if (pressed.start) { extern void menu_debug(void); menu_debug(); shown = get_ticks(); break; }
+#endif
 #ifdef TOUR
             static int stops, since; if (!i && (since += steps) >= TOUR) { since = 0; if (++stops > TOUR_STOPS) { debugf("TOUR OVER\n"); while (1) {} } if (stops >= 49) debugf("HOP from %d\n", map->id); hop(1); HEAP("a hop"); heap_stats_t h; sys_get_heap_stats(&h); debugf("stop %d map %d heap %d of %d\n", stops, map->id, h.used, h.total); }
 #endif

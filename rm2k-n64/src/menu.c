@@ -129,7 +129,11 @@ static bool can_save(void) { return may_save && PLACE(map->id)->save; }   /* an 
 static int option; static void menu_settings(void); static bool in_menu; void menu_debug(void);   /* the debug menu may be opened from here, and opens this one */
 bool fight_waits;                                    /* RPG Maker 2003's: whether time stands still in a fight while one chooses */
 enum { O_ITEMS = 1, O_SKILLS, O_WEAR, O_SAVE, O_STATUS, O_WAIT = 8, O_SETTINGS = 20, O_DEBUG, O_LEAVE };
-static int options(uint8_t *k) { int n = 0; for (int i = 0; i < 8 && db->menu[i]; i++) k[n++] = db->menu[i]; k[n++] = O_SETTINGS; k[n++] = O_DEBUG; k[n++] = O_LEAVE; return n; }
+static int options(uint8_t *k) { int n = 0; for (int i = 0; i < 8 && db->menu[i]; i++) k[n++] = db->menu[i]; k[n++] = O_SETTINGS;
+#ifndef RELEASE
+    k[n++] = O_DEBUG;
+#endif
+    k[n++] = O_LEAVE; return n; }
 static bool option_off(int k) { return k == O_SAVE ? !can_save() : (k <= O_WEAR || k == O_STATUS) && !n_party; }
 static void options_side(void) {
     uint8_t k[12]; int n = options(k); ui_window(0, 0, 88, 16 + 16 * n);
@@ -228,7 +232,12 @@ bool menu_title(void) {                              /* true: a saved game goes 
     const char *w[2] = {word(T_NEW_GAME), word(T_LOAD_GAME)}; bool any = false; for (int i = 0; i < 3; i++) any |= save_look(i).there; int at = any; char first[48]; bool on = false; song_play(sys_music[0].n, sys_music[0].volume, sys_music[0].tempo, 0);
     while (true) {
         present(draw); if (beat++ % 10 == 0 || dirty) { dirty = false; ui_begin(); snprintf(first, sizeof first, "%s%s", word(T_NEW_GAME), start_debug ? " [Debug]" : ""); w[0] = first; int wide = MAX(ui_width(w[0]), ui_width(w[1])) + 16, x = (SW - wide) / 2; ui_window(x, 148, wide, 48); for (int i = 0; i < 2; i++) { if (i == at) ui_cursor(x + 4, 156 + 16 * i, wide - 8, 16, beat); ui_text(x + 8, 158 + 16 * i, i == 1 && !any ? 3 : 0, w[i]); } }
-        at = step(at, 2, 1); if (at == 0 && game->debug[0] && (pressed.d_left || pressed.d_right)) { start_debug = !start_debug; se(SE_CURSOR); dirty = true; } if (!pressed.a && !pressed.start) continue;
+        if (pressed.start) { se(SE_OK); menu_settings(); dirty = true; continue; }   /* A is what chooses */
+        at = step(at, 2, 1);
+#ifndef RELEASE
+        if (at == 0 && game->debug[0] && (pressed.d_left || pressed.d_right)) { start_debug = !start_debug; se(SE_CURSOR); dirty = true; }
+#endif
+        if (!pressed.a) continue;
         if (at == 1) { if (!any) { se(SE_NO); continue; } se(SE_OK); if (!menu_load()) { dirty = true; continue; } on = true; } else se(SE_OK);
         break;
     }
@@ -287,11 +296,11 @@ static void change_var(int id) {                     /* up and down one, left an
 }
 /* The picture's size, for each television, and what C down does: the cartridge keeps them. */
 static void menu_settings(void) {
-    extern bool c_fires, mono;
+    extern bool c_fires, mono; extern const char *stamp;
     extern int picture_side(void), picture_top(void); extern void picture_size(int sides, int tops); int at = 0; dirty = true;
     while (true) {
         if (turn()) {
-            ui_begin(); ui_window(0, 0, SW, 32); text(8, 10, 1, "SETTINGS"); ui_window(0, 32, SW, 208); static const char *w[4] = {"Black at each side", "Black above and below", "C down", "Audio"}; char t[12];
+            ui_begin(); ui_window(0, 0, SW, 32); text(8, 10, 1, "SETTINGS"); ui_right(312, 10, 0, stamp); ui_window(0, 32, SW, 208); static const char *w[4] = {"Black at each side", "Black above and below", "C down", "Audio"}; char t[12];
             for (int i = 0; i < 4; i++) { int y = 42 + 16 * i; if (i == at) ui_cursor(4, y - 2, 312, 16, beat); ui_text(8, y, 0, w[i]); snprintf(t, 12, "%d", i ? picture_top() : picture_side()); ui_right(312, y, 0, i < 2 ? t : i == 3 ? mono ? "Mono" : "Stereo" : c_fires ? "is A in auto-fire" : "turns auto-fire on and off"); }
             text(8, 122, 3, "Left and right change it");
         }
@@ -299,13 +308,15 @@ static void menu_settings(void) {
         int way = nav_right ? 1 : nav_left ? -1 : 0; if (way) { if (at == 2) c_fires = !c_fires; if (at == 3) mono = !mono; picture_size(at ? 0 : way, at == 1 ? way : 0); se(SE_CURSOR); dirty = true; }
     }
 }
+/* What START opens in a release, wherever the game is: many have no menu of their own. */
+void menu_start(void) { extern void talk_again(void); se(SE_OK); menu_settings(); ui_begin(); talk_again(); pressed = (joypad_buttons_t){0}; }
 void menu_debug(void) {
     extern void warp(int id); extern const char *stamp; int at = 0, size; if (!names) names = load("debug.bin", 0, &size); if (!names) return;
     static uint16_t *ids; static int n_ids; if (!ids) { uint32_t *d = load("doors.bin", 0, &size); int all = d[0]; ids = malloc(2 * all); for (int i = 0; i < all; i++) { int id = ((uint16_t *)(d + 1))[3 * i]; if (id != game->debug[0]) ids[n_ids++] = id; } free(d); }   /* the debug room is entered from the title only: it wants a new game */
-    enum { MENU, SAVE, MAPS, SWITCHES, VARS, GHOST, FIRE, SPEED, FAST, CALM, SAFE, FOES, HEAL, RICH, LEVEL, N, ROWS = 12 }; int top = 0; dirty = true; se(SE_OK);
+    enum { MENU, SETTINGS, SAVE, MAPS, SWITCHES, VARS, GHOST, FIRE, SPEED, FAST, CALM, SAFE, FOES, HEAL, RICH, LEVEL, N, ROWS = 12 }; int top = 0; dirty = true; se(SE_OK);
     while (true) {
         if (turn()) {
-            const char *w[N] = {"Open the menu", "Save", "Go to a map", "Switches", "Variables", "Walk through walls", "Auto-fire A", "Hero's speed", "Game's speed", "Fights at random", "Invincible", "Enemies' HP", "Heal everybody", "1000 more money", "A level more"};
+            const char *w[N] = {"Open the menu", "Settings", "Save", "Go to a map", "Switches", "Variables", "Walk through walls", "Auto-fire A", "Hero's speed", "Game's speed", "Fights at random", "Invincible", "Enemies' HP", "Heal everybody", "1000 more money", "A level more"};
             ui_begin(); ui_window(0, 0, SW, 32); text(8, 10, 1, "DEBUG"); ui_right(312, 10, 0, stamp); ui_window(0, 32, SW, 208);
             for (int i = top; i < N && i < top + ROWS; i++) { int y = 42 + 16 * (i - top); if (i == at) ui_cursor(4, y - 2, 312, 16, beat); ui_text(8, y, 0, w[i]); }
 #define SEEN(k) if ((k) >= top && (k) < top + ROWS)
@@ -322,6 +333,7 @@ void menu_debug(void) {
         if (!pressed.a) continue; se(SE_OK); int k = 0; dirty = true;
         /* Wherever the game is, even where it lets nobody do so. */
         if (at == MENU) { ui_begin(); pressed = (joypad_buttons_t){0}; if (!in_menu) menu_main(); return; }
+        if (at == SETTINGS) { menu_settings(); dirty = true; continue; }
         if (at == SAVE) { menu_save(); dirty = true; continue; }
         if (at == MAPS) { for (int i = 0; i < n_ids; i++) if (ids[i] == map->id) k = i; if ((k = long_list(D_MAPS, ids, n_ids, k, "Go to a map")) >= 0) { ui_begin(); pressed = (joypad_buttons_t){0}; leave_menu = true; warp(ids[k]); return; } }
         if (at == SWITCHES) while ((k = long_list(D_SWITCHES, NULL, names_n(D_SWITCHES) - 1, k, "Switches")) >= 0) { switches[k + 1] ^= 1; must_refresh = true; }

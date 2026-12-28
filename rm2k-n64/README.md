@@ -88,6 +88,12 @@ songs, and a movie's sound, take what is left: in ADPCM, as many samples a
 second as fit, up to the 32,000 that are heard. If they do not fit at 22,050
 the movies are left out, and then the longest songs; `pack.sh` says so.
 
+**The ROM for playing** is built with `-DRELEASE`: START opens Settings on the
+title, on the map and over a message, and there is no debug menu, no numbers on
+Z and no walking through walls. Without it START is the debug menu, which has
+Settings too. In both the game's own menu has Settings, L and R change the
+game's speed and C down is A's auto-fire.
+
 `build.sh <project> <name> "<defines>"` builds others beside it: `-DLOG`,
 with a log; `-DCHECK`, with libdragon's validator; `-DHOG=<bytes>`, with less
 memory; `-DMAP -DMAP_X -DMAP_Y`, starting on a map, and `-DSCENE=<switches>`;
@@ -105,6 +111,7 @@ always, and so with its noises later: for a noise heard on a console.
     tests/rules.sh  <project> <troop>   # every skill, thing and weapon
     tests/sound.sh  <project> [song]    # a recorded song, against its file
     tests/pops.sh   <project>           # songs cut off for others, without a pop
+    tests/release.sh <project>          # bld-release: START is Settings, and no debug
 
 They need a game and the emulator, so CI does not run them. An emulator says
 the console hangs where it would, and that is why these are run; what it
