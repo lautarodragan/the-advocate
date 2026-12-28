@@ -7,17 +7,14 @@ joypad_buttons_t pressed, held; joypad_inputs_t pad; bool pad_up, pad_down, pad_
 /* What comes compressed is undone by the CPU, in its cache: it goes to the
  * memory at once, where the graphics' chip looks for it. */
 static void *asset(const char *name, int *size) {
-    /* The library stops the console if one does not fit: it is asked for first.
-     * Its header says how much it takes undone, and how much more on the way. */
-    static uint32_t h[8] __attribute__((aligned(16))); data_cache_hit_invalidate(h, sizeof h); dma_read(h, dfs_rom_addr(name + 5) & 0x1fffffff, sizeof h);
-    if (h[0] >> 8 == 0x444341) { void *room = memalign(32, h[3] + h[4] + 64); if (!room) { *size = h[3]; return NULL; } free(room); }
-    void *p = asset_load(name, size); if (p) data_cache_hit_writeback(p, *size); return p; }
+    static uint32_t h[8] __attribute__((aligned(16))); uint32_t at = dfs_rom_addr(name + 5) & 0x1fffffff; data_cache_hit_invalidate(h, sizeof h); dma_read(h, at, sizeof h);
+    extern void *unpack(const char *name, uint32_t at, int long_, const uint32_t *h, int *size); void *p = unpack(name, at, dfs_rom_size(name + 5), h, size); if (p) data_cache_hit_writeback(p, *size); return p; }
 void *load(const char *fmt, int n, int *size) {
     sound_update();                                  /* a map brings many: what is ahead to be heard may not last them all */
     char name[40] = "rom:/"; snprintf(name + 5, sizeof name - 5, fmt, n); FILE *f = fopen(name, "rb"); if (!f) return NULL; fclose(f); void *p = asset(name, size); if (p || !*size) return p;
     /* No room, or none in one piece: what can come back from the cartridge
      * goes, and once more. */
-    extern void screen_rest(void); screen_rest(); anim_sheet(-1); p = asset(name, size); debugf("TIGHT %s of %d: %s\n", name, *size, p ? "in the end" : "does not fit"); return p;
+    extern void screen_rest(void), keep_rest(void); screen_rest(); keep_rest(); anim_sheet(-1); p = asset(name, size); debugf("TIGHT %s of %d: %s\n", name, *size, p ? "in the end" : "does not fit"); return p;
 }
 void missing(const char *what, int n) {               /* once each */
     static struct { const char *what; int n; } said[64]; static int k;
@@ -114,7 +111,7 @@ int main(void) {
 #ifdef HOG
     static void *volatile hog; hog = malloc(HOG);   /* a console with less memory still */
 #endif
-    int size; db = load("db.bin", 0, &size); rdpq_text_register_font(1, rdpq_font_load_builtin(FONT_BUILTIN_DEBUG_MONO)); extern void show_init(void); show_init(); sound_init(); ui_init(); party_start(); game_open(); width_load();
+    int size; db = load("db.bin", 0, &size); rdpq_text_register_font(1, rdpq_font_load_builtin(FONT_BUILTIN_DEBUG_MONO)); extern void show_init(void); show_init(); sound_init(); ui_init(); party_start(); game_open(); width_load(); { extern int ram_base, ram_used(void), keep_bank_bytes; ram_base = ram_used() - (3 * SW * SH * 2 + 2 * SW * SH * 2 + 512 * 192) - keep_bank_bytes; }   /* what screen.c calls the screens */
     const uint32_t tick = TICKS_PER_SECOND / 60;
 #ifdef PLAY
     extern volatile int play_from_start, play_ready, play_ask[4];

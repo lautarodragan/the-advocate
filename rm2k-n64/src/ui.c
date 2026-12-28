@@ -22,7 +22,8 @@ static void part(int x, int y, int w, int h, int sx, int sy, int sw, int sh, boo
     for (int j = 0; j < h; j++) {
         if (y + j < 0 || y + j >= SH) continue;
         const uint8_t *s = skin->pix + (sy + (j + from) % sh) * skin->stride + sx; uint16_t *d = on(x, y + j);
-        for (int i = 0; i < w; i++) { int k = s[(i + from) % sw]; if ((k || !keyed) && x + i >= 0 && x + i < SW) d[i] = pal[k]; }
+        int a = MAX(0, -x), b = MIN(w, SW - x);
+        for (int i = a, q = (a + from) % sw; i < b; i++) { int k = s[q]; if (k || !keyed) d[i] = pal[k]; if (++q == sw) q = 0; }   /* a division for each took more than a frame for a window */
     }
 }
 static void frame(int x, int y, int w, int h, int sx) {
@@ -32,9 +33,16 @@ static void frame(int x, int y, int w, int h, int sx) {
     part(x, y, 8, 8, sx, 0, 8, 8, true); part(x + w - 8, y, 8, 8, sx + 24, 0, 8, 8, true); part(x, y + h - 8, 8, 8, sx, 24, 8, 8, true); part(x + w - 8, y + h - 8, 8, 8, sx + 24, 24, 8, 8, true);
     from = 0;
 }
+typedef uint64_t __attribute__((may_alias)) four_t;   /* pixels */
 void ui_window(int x, int y, int w, int h) {
     ui_top = MIN(ui_top, y); ui_bottom = MAX(ui_bottom, y + h);
-    if (sys->stretch) for (int j = 0; j < h; j++) { const uint8_t *s = skin->pix + (j * 32 / h) * skin->stride; uint16_t *d = on(x, y + j); for (int i = 0; i < w; i++) d[i] = pal[s[i * 32 / w]]; }
+    if (sys->stretch) {                              /* two and a half rows, or so, are alike: each is made once, in the cache, and goes four pixels at a time */
+        static uint8_t from_[SW]; static int wide; static uint16_t row[SW] __attribute__((aligned(8))); if (w != wide && w <= SW) { wide = w; for (int i = 0; i < w; i++) from_[i] = i * 32 / w; }
+        for (int j = 0, was = -1; j < h; j++) {
+            int k = j * 32 / h; if (k != was) { was = k; const uint8_t *s = skin->pix + k * skin->stride; for (int i = 0; i < w; i++) row[i] = pal[s[from_[i]]]; }
+            uint16_t *d = on(x, y + j); int i = 0; if (!((uint32_t)d & 7)) for (; i + 4 <= w; i += 4) *(four_t *)(d + i) = *(four_t *)(row + i); for (; i < w; i++) d[i] = row[i];
+        }
+    }
     else part(x, y, w, h, 0, 0, 32, 32, false);
     frame(x, y, w, h, 32);
 }

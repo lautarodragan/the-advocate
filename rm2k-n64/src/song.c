@@ -21,9 +21,10 @@ bool record_open(waveform_t *w, const char *name, bool loops); static float loud
 
 extern bool noise_on(int i), channel_on(int c), channel_leaving(int c); extern void channel_cut(int c, int in), channel_play(int c, const waveform_t *w, float freq, float l, float r, bool whole), channel_vol(int c, float l, float r), channel_freq(int c, float freq);   /* sound.c's */
 #define GOES 5                                       /* steps for a song to go when another comes in its place, or none */
+extern void read_ram(void *ctx, samplebuffer_t *sb, int pos, int n, bool seek); extern const void *keep_start(uint32_t at, int n); static const uint8_t *bank_ram;   /* keep.c */
 extern void read_rom(void *ctx, samplebuffer_t *sb, int pos, int n, bool seek);
 void song_init(void) {
-    int size; bank = load("bank.bin", 0, &size); const uint32_t *h = (const uint32_t *)bank; progs = (const void *)(bank + h[0]); zones = (const void *)(bank + h[1]); samples = (const void *)(bank + h[2]); rom = dfs_rom_addr("samples.raw") & 0x1fffffff;
+    int size; bank = load("bank.bin", 0, &size); const uint32_t *h = (const uint32_t *)bank; progs = (const void *)(bank + h[0]); zones = (const void *)(bank + h[1]); samples = (const void *)(bank + h[2]); rom = dfs_rom_addr("samples.raw") & 0x1fffffff; bank_ram = keep_start(rom, dfs_rom_size("samples.raw"));
     for (int i = 0; i <= 1440; i++) loud[i] = powf(10, -i / 200.f); for (int i = 0; i <= 1000; i++) bow[i] = sinf(i * (float)M_PI / 2000);
     for (int i = 0; i < VOICES; i++) mixer_ch_set_limits(i, 16, i < 2 ? RECORDED : 48000, 0);
 }
@@ -53,7 +54,7 @@ static void note_on(int c, int key, int vel) {
         if (z->excl) for (int i = 0; i < VOICES; i++) if (v[i].z && v[i].c == c && v[i].z->excl == z->excl) { channel_cut(i, 1); v[i].z = NULL; }
         int best = -1; float low = 1e9; for (int i = 0; i < VOICES; i++) { if (noise_on(i)) continue; float w = missed(i); if (w < low) { low = w; best = i; } }
         if (best < 0) return;
-        if (low >= 0) stolen++; int i = best; const sample_t *m = &samples[z->sample]; waveform_t w = {.name = "note", .bits = 16, .channels = 1, .frequency = m->rate, .len = m->len, .loop_len = m->loop, .read = read_rom, .ctx = (void *)(rom + m->at)};
+        if (low >= 0) stolen++; int i = best; const sample_t *m = &samples[z->sample]; waveform_t w = {.name = "note", .bits = 16, .channels = 1, .frequency = m->rate, .len = m->len, .loop_len = m->loop, .read = bank_ram ? read_ram : read_rom, .ctx = bank_ram ? (void *)(bank_ram + m->at) : (void *)(rom + m->at)};
         v[i].z = z; v[i].c = c; v[i].key = key; v[i].vel = vel * vel / 16129.f * loud[MAX(0, MIN(1440, z->atten * 2 / 5))]; v[i].freq = m->rate; v[i].cb = 0; v[i].ms = 0; v[i].held = true; v[i].stage = z->attack > 5 ? 0 : 1; v[i].level = z->attack > 5 ? 0 : 1;
         channel_play(i, &w, pitch(i), 0, 0, true); voice_vol(i);
     }

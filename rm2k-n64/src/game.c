@@ -154,7 +154,7 @@ void map_load(int id, int x, int y, int dir) {
      * The camera comes back to them only on another map; held, it stays held. */
     extern void camera_new(void); camera_new(); if (!same) { extern void camera_here(void); pan_x = pan_y = pan_to_x = pan_to_y = 0; camera_here(); }
     hero_look();                                     /* a teleport gives the hero their own looks back, whatever a route put on them */
-    if (!same) { pics_erase(); flash = 0; flash_time = 0; HEAP("before screen_map"); screen_map(); HEAP("screen_map"); if (map->music) song_play(map->song, map->volume, map->tempo, 0); HEAP("song"); }
+    if (!same) { pics_erase(); flash = 0; flash_time = 0; HEAP("before screen_map"); screen_map(); HEAP("screen_map"); if (map->music) song_play(map->song, map->volume, map->tempo, 0); HEAP("song"); extern void keep_map(void); keep_map(); }
     extern void screen_ready(void); if (!same) screen_ready();
 #ifdef PLAY
     extern volatile int play_map; play_map = id;     /* once it is all there */

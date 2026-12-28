@@ -93,7 +93,10 @@ with a log; `-DCHECK`, with libdragon's validator; `-DHOG=<bytes>`, with less
 memory; `-DMAP -DMAP_X -DMAP_Y`, starting on a map, and `-DSCENE=<switches>`;
 `-DDUEL=<troop>`, on a fight; `-DHEAPS`, looking the C library's memory over
 at each step, which `tools/heap.py` and `tools/frees.py` read; `-DPLAY`, to be
-played by a program that writes in its memory.
+played by a program that writes in its memory. `-DSOUND_RAM`, with the
+instruments and each map's noises in the memory of a console with 8 MB, and
+`-DSOUND_AHEAD=<25ths of a second>`, with more sound ready than the four of
+always, and so with its noises later: for a noise heard on a console.
 
 ## The tests
 

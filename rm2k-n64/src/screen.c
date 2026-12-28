@@ -2,6 +2,7 @@
  * does. The tint is worked out on the palettes, 256 colours an image, and
  * not on the pixels. */
 #include "rm2k.h"
+#include <malloc.h>
 #include <math.h>
 #define SHEETS 256
 #define ROOM_LEFT (4 * SW * SH)                      /* four pictures of the whole screen */
@@ -223,6 +224,27 @@ void camera(void) {
     if (!cam_new) { int dx = cam_x - was_x, dy = cam_y - was_y; if (LOOP_X) laps_x += dx > W / 2 ? -1 : dx < -W / 2; if (LOOP_Y) laps_y += dy > H / 2 ? -1 : dy < -H / 2; }
     cam_new = false; far_x = cam_x + laps_x * W; far_y = cam_y + laps_y * H; hero_sx = MAX(0, MIN(SW, on_x(&hero) + 8)); hero_sy = MAX(0, MIN(SH, on_y(&hero) + 8));
 }
+/* What the memory is taken by, more or less, for Z: a look at it a second. What
+ * nobody here says is theirs is "other". `ram_base` is what there is from the
+ * start: the game's data, the letters and the like. */
+static int sized(const void *p) { return p ? malloc_usable_size((void *)p) : 0; }
+static int ram[9]; int ram_base; enum { R_ALL, R_CODE, R_SCREENS, R_DATA, R_TILES, R_PEOPLE, R_PICTURES, R_SOUND, R_FREE };
+#define SCREENS (3 * SW * SH * 2 + 2 * SW * SH * 2 + 512 * 192)   /* the television's three, ui.c's two, and show.c's palettes */
+int ram_used(void) { heap_stats_t h; sys_get_heap_stats(&h); return h.used; }
+static void ram_look(void) {
+    extern int pics_bytes(void), keep_bytes, keep_bank_bytes; heap_stats_t h; sys_get_heap_stats(&h);
+    ram[R_ALL] = get_memory_size(); ram[R_CODE] = ram[R_ALL] - h.total; ram[R_SCREENS] = SCREENS; ram[R_SOUND] = keep_bytes + keep_bank_bytes; ram[R_DATA] = ram_base; ram[R_FREE] = h.total - h.used;
+    ram[R_TILES] = sized(chip.img) + sized(kinds) + sized(pano.img) + sized(map) + sized(events); ram[R_PICTURES] = pics_bytes();
+    ram[R_PEOPLE] = 0; for (int i = 0; i < 8 * SHEETS; i++) ram[R_PEOPLE] += sized(cut[i]);
+}
+static void ram_show(int y) {
+    static int since = -1000; if (frames - since >= 60 || frames < since) { since = frames; ram_look(); }
+    int other = ram[R_ALL]; for (int i = R_CODE; i <= R_FREE; i++) other -= ram[i];
+#define KB(i) (ram[i] + 512) >> 10
+    rdpq_text_printf(NULL, 1, 24, y, "RAM %d KB, free %d, other %d", KB(R_ALL), KB(R_FREE), (other + 512) >> 10);
+    rdpq_text_printf(NULL, 1, 24, y + 12, " program %d screens %d data %d", KB(R_CODE), KB(R_SCREENS), KB(R_DATA));
+    rdpq_text_printf(NULL, 1, 24, y + 24, " map %d people %d pics %d sound %d", KB(R_TILES), KB(R_PEOPLE), KB(R_PICTURES), KB(R_SOUND));
+}
 void screen_draw(void) {
     camera(); int cx = cam_x, cy = cam_y; cx += shake_time ? shake_x : 0; drawn_tiles = drawn_charas = 0;
     if (pano_n < 0 || cx != cam_x) rdpq_clear(RGBA32(0, 0, 0, 255));
@@ -232,5 +254,9 @@ void screen_draw(void) {
     draw_cells(true, cx, cy); draw_charas(ABOVE, cx, cy);
     show_weather(); if (flash > 0) veil(flash_rgb[0] * 8, flash_rgb[1] * 8, flash_rgb[2] * 8, flash * 8);
     if (!game->newer) anim_draw(cx, cy); show_pics(cx, cy); if (game->newer) anim_draw(cx, cy); talk_draw(); extern void timer_draw(bool fight); timer_draw(false); veil(0, 0, 0, fade);
-    if (numbers) { extern float cpu, all; extern const char *stamp; rdpq_text_print(NULL, 1, 24, 64, stamp); rdpq_text_printf(NULL, 1, 24, 28, "%2.0f fps  CPU %4.1f ms  frame %4.1f ms", display_get_fps(), cpu, all); extern int sound_dry, sound_dry_map, sound_wait, sound_wait_map, sound_low; rdpq_text_printf(NULL, 1, 24, 88, "SOUND dry %d (map %d)  low %d", sound_dry, sound_dry_map, sound_low); rdpq_text_printf(NULL, 1, 24, 100, "      wait %d ms (map %d)", sound_wait, sound_wait_map); rdpq_text_printf(NULL, 1, 24, 40, "map %d  %d,%d  %d tiles  %d characters", map->id, hero.x, hero.y, drawn_tiles, drawn_charas); extern uint32_t rspq_missed_wakes; if (rspq_missed_wakes) rdpq_text_printf(NULL, 1, 24, 76, "RSP woken again %d", (int)rspq_missed_wakes); }   /* tools/libdragon.patch: a hang that was not */
+    if (numbers) { ram_show(148); extern float cpu, all; extern const char *stamp; rdpq_text_print(NULL, 1, 24, 64, stamp); rdpq_text_printf(NULL, 1, 24, 28, "%2.0f fps  CPU %4.1f ms  frame %4.1f ms", display_get_fps(), cpu, all); extern int sound_dry, sound_dry_map, sound_wait, sound_wait_map, sound_low; rdpq_text_printf(NULL, 1, 24, 88, "SOUND dry %d (map %d)  low %d", sound_dry, sound_dry_map, sound_low); rdpq_text_printf(NULL, 1, 24, 100, "      wait %d ms (map %d)", sound_wait, sound_wait_map);
+#ifdef SOUND_RAM
+        extern int keep_wanted, keep_there, keep_bytes, keep_missed; extern bool keep_bank; rdpq_text_printf(NULL, 1, 24, 112, "IN RAM instruments %s, noises %d/%d", keep_bank ? "yes" : "NO", keep_there, keep_wanted); rdpq_text_printf(NULL, 1, 24, 124, "      %d noises played off the ROM", keep_missed);
+#endif
+        rdpq_text_printf(NULL, 1, 24, 40, "map %d  %d,%d  %d tiles  %d characters", map->id, hero.x, hero.y, drawn_tiles, drawn_charas); extern uint32_t rspq_missed_wakes; if (rspq_missed_wakes) rdpq_text_printf(NULL, 1, 24, 76, "RSP woken again %d", (int)rspq_missed_wakes); }   /* tools/libdragon.patch: a hang that was not */
 }

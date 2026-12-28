@@ -1,6 +1,7 @@
 /* Pictures, the weather, and battle animations: RM2k's rules as EasyRPG has them. */
 #include "rm2k.h"
 #include <math.h>
+#include <malloc.h>
 /* `sx`, `sy`: where its ShowPicture said, if it is `placed`: they are where a
  * saved game had nothing, and one from before them does not say so. */
 typedef struct { int n; image_t *img; bool on, fixed, keyed, placed; int16_t sx, sy; double x, y, zoom, tr, r, g, b, s, power, fx, fy, fzoom, ftr, fr, fg, fb, fs, fpower, turn; int time, effect, wave; } pic_t;
@@ -58,6 +59,12 @@ void pic_move(const int32_t *p, int n) {
 typedef struct { int t, x, y; } drop_t; static drop_t drops[100];
 static struct { int id, frame; chara_t *on; bool everywhere; } an; static const uint8_t *anims; static image_t *an_img; static int an_n = -1;
 const anim_t *anim_get(int id) { int size; if (!anims) anims = load("animations.bin", 0, &size); const uint32_t *h = (const uint32_t *)anims; return id < 1 || id >= (int)h[1] ? NULL : (const anim_t *)AT(anims, h[0]) + id; }
+const void *anims_base(void) { return anims; }
+int pics_bytes(void) {                               /* an image two pictures share, once */
+    int n = an_img ? malloc_usable_size(an_img) : 0;
+    for (int i = 1; i <= 50; i++) { int j = 1; while (j < i && !(pics[j].on && pics[j].img == pics[i].img)) j++; if (pics[i].on && pics[i].img && j == i) n += malloc_usable_size(pics[i].img); }
+    return n;
+}
 const image_t *anim_sheet(int n) { int size; if (n != an_n) { rspq_wait(); free(an_img); an_img = n < 0 ? NULL : load("anim%03d.img", n, &size); an_n = n; } return an_img; }
 int anim_start(int id, chara_t *on, bool everywhere) { const anim_t *a = anim_get(id); if (!a) return 0; an.id = id; an.frame = 0; an.on = on; an.everywhere = everywhere; return a->n_frames * 2; }
 void anim_stop(void) { an.id = 0; an.on = NULL; }

@@ -37,8 +37,16 @@ static void hush(int i) { if (on[i] >= 0) { if (noise_on(on[i])) channel_cut(on[
 void song_room(void) { for (int i = 0; i < VOICES; i++) if (on[i] == 0 || on[i] == 1) hush(i); }   /* the first two channels, for a recording */
 /* 16-bit samples from the cartridge at `ctx` into the mixer's own memory. */
 void read_rom(void *ctx, samplebuffer_t *sb, int pos, int n, bool seek) { uint8_t *to = samplebuffer_append(sb, n); dma_read(to, (uint32_t)ctx + pos * 2, n * 2); }
+/* And from what keep.c has in memory. */
+void read_ram(void *ctx, samplebuffer_t *sb, int pos, int n, bool seek) { uint8_t *to = samplebuffer_append(sb, n); memcpy(to, (const uint8_t *)ctx + pos * 2, n * 2); }
+bool channel_reads(const void *p) { for (int c = 0; c < CHANNELS; c++) for (int k = 0; k < 2; k++) if (way[c].w[k].ctx == p && (way[c].next || way[c].leaving || channel_on(c))) return true; return false; }
+int sounds_all(void) { return n_snd; } int sound_size(int n) { return snd[n][1] * 2; } uint32_t sound_at(int n) { return rom + snd[n][0]; }
+extern const void *keep_noise(int n);
+#ifndef SOUND_AHEAD
+#define SOUND_AHEAD 4                                /* of a 25th of a second each: what is ready to be heard, and so how late a noise is */
+#endif
 void sound_init(void) {
-    int n; sys = load("system.bin", 0, &n); sys_music_reset(); snd = load("sounds.bin", 0, &n); n_snd = n / 8; rom = dfs_rom_addr("sounds.raw") & 0x1fffffff; audio_init(32000, 4); mixer_init(CHANNELS); song_step = SONG_STEP * 1000.f / audio_get_frequency(); extern void song_init(void); song_init();   /* now: a channel's limits cannot change once it plays */
+    int n; sys = load("system.bin", 0, &n); sys_music_reset(); snd = load("sounds.bin", 0, &n); n_snd = n / 8; rom = dfs_rom_addr("sounds.raw") & 0x1fffffff; audio_init(32000, SOUND_AHEAD); mixer_init(CHANNELS); song_step = SONG_STEP * 1000.f / audio_get_frequency(); extern void song_init(void); song_init();   /* now: a channel's limits cannot change once it plays */
     mixer_set_vol(MASTER); ready = true;
 }
 void sound_play(int n, int volume, int tempo, int balance) {
@@ -48,12 +56,14 @@ void sound_play(int n, int volume, int tempo, int balance) {
 #endif
     int v = 0; for (int i = 0; i < VOICES; i++) { if (on[i] < 0 || !noise_on(on[i])) { v = i; break; } if (since[i] < since[v]) v = i; }
     hush(v); int c = song_give(); if (c < 0) return; on[v] = c; tempo = tempo <= 0 ? 100 : MIN(tempo, 140);
-    waveform_t w = {.name = "noise", .bits = 16, .channels = 1, .frequency = 22050.f * tempo / 100, .len = snd[n][1], .read = read_rom, .ctx = (void *)(rom + snd[n][0])}; since[v] = ++turn;
+    waveform_t w = {.name = "noise", .bits = 16, .channels = 1, .frequency = 22050.f * tempo / 100, .len = snd[n][1], .read = read_rom, .ctx = (void *)(rom + snd[n][0])}; const void *kept = keep_noise(n); if (kept) { w.read = read_ram; w.ctx = (void *)kept; } since[v] = ++turn;
     float g = MIN(100, volume) / 100.f * .35f; channel_play(c, &w, w.frequency, g * MIN(1.f, (100 - balance) / 50.f), g * MIN(1.f, balance / 50.f), true);
 }
 /* One of a route, an animation or a skill, with its own volume, tempo and side. */
+static const struct { int16_t n; uint8_t volume, tempo, balance, pad; } *all; static int many; static void noises_open(void) { if (!all) { int size; all = load("noises.bin", 0, &size); many = size / 6; } }
+int noise_sound(int n) { noises_open(); return all && n >= 0 && n < many ? all[n].n : -1; }
 void noise_play(int n) {
-    static const struct { int16_t n; uint8_t volume, tempo, balance, pad; } *all; static int many; if (!all) { int size; all = load("noises.bin", 0, &size); many = size / 6; }
+    noises_open();
     if (all && n >= 0 && n < many) sound_play(all[n].n, all[n].volume, all[n].tempo, all[n].balance);
 }
 void se(int k) { sound_play(sys->se[k].n, sys->se[k].volume, sys->se[k].tempo, 50); }
