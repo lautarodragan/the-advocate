@@ -1,7 +1,9 @@
 /* Pictures, the weather, and battle animations: RM2k's rules as EasyRPG has them. */
 #include "rm2k.h"
 #include <math.h>
-typedef struct { int n; image_t *img; bool on, fixed, keyed; double x, y, zoom, tr, r, g, b, s, power, fx, fy, fzoom, ftr, fr, fg, fb, fs, fpower, turn; int time, effect, wave; } pic_t;
+/* `sx`, `sy`: where its ShowPicture said, if it is `placed`: they are where a
+ * saved game had nothing, and one from before them does not say so. */
+typedef struct { int n; image_t *img; bool on, fixed, keyed, placed; int16_t sx, sy; double x, y, zoom, tr, r, g, b, s, power, fx, fy, fzoom, ftr, fr, fg, fb, fs, fpower, turn; int time, effect, wave; } pic_t;
 static pic_t pics[51]; int weather, weather_power; static float wave_of[256];
 /* Palettes for the pictures of a frame: three frames' worth, since the chip
  * is behind by up to two. */
@@ -36,13 +38,20 @@ void pics_erase(void) { for (int i = 1; i <= 50; i++) if (pics[i].on) pic_erase(
 void pic_show(const int32_t *p, int n) {
     int id = p[0]; if (id < 1 || id > 50) return; pic_t *q = &pics[id]; int img = p[n - 1];
     if (!(q->on && q->n == img)) { pic_erase(id); if (img < 0) return; q->img = image_of(img); if (!q->img) return; }
-    q->n = img; q->on = true; q->x = q->fx = PV(2); q->y = q->fy = PV(3); q->fixed = p[4]; q->zoom = q->fzoom = p[5]; q->tr = q->ftr = p[6]; q->keyed = p[7];
+    q->n = img; q->on = true; q->x = q->fx = q->sx = PV(2); q->y = q->fy = q->sy = PV(3); q->placed = true; q->fixed = p[4]; q->zoom = q->fzoom = p[5]; q->tr = q->ftr = p[6]; q->keyed = p[7];
     extern void camera(void); if (q->fixed) { camera(); q->x = q->fx += far_x; q->y = q->fy += far_y; }
     q->r = q->fr = p[8]; q->g = q->fg = p[9]; q->b = q->fb = p[10]; q->s = q->fs = p[11]; q->effect = p[12]; q->power = q->fpower = p[13]; q->turn = 0; q->wave = 0; q->time = 0;
 }
 void pic_move(const int32_t *p, int n) {
     int id = p[0]; if (id < 1 || id > 50 || !pics[id].on) return; pic_t *q = &pics[id];
-    if (!q->fixed) { q->fx = PV(2); q->fy = PV(3); } q->fzoom = p[5]; q->ftr = p[6]; q->fr = p[8]; q->fg = p[9]; q->fb = p[10]; q->fs = p[11]; q->time = p[14] * 6;
+    /* One that goes with the map: the first runtimes add to where it was going
+     * its place less its ShowPicture's, each time; the later ones take it to
+     * that place of the screen as it is now. Asked of the games' own RPG_RT:
+     * EasyRPG leaves it still. */
+    if (!q->fixed) { q->fx = PV(2); q->fy = PV(3); }
+    else if (game->newer) { extern void camera(void); camera(); q->fx = PV(2) + far_x; q->fy = PV(3) + far_y; }
+    else if (q->placed) { q->fx += PV(2) - q->sx; q->fy += PV(3) - q->sy; }
+    q->fzoom = p[5]; q->ftr = p[6]; q->fr = p[8]; q->fg = p[9]; q->fb = p[10]; q->fs = p[11]; q->time = p[14] * 6;
     if (!q->effect && !q->fpower) return;
     if (q->effect == p[12]) q->fpower = p[13]; else if (!p[12]) { if (q->effect == 1) q->effect = 0; else q->fpower = 0; } else { q->effect = p[12]; q->power = q->fpower = p[13]; }
 }

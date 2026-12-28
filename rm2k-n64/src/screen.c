@@ -161,7 +161,8 @@ static void draw_cells(bool above, int cx, int cy) { /* both layers: what is und
     for (int l = 0; l < 2; l++) for (int k = 0; k < last[l]; k++) if (head[l][k] >= 0) { load_tile(k); for (int i = head[l][k]; i >= 0; i = next[l][i]) { int x = col[l][i] * 16 - ox, y = row[l][i] * 16 - oy; rdpq_texture_rectangle(TILE0, x, y, x + 16, y + 16, 0, 0); } }
 }
 static int by_place(const void *a, const void *b) {
-    const chara_t *p = *(chara_t *const *)a, *q = *(chara_t *const *)b; int d = on_y(p) - on_y(q); if (d) return d; d = on_x(p) - on_x(q); return d ? d : p->id - q->id;
+    const chara_t *p = *(chara_t *const *)a, *q = *(chara_t *const *)b; int d = on_y(p) - on_y(q); if (d) return d; if (p == &hero || q == &hero) return p == &hero ? 1 : -1;   /* beside anybody the hero is in front: RM2k's */
+    d = on_x(p) - on_x(q); return d ? d : p->id - q->id;
 }
 extern int bush_at(int x, int y);
 static chara_t *near_[1024]; static int n_near;       /* who is about on the screen: looked for once, and not for each layer */

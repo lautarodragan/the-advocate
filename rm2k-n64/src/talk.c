@@ -47,36 +47,48 @@ static void number_ask(void) {
     if (was != num || at_ != num_at) se(SE_CURSOR); if (was != num || at_ != num_at || blink % 10 == 0) again();
     if (pressed.a) { se(SE_OK); vars[in_(num_var, 5001)] = num; must_refresh = true; talking = false; digits = 0; }
 }
+/* What is written at `i`, a letter or a code, and where the next one is: the
+ * same for a text as it comes and for one painted again under a cursor. */
+static int put(int i, int *in) {
+    char c = text[i++]; if (c == '\n') { y++; line_x(); return i; }
+    if (c == '\\' && i < len) {
+        char k = text[i++];
+        if ((k | 32) == 'c') { int v = number(&i); *in = v < 0 || v > 19 ? 0 : v; }
+        else if ((k | 32) == 's') { int v = number(&i); speed = MAX(1, MIN(20, v)); }
+        else if (k == '\\') x += ui_letter(x, top + 10 + 16 * y, *in, '\\');
+        else if (k == '_') x += 3;
+        return i;
+    }
+    int ic = icon_of(c, i < len ? text[i] : 0); if (ic >= 0) { x += ui_icon(x, top + 10 + 16 * y, *in, ic); return i + 1; }
+    x += ui_letter(x, top + 10 + 16 * y, *in, (uint8_t)c); return i;
+}
 static void again(void) {                            /* the choice, painted with its cursor */
     int upto = at; box(); if (face_sheet >= 0) ui_face(face_sheet, face_index, face_right ? 256 : 16, top + 16, face_turned);
     line_x(); if (digits) number_draw(); else ui_cursor(x - 4 + 4, top + 8 + 16 * (lines - choices + pick), SW - x - 8 - (face_sheet >= 0 && face_right ? 72 : 0), 16, blink); y = 0; int c = 0;
-    for (int i = 0; i < upto; i++) { if (y >= lines - choices && talk_poor >> (y - lines + choices) & 1) c = 3; if (text[i] == '\n') { y++; c = y >= lines - choices ? 0 : c; line_x(); continue; } if (text[i] == '\\') { char k = text[++i] | 32; if (k == 'c' || k == 's') { i++; int v = number(&i); i--; if (k == 'c') c = v < 0 || v > 19 ? 0 : v; } continue; } int ic = icon_of(text[i], i + 1 < upto ? text[i + 1] : 0); if (ic >= 0) { i++; x += ui_icon(x, top + 10 + 16 * y, c, ic); continue; } x += ui_letter(x, top + 10 + 16 * y, c, (uint8_t)text[i]); }
+    for (int i = 0; i < upto;) { if (talk_gold && y >= lines - choices) c = talk_poor >> (y - lines + choices) & 1 ? 3 : 0; i = put(i, &c); }
 }
 static void write_on(void) {
     while (true) {
         if (wait > 0) { wait--; return; }
         if (at >= len) { ended = true; if (kill && !choices && !digits) talking = false; return; }
-        char c = text[at++];
-        if (c == '\n') { y++; line_x(); fast = false; counter = 0; if (at < len) wait = 0; continue; }
-        if (c == '\\' && at < len) {
-            char k = text[at++]; int f = 0;
-            switch (k | 32) {
-            case 'c' : { int v = number(&at); color = v < 0 || v > 19 ? 0 : v; break; }
-            case 's': { int v = number(&at); speed = MAX(1, MIN(20, v)); break; }
-            default: switch (k) {
-                case '\\': x += ui_letter(x, top + 10 + 16 * y, color, '\\'); break;
-                case '_': x += 3; f = 1; break;
-                case '!': waiting = true; blink = 0; return;
-                case '^': kill = true; f = speed; break;
-                case '>': fast = true; break;
-                case '<': fast = false; f = speed; break;
-                case '.': f = 16; break;
-                case '|': f = 61; break;
-                default: f = speed; } }
+        char c = text[at], k = c == '\\' && at + 1 < len ? text[at + 1] : 0; at = put(at, &color);
+        if (c == '\n') { fast = false; counter = 0; continue; }
+        if (k) {
+            int f = 0;
+            switch (k) {
+            case 'c': case 'C': case 's': case 'S': case '\\': break;
+            case '_': f = 1; break;
+            case '!': waiting = true; blink = 0; return;
+            case '^': kill = true; f = speed; break;
+            case '>': fast = true; break;
+            case '<': fast = false; f = speed; break;
+            case '.': f = 16; break;
+            case '|': f = 61; break;
+            default: f = speed; }
             if (!fast) wait = f;
             continue;
         }
-        int ic = icon_of(c, at < len ? text[at] : 0); if (ic >= 0) { at++; x += ui_icon(x, top + 10 + 16 * y, color, ic); } else x += ui_letter(x, top + 10 + 16 * y, color, (uint8_t)c); counter++;
+        counter++;
         if (!fast) wait = speed > 1 ? speed / 2 + 1 : counter & 1;
         if (at >= len - 1) wait = 2;
     }

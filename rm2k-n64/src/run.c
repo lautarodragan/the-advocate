@@ -3,7 +3,7 @@
 #include "db.h"
 bool timer_shown, timer_fights; extern bool back_to_title, may_save, menu_ok, fighting; extern interp_t fight_run; bool battle_command(interp_t *in, int code, const int32_t *p, int n); bool battle_asks(const int32_t *p, int n);
 #define V(i) (vars[(i) < 0 || (i) > 5000 ? 0 : (i)])
-static int mem_map, keyed = -1;
+static int mem_map;
 void run_start(interp_t *in, const void *base, const cmd_t *cmds, int n, int event, bool by_key) {
     memset(in, 0, sizeof *in); in->on = n > 0; in->by_key = by_key; in->stack[0] = (frame_t){base, cmds, n, 0, event};
 }
@@ -47,6 +47,10 @@ static void teleport(int m, int x, int y, int dir) {
 static bool teleport_from(interp_t *in, int m, int x, int y, int dir) { if (in == &scene || in == &fight_run) { teleport(m, x, y, dir); return true; } put_off = (typeof(put_off)){true, m, x, y, dir}; return false; }
 void teleport_put_off(void) { if (put_off.on) teleport(put_off.m, put_off.x, put_off.y, put_off.dir); }
 
+/* A pan is waited for until the screen stops: one told before it, that nobody
+ * waited for and still goes, counts too. */
+static int pan_wait(void) { int far = MAX(abs(pan_to_x - pan_x), abs(pan_to_y - pan_y)); return (far + pan_speed - 1) / pan_speed; }
+
 /* Messages: a ShowMessage and the lines and the choice that follow it. */
 static const char *text_of(frame_t *f, const cmd_t *c) { return c->text ? AT(f->base, c->text) : ""; }
 static void message(interp_t *in, frame_t *f, const cmd_t *c) {
@@ -55,7 +59,7 @@ static void message(interp_t *in, frame_t *f, const cmd_t *c) {
     if (n <= 3 && f->at < f->n && f->cmds[f->at].code == 10150) { const int32_t *q = AT(f->base, f->cmds[f->at++].params); talk_number(lines, n, q[0], q[1]); return; }   /* in the same box */
     if (f->at < f->n && f->cmds[f->at].code == 10140) {
         const cmd_t *q = &f->cmds[f->at]; int all = 0;
-        for (int i = f->at + 1; i < f->n && !(f->cmds[i].code == 20141 && f->cmds[i].indent == q->indent); i++) if (f->cmds[i].code == 20140 && f->cmds[i].indent == q->indent) all++;
+        for (int i = f->at + 1; i < f->n && !(f->cmds[i].code == 20141 && f->cmds[i].indent == q->indent); i++) if (f->cmds[i].code == 20140 && f->cmds[i].indent == q->indent && ((const int32_t *)AT(f->base, f->cmds[i].params))[0] < 4) all++;   /* the fifth is what a cancel does: it is not written */
         if (n + MIN(all, 4) <= 4) { f->at++; goto choice; }
         talk_start(lines, n, 0, 0); return;
 choice: for (int i = f->at; i < f->n && !(f->cmds[i].code == 20141 && f->cmds[i].indent == q->indent); i++)
@@ -110,14 +114,15 @@ void run(interp_t *in) {
              * the A that ends a message is the message's. */
             if (in->key_p[1] && (talking || (talked_at && frames - talked_at < 8))) { V(in->key_var) = 0; return; }
             /* While it waits a press counts, and when it does not, what is held.
-             * The later editors ask for each direction by itself. The highest
-             * number wins. */
-            const int32_t *p = in->key_p; int k = 0, n_ = in->key_n; joypad_buttons_t j = !p[1] ? held : keyed == frames ? (joypad_buttons_t){0} : pressed;
+             * The later editors ask for Shift and each direction by itself, down
+             * first: 2000's right after B, and 2003's past its number keys and
+             * the variable for how long it took. The highest number wins. */
+            const int32_t *p = in->key_p; int k = 0, n_ = in->key_n; joypad_buttons_t j = !p[1] ? held : pressed;
 #define ASK(i) ((i) < n_ && p[i])
-            bool one = n_ >= 10, down = one ? ASK(6) : ASK(2), left = one ? ASK(7) : ASK(2), right = one ? ASK(8) : ASK(2), up = one ? ASK(9) : ASK(2), lean = !p[1];
+            int one = game->newer == 2 ? (n_ > 10 ? 9 : n_ == 10 ? 5 : 0) : n_ > 5 ? 5 : 0; bool down = one ? ASK(one + 1) : ASK(2), left = one ? ASK(one + 2) : ASK(2), right = one ? ASK(one + 3) : ASK(2), up = one ? ASK(one + 4) : ASK(2), lean = !p[1];
             if (down && (j.d_down || (lean && pad.stick_y < -40))) k = 1; if (left && (j.d_left || (lean && pad.stick_x < -40))) k = 2; if (right && (j.d_right || (lean && pad.stick_x > 40))) k = 3; if (up && (j.d_up || (lean && pad.stick_y > 40))) k = 4;
-            if (ASK(3) && j.a) k = 5; if (ASK(4) && j.b) k = 6; if (one && ASK(5) && j.c_right) k = 7;
-            V(in->key_var) = k; changed_vars(in->key_var, in->key_var); if (!k && p[1]) return; in->key_wait = false; if (p[1]) keyed = frames;   /* one press answers one question; the hero has it too, as in RM2k */
+            if (ASK(3) && j.a) k = 5; if (ASK(4) && j.b) k = 6; if (one && ASK(one) && j.c_right) k = 7;
+            V(in->key_var) = k; changed_vars(in->key_var, in->key_var); if (!k && p[1]) return; in->key_wait = false;   /* a press is everybody's who waits for one, and the hero's too, as in RM2k: a page beside that opens a menu with B does not keep it from the menu */
         }
         /* What the last command changed is looked at now: a parallel page that
          * puts another in its own place, or erases itself, stops here; not one
@@ -217,8 +222,8 @@ void run(interp_t *in) {
         case 11050: shake_power = P(0); shake_speed = P(1); shake_time = P(2) * 6; if (P(3)) in->wait = P(2) * 6; break;
         case 11060: switch (P(0)) {
             case 0: pan_locked = true; break; case 1: pan_locked = false; break;
-            case 2: { int d = P(1), n = P(2) * STEP; pan_speed = 2 << P(3); if (d == UP) pan_to_y -= n; else if (d == RIGHT) pan_to_x += n; else if (d == DOWN) pan_to_y += n; else pan_to_x -= n; if (P(4)) in->wait = n / pan_speed; break; }
-            case 3: pan_speed = 2 << P(3); { int far = MAX(abs(pan_x), abs(pan_y)); pan_to_x = pan_to_y = 0; if (P(4)) in->wait = far / pan_speed; } } break;
+            case 2: { int d = P(1), n = P(2) * STEP; pan_speed = 2 << P(3); if (d == UP) pan_to_y -= n; else if (d == RIGHT) pan_to_x += n; else if (d == DOWN) pan_to_y += n; else pan_to_x -= n; if (P(4)) in->wait = pan_wait(); break; }
+            case 3: pan_speed = 2 << P(3); pan_to_x = pan_to_y = 0; if (P(4)) in->wait = pan_wait(); } break;
         case 11070: weather = P(0); weather_power = P(1); break;
         case 11110: pic_show(p, c->n); break;
         case 11120: pic_move(p, c->n); if (P(15)) in->wait = P(14) * 6; break;
@@ -243,7 +248,7 @@ void run(interp_t *in) {
         case 11340: in->wait_routes = true; break;
         case 11350: routes_halt(); break;
         case 11410: in->wait = P(0) ? P(0) * 6 : 1; break;
-        case 11610: in->key_var = P(0); in->key_p = p; in->key_n = c->n; in->key_wait = true; if (P(1)) { V(P(0)) = 0; return; } break;
+        case 11610: in->key_var = P(0); in->key_p = p; in->key_n = c->n; in->key_wait = true; if (game->newer == 2 && c->n > 10 && P(8)) missing("how long a key took, variable", P(7)); if (P(1)) { V(P(0)) = 0; pressed = (joypad_buttons_t){0}; return; } break;   /* one that begins to wait takes this tick's presses from everybody after it: RM2k's */
         case 12010: { bool yes = false; chara_t *e;
             switch (P(0)) {
             case 0: yes = switches[in_(P(1), 5001)] == (P(2) == 0); break;

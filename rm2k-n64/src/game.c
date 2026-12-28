@@ -201,8 +201,8 @@ static void map_tick(void) {
         chara_update(c);
     }
     HEAP("charas"); hero_update(); HEAP("hero");
-    if (talking) { talk_update(); if (talking) { fresh = false; return; } }
-    if (pressed.b && !scene.on && !hero.left && !hero.forced && menu_ok) { menu_main(); return; }
+    bool asked = talking; if (talking) { talk_update(); if (talking) { fresh = false; return; } }
+    if (pressed.b && !asked && !scene.on && !hero.left && !hero.forced && menu_ok) { menu_main(); return; }
     /* When a scene ends the next one starts at once, as in RM2k: a frame in
      * between is one where the hero walks if the pad is held. One that starts
      * itself over and over is left for the next frame, and the hero stays. */
@@ -217,8 +217,6 @@ static void map_tick(void) {
                 chara_t *c = &events[i];
                 if (!c->page || !(c->starting || c->page->trigger == 3)) continue;
                 c->starting = false; if (!c->page->n_cmds) continue;
-                /* One that is talked to looks at the hero, and back when it ends. */
-                if (c->by_key && c->page->trigger == 0 && !c->locked && c->anim != 2 && c->anim != 3 && c->anim != 4) c->face = (hero.face + 2) & 3;
                 found = c->busy = true; run_start(&scene, map, AT(map, c->page->cmds), c->page->n_cmds, c->id, c->by_key);
             }
             if (!scene.on && !found) called = false;

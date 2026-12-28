@@ -56,7 +56,11 @@ static bool way(chara_t *c, int x, int y, int dir) {
     for (int k = 0; k < 2; k++) if (k != aboard && boat_map[k] == map->id && boat[k].x == nx && boat[k].y == ny && c->layer == SAME) return false;
     return c == &hero || hero.x != nx || hero.y != ny || !hits(c, &hero);
 }
+static int towards(chara_t *c, chara_t *o) { int dx = o->x - c->x, dy = o->y - c->y; if (LOOP_X && abs(dx) > map->w / 2) dx += dx > 0 ? -map->w : map->w; if (LOOP_Y && abs(dy) > map->h / 2) dy += dy > 0 ? -map->h : map->h; return abs(dx) > abs(dy) ? (dx < 0 ? LEFT : RIGHT) : (dy < 0 ? UP : DOWN); }
 static void look(chara_t *c, int dir) { c->dir = dir; if (!c->locked && c->anim < 2) { c->face = dir < 4 ? dir : c->face == LEFT || c->face == RIGHT ? (DX[dir] > 0 ? RIGHT : LEFT) : (DY[dir] > 0 ? DOWN : UP); } }
+/* One that is talked to, or touched, looks to where the hero is —down, if they
+ * are on it—, and back when its scene ends. */
+static void starts(chara_t *e, bool key) { e->by_key = key; if (e->starting) return; e->starting = called = true; if (!e->locked && e->anim < 2) e->face = towards(e, &hero); }
 bool walk(chara_t *c, int dir) {
     if (c->left) return true;
     look(c, dir); int x = c->x, y = c->y; bool ok;
@@ -68,14 +72,13 @@ bool walk(chara_t *c, int dir) {
     if (!ok) {
         /* Whoever is to start on touching the hero does as a step is stopped by
          * them, however they were walking: RM2k's CheckCollisonOnMoveFailure. */
-        if (c != &hero && c->page && c->page->trigger == 2 && c->page->n_cmds && c->layer == SAME && !scene.on && round_x(x + DX[dir]) == hero.x && round_y(y + DY[dir]) == hero.y) { c->starting = called = true; c->by_key = false; c->stop = 0; }
+        if (c != &hero && c->page && c->page->trigger == 2 && c->page->n_cmds && c->layer == SAME && !scene.on && round_x(x + DX[dir]) == hero.x && round_y(y + DY[dir]) == hero.y) { starts(c, false); c->stop = 0; }
         return false;
     }
     c->x = round_x(x + DX[dir]); c->y = round_y(y + DY[dir]); c->from_x = c->x - DX[dir]; c->from_y = c->y - DY[dir]; c->left = STEP; return true;   /* past an edge it comes from outside */
 }
 static int after_step(int f) { return f >= 8 ? 0 : 1 << (9 - f); }
 static int after_turn(int f) { return f >= 8 ? 0 : 1 << (8 - f); }
-static int towards(chara_t *c, chara_t *o) { int dx = o->x - c->x, dy = o->y - c->y; if (LOOP_X && abs(dx) > map->w / 2) dx += dx > 0 ? -map->w : map->w; if (LOOP_Y && abs(dy) > map->h / 2) dy += dy > 0 ? -map->h : map->h; return abs(dx) > abs(dy) ? (dx < 0 ? LEFT : RIGHT) : (dy < 0 ? UP : DOWN); }
 static bool rests(chara_t *c) { return c->stop < c->max_stop; }
 
 /* Where a jump may land: a tile open on some side, and nobody there. */
@@ -212,7 +215,7 @@ void chara_update(chara_t *c) {
 }
 static bool touch(int x, int y, int triggers, bool same, bool key) {
     bool any = false; x = round_x(x); y = round_y(y);
-    for (int i = 0; i < n_events; i++) { chara_t *e = &events[i]; if (e->page && e->x == x && e->y == y && (e->layer == SAME) == same && triggers >> e->page->trigger & 1 && e->page->n_cmds) { e->starting = called = any = true; e->by_key = key; } }
+    for (int i = 0; i < n_events; i++) { chara_t *e = &events[i]; if (e->page && e->x == x && e->y == y && (e->layer == SAME) == same && triggers >> e->page->trigger & 1 && e->page->n_cmds) { starts(e, key); any = true; } }
     return any;
 }
 bool map_fight(void);
