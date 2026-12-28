@@ -47,13 +47,14 @@ void warp(int id) { hop_(0, id); }
  * a real one: it is made narrower, by the chip that sends it out, which costs
  * nothing. The debug menu's Settings change the width and the height,
  * four lines more of each side at a time, and the cartridge keeps the one left. */
-extern void sram_get(int at, void *to, int n), sram_put(int at, void *from, int n); static int narrow, shorter; extern bool mono; bool c_fires;   /* C down: whether it is A over and over, or turns that on for A */
+extern void sram_get(int at, void *to, int n), sram_put(int at, void *from, int n); static int narrow, shorter; extern bool mono; bool c_fires = true;   /* C down: whether it is A over and over, or turns that on for A */
 static uint32_t tall;
 static void width_set(void) { volatile uint32_t *vi = (uint32_t *)0xA4400000; int m = 16 * narrow; uint32_t from = (0x6c << 16 | 0x2ec) + (m << 16) - m; if (get_tv_type() == TV_PAL) from = (0x80 << 16 | 0x300) + (m << 16) - m; vi[9] = from; vi[12] = (1024 * SW + (640 - 2 * m) / 2) / (640 - 2 * m);
     if (!tall) tall = vi[10]; int top = (tall >> 16 & 1023) + 8 * shorter, end = (tall & 1023) - 8 * shorter; vi[10] = top << 16 | end; vi[13] = shorter ? (1024 * SH * 2 + (end - top) / 2) / (end - top) : (1024 * SH + 120) / 240;   /* whole, as libdragon has it */ }
-static void width_load(void) { static uint32_t w[4] __attribute__((aligned(16))); sram_get(32752, w, 16); narrow = w[0] == 0x57494445 && w[1] < 5 ? w[1] : 2; shorter = w[0] == 0x57494445 && w[2] == 0x54414c4c && (w[3] & 255) < 5 ? w[3] & 255 : 0; c_fires = w[0] == 0x57494445 && w[2] == 0x54414c4c && w[3] >> 8 & 1; mono = w[0] == 0x57494445 && w[2] == 0x54414c4c && w[3] >> 9 & 1; width_set(); }
+static void width_load(void) { static uint32_t w[4] __attribute__((aligned(16))); sram_get(32752, w, 16); narrow = w[0] == 0x57494445 && w[1] < 5 ? w[1] : 2; shorter = w[0] == 0x57494445 && w[2] == 0x54414c4c && (w[3] & 255) < 5 ? w[3] & 255 : 0; c_fires = !(w[0] == 0x57494445 && w[2] == 0x54414c4c && w[3] >> 10 & 1);   /* bit 8 said it the other way round while the default was: left unread, so that a cartridge that kept only its picture's size has today's default */
+    mono = w[0] == 0x57494445 && w[2] == 0x54414c4c && w[3] >> 9 & 1; width_set(); }
 int picture_side(void) { return 8 * narrow; } int picture_top(void) { return 4 * shorter; }   /* what is left out of the picture's size, on each side */
-void picture_size(int sides, int tops) { static uint32_t w[4] __attribute__((aligned(16))); narrow = MAX(0, MIN(4, narrow + sides)); shorter = MAX(0, MIN(4, shorter + tops)); width_set(); w[0] = 0x57494445; w[1] = narrow; w[2] = 0x54414c4c; w[3] = shorter | c_fires << 8 | mono << 9; sram_put(32752, w, 16); }
+void picture_size(int sides, int tops) { static uint32_t w[4] __attribute__((aligned(16))); narrow = MAX(0, MIN(4, narrow + sides)); shorter = MAX(0, MIN(4, shorter + tops)); width_set(); w[0] = 0x57494445; w[1] = narrow; w[2] = 0x54414c4c; w[3] = shorter | !c_fires << 10 | mono << 9; sram_put(32752, w, 16); }
 /* One frame of whatever has the screen: the pad, the picture, the sound. */
 bool nav_up, nav_down, nav_left, nav_right; bool back_to_title, may_save = true;
 extern int dbg_fast; int fast_now = 1; int said_for; static char said[28]; extern bool dbg_ghost; bool dbg_fire, ghosting;   /* the last: whether the hero goes through walls now */
