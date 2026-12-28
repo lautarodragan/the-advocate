@@ -13,6 +13,7 @@ static void *asset(const char *name, int *size) {
     if (h[0] >> 8 == 0x444341) { void *room = memalign(32, h[3] + h[4] + 64); if (!room) { *size = h[3]; return NULL; } free(room); }
     void *p = asset_load(name, size); if (p) data_cache_hit_writeback(p, *size); return p; }
 void *load(const char *fmt, int n, int *size) {
+    sound_update();                                  /* a map brings many: what is ahead to be heard may not last them all */
     char name[40] = "rom:/"; snprintf(name + 5, sizeof name - 5, fmt, n); FILE *f = fopen(name, "rb"); if (!f) return NULL; fclose(f); void *p = asset(name, size); if (p || !*size) return p;
     /* No room, or none in one piece: what can come back from the cartridge
      * goes, and once more. */

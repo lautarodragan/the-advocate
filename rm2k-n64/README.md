@@ -32,6 +32,8 @@ where the room is made.
   may wait for it forever. `-DSTRESS` builds a ROM that provokes it.
   And its mixer draws a line from each sample to the next instead of holding
   it: held, every instrument and every recording crackled.
+  A sum of channels past the top stays at the top, where it went round to the
+  bottom, and `mixer_ch_at_once` starts a channel at its volume.
 * **For the tests**, the test runner of
   [ares-64](https://github.com/HailToDodongo/ares-64) at `b4ead632f`, with
   `patches/ares64.patch`, where `N64_TEST_RUNNER` says. The patch adds a
@@ -99,6 +101,7 @@ played by a program that writes in its memory.
     tests/fights.sh <project>           # every fight, with 4 MB
     tests/rules.sh  <project> <troop>   # every skill, thing and weapon
     tests/sound.sh  <project> [song]    # a recorded song, against its file
+    tests/pops.sh   <project>           # songs cut off for others, without a pop
 
 They need a game and the emulator, so CI does not run them. An emulator says
 the console hangs where it would, and that is why these are run; what it

@@ -1,8 +1,42 @@
+diff --git a/include/mixer.h b/include/mixer.h
+index ceccd9d..f3c9cf3 100644
+--- a/include/mixer.h
++++ b/include/mixer.h
+@@ -127,6 +127,10 @@ void mixer_set_vol(float vol);
+  */
+ void mixer_ch_set_vol(int ch, float lvol, float rvol);
+ 
++/** @brief A64: the channel's volume is taken as it is on the next poll, and not reached
++ * in the few milliseconds the filter takes: for a waveform that starts there. */
++void mixer_ch_at_once(int ch);
++
+ /**
+  * @brief Set channel volume (as volume and panning).
+  * 
 diff --git a/src/audio/mixer.c b/src/audio/mixer.c
-index 089dd47..05d8b9d 100644
+index 089dd47..b5b9d9f 100644
 --- a/src/audio/mixer.c
 +++ b/src/audio/mixer.c
-@@ -522,7 +522,8 @@ static void mixer_exec(int32_t *out, int num_samples) {
+@@ -167,6 +167,7 @@ static struct {
+ 	mixer_channel_t channels[MIXER_MAX_CHANNELS];
+ 	mixer_fx15_t lvol[MIXER_MAX_CHANNELS];
+ 	mixer_fx15_t rvol[MIXER_MAX_CHANNELS];
++	uint32_t at_once;      ///< A64: channels whose volume is not to be reached little by little
+ 
+ 	rsp_mixer_settings_t ucode_settings __attribute__((aligned(16)));
+ 
+@@ -261,6 +262,10 @@ void mixer_ch_set_vol(int ch, float lvol, float rvol) {
+ 	Mixer.rvol[ch] = MIXER_FX15(rvol);
+ }
+ 
++void mixer_ch_at_once(int ch) {
++	Mixer.at_once |= 1u << ch;
++}
++
+ void mixer_ch_set_vol_pan(int ch, float vol, float pan) {
+ 	mixer_ch_set_vol(ch, vol * (1.f - pan), vol * pan);
+ }
+@@ -522,7 +527,8 @@ static void mixer_exec(int32_t *out, int num_samples) {
  			// we want to avoid it.
  			int wlast = (ch->pos + ch->step*(num_samples-1)) >> bps_fx64;
  			int wnext = (ch->pos + ch->step*num_samples) >> bps_fx64;
@@ -12,8 +46,22 @@ index 089dd47..05d8b9d 100644
  
  			assertf(wlen >= 0, "channel %d: wpos overflow", i);
  			tracef("ch:%d wpos:%x wlen:%x len:%x loop_len:%x sbuf_size:%x\n", i, wpos, wlen, len, loop_len, sbuf->size);
+@@ -665,6 +671,13 @@ static void mixer_exec(int32_t *out, int num_samples) {
+ 		}
+ 	}
+ 
++	// A64: the RSP takes a volume with its top bit set as it is, see SetupMixer.
++	for (int ch=0;ch<Mixer.num_channels;ch++) if (Mixer.at_once >> ch & 1 || (Mixer.channels[ch].flags & CH_FLAGS_STEREO_SUB && Mixer.at_once >> (ch-1) & 1)) {
++		lvol[ch] |= 0x8000;
++		rvol[ch] |= 0x8000;
++	}
++	Mixer.at_once = 0;
++
+ 	uint32_t *lvol32 = (uint32_t*)lvol;
+ 	uint32_t *rvol32 = (uint32_t*)rvol;
+ 	for (int ch=0;ch<MIXER_MAX_CHANNELS/2;ch++)  {
 diff --git a/src/audio/rsp_mixer.S b/src/audio/rsp_mixer.S
-index fa4bf3e..63e4270 100644
+index fa4bf3e..ee5c5d6 100644
 --- a/src/audio/rsp_mixer.S
 +++ b/src/audio/rsp_mixer.S
 @@ -18,7 +18,8 @@
@@ -313,6 +361,141 @@ index fa4bf3e..63e4270 100644
  	bnez t0, WaveLoop16Stereo
  	nop
  	j WaveStart
+@@ -908,6 +959,7 @@ WaveLoopEpilog2:
+ ##############################################################
+ 
+ 	#define v_glvol       $v01
++	#define v_which       $v02
+ 
+ 	.func SetupMixer
+ SetupMixer:
+@@ -930,27 +982,61 @@ SetupMixer:
+ 	lqv v_chvol_r_2,     1*MAX_CHANNELS_VOFF+0x20,s0
+ 	lqv v_chvol_r_3,     1*MAX_CHANNELS_VOFF+0x30,s0
+ 
+-	# Apply global volume to obtain the final volume for each channel
++	# A64: a volume with its top bit set is taken at once, and not reached little by
++	# little: a sound that starts, starts whole. Eight channels at a time: which
++	# they are, the volume without the mark, times the global one, and the filter's.
++	vadd v_which, v_zero, v_zero               # no carry left for vlt
++
++	vlt v_which, v_chvol_l_0, v_zero;       lqv v_xvol_l_0, 0*MAX_CHANNELS_VOFF+0x00,s1
++	vand v_chvol_l_0, v_chvol_l_0, k_ffff
+ 	vmudl v_chvol_l_0, v_chvol_l_0, v_glvol
+-	vmudl v_chvol_r_0, v_chvol_r_0, v_glvol
++#if VOLUME_FILTER
++	vmrg v_xvol_l_0, v_chvol_l_0, v_xvol_l_0
++#endif
++	vlt v_which, v_chvol_l_1, v_zero;       lqv v_xvol_l_1, 0*MAX_CHANNELS_VOFF+0x10,s1
++	vand v_chvol_l_1, v_chvol_l_1, k_ffff
+ 	vmudl v_chvol_l_1, v_chvol_l_1, v_glvol
+-	vmudl v_chvol_r_1, v_chvol_r_1, v_glvol
++#if VOLUME_FILTER
++	vmrg v_xvol_l_1, v_chvol_l_1, v_xvol_l_1
++#endif
++	vlt v_which, v_chvol_l_2, v_zero;       lqv v_xvol_l_2, 0*MAX_CHANNELS_VOFF+0x20,s1
++	vand v_chvol_l_2, v_chvol_l_2, k_ffff
+ 	vmudl v_chvol_l_2, v_chvol_l_2, v_glvol
+-	vmudl v_chvol_r_2, v_chvol_r_2, v_glvol
++#if VOLUME_FILTER
++	vmrg v_xvol_l_2, v_chvol_l_2, v_xvol_l_2
++#endif
++	vlt v_which, v_chvol_l_3, v_zero;       lqv v_xvol_l_3, 0*MAX_CHANNELS_VOFF+0x30,s1
++	vand v_chvol_l_3, v_chvol_l_3, k_ffff
+ 	vmudl v_chvol_l_3, v_chvol_l_3, v_glvol
++#if VOLUME_FILTER
++	vmrg v_xvol_l_3, v_chvol_l_3, v_xvol_l_3
++#endif
++	vlt v_which, v_chvol_r_0, v_zero;       lqv v_xvol_r_0, 1*MAX_CHANNELS_VOFF+0x00,s1
++	vand v_chvol_r_0, v_chvol_r_0, k_ffff
++	vmudl v_chvol_r_0, v_chvol_r_0, v_glvol
++#if VOLUME_FILTER
++	vmrg v_xvol_r_0, v_chvol_r_0, v_xvol_r_0
++#endif
++	vlt v_which, v_chvol_r_1, v_zero;       lqv v_xvol_r_1, 1*MAX_CHANNELS_VOFF+0x10,s1
++	vand v_chvol_r_1, v_chvol_r_1, k_ffff
++	vmudl v_chvol_r_1, v_chvol_r_1, v_glvol
++#if VOLUME_FILTER
++	vmrg v_xvol_r_1, v_chvol_r_1, v_xvol_r_1
++#endif
++	vlt v_which, v_chvol_r_2, v_zero;       lqv v_xvol_r_2, 1*MAX_CHANNELS_VOFF+0x20,s1
++	vand v_chvol_r_2, v_chvol_r_2, k_ffff
++	vmudl v_chvol_r_2, v_chvol_r_2, v_glvol
++#if VOLUME_FILTER
++	vmrg v_xvol_r_2, v_chvol_r_2, v_xvol_r_2
++#endif
++	vlt v_which, v_chvol_r_3, v_zero;       lqv v_xvol_r_3, 1*MAX_CHANNELS_VOFF+0x30,s1
++	vand v_chvol_r_3, v_chvol_r_3, k_ffff
+ 	vmudl v_chvol_r_3, v_chvol_r_3, v_glvol
++#if VOLUME_FILTER
++	vmrg v_xvol_r_3, v_chvol_r_3, v_xvol_r_3
++#endif
+ 
+ #if VOLUME_FILTER
+-	# Load actual volumes levels
+-	lqv v_xvol_l_0,      0*MAX_CHANNELS_VOFF+0x00,s1
+-	lqv v_xvol_l_1,      0*MAX_CHANNELS_VOFF+0x10,s1
+-	lqv v_xvol_l_2,      0*MAX_CHANNELS_VOFF+0x20,s1
+-	lqv v_xvol_l_3,      0*MAX_CHANNELS_VOFF+0x30,s1
+-
+-	lqv v_xvol_r_0,      1*MAX_CHANNELS_VOFF+0x00,s1
+-	lqv v_xvol_r_1,      1*MAX_CHANNELS_VOFF+0x10,s1
+-	lqv v_xvol_r_2,      1*MAX_CHANNELS_VOFF+0x20,s1
+-	lqv v_xvol_r_3,      1*MAX_CHANNELS_VOFF+0x30,s1
+ #else
+ 	vor v_xvol_l_0, v_chvol_l_0, v_zero
+ 	vor v_xvol_l_1, v_chvol_l_1, v_zero
+@@ -968,6 +1054,7 @@ SetupMixer:
+ 	.endfunc
+ 
+ 	#undef v_glvol 
++	#undef v_which
+ 
+ 
+ 	.func EndMixer
+@@ -1051,14 +1138,15 @@ Mix32Loop:
+ 	vmacf v_mix_r, v_sample_3, v_xvol_r_3;
+ 
+ 	# Mix all lanes together into the first lane       # Load next loop's samples
+-	vaddc v_out_l, v_mix_l, v_mix_l.q1;                lqv v_sample_0.e0, 0x00,s0
+-	vaddc v_out_r, v_mix_r, v_mix_r.q1;                lqv v_sample_1.e0, 0x10,s0
++	# A64: what is past the top stays there; vaddc went round, to the bottom.
++	vadd v_out_l, v_mix_l, v_mix_l.q1;                lqv v_sample_0.e0, 0x00,s0
++	vadd v_out_r, v_mix_r, v_mix_r.q1;                lqv v_sample_1.e0, 0x10,s0
+ 	  # 1 cycle stall here
+-	vaddc v_out_l, v_out_l, v_out_l.h2;                lqv v_sample_2.e0, 0x20,s0
+-	vaddc v_out_r, v_out_r, v_out_r.h2;                lqv v_sample_3.e0, 0x30,s0
++	vadd v_out_l, v_out_l, v_out_l.h2;                lqv v_sample_2.e0, 0x20,s0
++	vadd v_out_r, v_out_r, v_out_r.h2;                lqv v_sample_3.e0, 0x30,s0
+ 	  # 1 cycle stall here
+-	vaddc v_out_l, v_out_l, v_out_l.e4;                bnez t0, Mix32Loop
+-	vaddc v_out_r, v_out_r, v_out_r.e4;
++	vadd v_out_l, v_out_l, v_out_l.e4;                bnez t0, Mix32Loop
++	vadd v_out_r, v_out_r, v_out_r.e4;
+ 
+ #if VOLUME_FILTER
+ 	# Apply volume ramp
+@@ -1110,14 +1198,14 @@ Mix8Loop:
+ 	vmulf v_mix_l, v_sample_0, v_xvol_l_0;             ssv v_out_l.e0, -4,s4
+ 	vmulf v_mix_r, v_sample_0, v_xvol_r_0;             ssv v_out_r.e0, -2,s4
+ 	  # pipeline stall
+-	vaddc v_out_l, v_mix_l, v_mix_l.q1;                addi t0, -1
+-	vaddc v_out_r, v_mix_r, v_mix_r.q1;                add s0, 32*2
++	vadd v_out_l, v_mix_l, v_mix_l.q1;                addi t0, -1
++	vadd v_out_r, v_mix_r, v_mix_r.q1;                add s0, 32*2
+ 	  # pipeline stall
+-	vaddc v_out_l, v_out_l, v_out_l.h2;                addi s4, 4
+-	vaddc v_out_r, v_out_r, v_out_r.h2;                lqv v_sample_0, 0,s0
++	vadd v_out_l, v_out_l, v_out_l.h2;                addi s4, 4
++	vadd v_out_r, v_out_r, v_out_r.h2;                lqv v_sample_0, 0,s0
+ 	  # pipeline stall
+-	vaddc v_out_l, v_out_l, v_out_l.e4;                bnez t0, Mix8Loop
+-	vaddc v_out_r, v_out_r, v_out_r.e4;
++	vadd v_out_l, v_out_l, v_out_l.e4;                bnez t0, Mix8Loop
++	vadd v_out_r, v_out_r, v_out_r.e4;
+ 
+ #if VOLUME_FILTER
+ 	# Apply volume ramp
 diff --git a/src/rspq/rspq.c b/src/rspq/rspq.c
 index 9b5858d..bd001c5 100644
 --- a/src/rspq/rspq.c

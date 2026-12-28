@@ -297,7 +297,13 @@ def raw_sound(p):
     return open(w,'rb').read()
 RECORDED=[]                                         # what fit_recordings.py makes once the rest's size is known: the file, the name it goes by, whether it is a movie's
 os.makedirs(WORK+'snd',exist_ok=True); head=b''; body=bytearray()
-for p in sounds.path: r=raw_sound(p); head+=struct.pack('>II',len(body),len(r)//2); body+=r+bytes(-len(r)%8+64)
+def with_ends(r):
+    """Many a noise was cut out of a longer one half way up a wave, at either end: a pop each time it plays. A millisecond and a half to come in, and three to go."""
+    x=np.frombuffer(r,'>i2').astype(float); a,b=min(33,len(x)//2),min(66,len(x)//2)
+    if a: x[:a]*=np.arange(1,a+1)/(a+1)
+    if b: x[len(x)-b:]*=np.arange(b,0,-1)/(b+1)
+    return x.round().astype('>i2').tobytes()
+for p in sounds.path: r=with_ends(raw_sound(p)); head+=struct.pack('>II',len(body),len(r)//2); body+=r+bytes(-len(r)%8+64)
 open(OUT+'sounds.bin','wb').write(head or bytes(8)); open(OUT+'sounds.raw','wb').write(body)
 for i,p in enumerate(songs.path):
     if not p.lower().endswith(('.mid','.midi')): RECORDED.append((p,'song%03d'%i,False))
